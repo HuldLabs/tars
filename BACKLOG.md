@@ -127,6 +127,23 @@ A doutrina `release` (`.ai/governance/release.md`) é a primeira. Faltam, no mes
 
 ## Bugs reportados por consumidores
 
+### Reportados 27/11 (kerr)
+- **[BUG] guarda de produção barra o compose de dev local e até um `grep` do texto** — repo: `kerr` (e `seld`);
+  data: 27/11/2026. Reprodução: (1) `cd ~/projects/seld && docker compose -f deploy/dev/compose.yaml up -d --build`
+  → `block-destructive-commands.sh` e o hook 5 barram com "muda producao", embora o alvo seja o container local
+  `seld-auth-dev`; (2) um comando só de leitura que contém o texto `docker compose up/down` dentro de um `grep`
+  também é barrado. Esperado: compose cujo `-f` aponta para `deploy/dev/`, `*.dev.yaml` ou projeto `*-dev` passa
+  sem ordem (dev local não é produção); o casamento olha o comando executado, não texto dentro de argumento de
+  `grep`/`echo`. Obtido: todo `compose up` exige `TARS_PROD_ORDER`, o que força pedir ordem ao dono para dev local
+  (o dono reclamou em 27/11: "não é mudança em produção! estamos em dev local!"). Contorno: `TARS_PROD_ORDER` na
+  linha, com a ordem do dono. Correção: lista de alvos de dev no guarda, com teste que libera `deploy/dev/` e
+  continua barrando o compose de produção.
+- **[BUG] `block-secret-dump` barra arquivo de template sem valor** — repo: `kerr`; data: 27/11/2026. Reprodução:
+  `mv x.env x.tpl` ou um `.sh` cujo heredoc contém `--env-file` de um arquivo só com a referência `op://…` é barrado
+  como "imprime o valor de um arquivo de segredo", e o `mv` nem acontece. Esperado: barrar só leitura/impressão do
+  conteúdo (`cat`, `less`, `head`), não `mv` nem a passagem de `--env-file` ao `op run`. Contorno: escrever os
+  arquivos pela ferramenta Write.
+
 ### Reportados 27/11 (gett)
 - **[BUG] `tars catalog` não avalia `rules`, `memory` nem `contracts`** — repo: `gett`; data: 27/11/2026; versão:
   `0.0.1-dev.30`; reprodução: num consumidor com `memory = []` e sem `contracts`, `tars catalog` sai 0 e lista só
