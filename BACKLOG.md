@@ -139,6 +139,12 @@ A doutrina `release` (`.ai/governance/release.md`) é a primeira. Faltam, no mes
 - **[A CONFIRMAR] fatias `memory/agent/*` sem release** — repo: `gett`; data: 27/11/2026: `docker-exec-crase`,
   `script-por-tarefa` e `merge-so-corte` entraram em `e0bfd7ce`, que nenhuma tag contém; o `dev.30` recusa declarar
   (`item declarado que nao existe no Tars`). Saem na próxima release.
+- **[BUG] `commit-msg` diz "formato invalido" sem a causa e sugere `--no-verify`** — repo: `gett`, visto antes no
+  `tomo`; data: 27/11/2026; versão: main `f0eeca87`. Reprodução: mensagem `✨ feat(ds,site): short subject` mais
+  `No-Lesson:` → `node .ai/gates/commit-msg/validate-commit.mjs --validate <arquivo>` imprime "formato invalido"
+  sem dizer que a vírgula no escopo é a causa e termina com `escape: git commit --no-verify` (linha 293). Esperado:
+  o erro nomeia o pedaço que não casou (escopo, tipo, emoji ou espaço) e nunca sugere `--no-verify`, que o boot
+  proíbe. A linha 202 já diz "nunca --no-verify". O sujeito longo já sai certo ("sujeito com N chars (max 72)").
 
 ### Reportados 25/11 (hullb)
 - **[BUG] gate local listado em `pre-commit` é descartado calado** — repo: `hullb`; data: 25/11/2026; reprodução: no
