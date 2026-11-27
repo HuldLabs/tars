@@ -32,6 +32,64 @@
 | ADOPT-GHCR | **Secret GHCR por repo no `tars adopt`** | nao-refinado | herdado do coord anterior (14/10) |
 | IMG-TRIXIE | **Imagem em trixie** | nao-refinado | herdado do coord anterior (14/10) |
 | SUITE-LOCAL | **3 falhas locais de ambiente na suíte** (verdes no CI) | nao-refinado | ai-layer-check (rulesync e `.ai/rules/ambiente.md` sem `root:true`); embutido gerado desatualizado; "sem motor" com `~/.local/bin` no PATH |
+| CATALOG-AREAS | **`tars catalog` não avalia `rules`, `memory` nem `contracts`** (gett, 27/11) | ready | ver §Reportados 27/11 (gett). Pronto = o catalog lê as áreas do `AREAS` do `tars-sync.mjs` (SSOT), toda área sai `adotado`/`recusado`/`pendente`, e um teste reprova área do sync ausente do catalog |
+| MEM-AGENT-REL | **Fatias `memory/agent/*` sem release** (gett, 27/11) | ready | `e0bfd7ce` fora de toda tag; o consumidor não consegue declarar `docker-exec-crase`, `script-por-tarefa`, `merge-so-corte`. Pronto = saem na próxima versão e o CHANGELOG manda o consumidor avaliá-las |
+| INIT-SKILL | **`tars init` e `tars adopt` exigem a skill de adoção** (pedido do dono, 27/11) | nao-refinado | ver §INIT-SKILL abaixo |
+
+### INIT-SKILL — a adoção guiada por skill, sem passo esquecido (dono, 27/11)
+
+Pedido do dono: o processo de init exige a leitura e o uso de uma skill de init, que contempla tudo, para que nada
+seja esquecido. A origem é a adoção no GETT, em 27/11. O agente rodou `init`, `catalog`, `sync`, `baseline` e
+`adopt`, e todos saíram com código 0. Mesmo assim, a adoção terminou sem decidir o contrato, a memória, as doutrinas
+próprias, os parâmetros dos gates nem o motivo de `[secrets]` e `[gates].local` vazios. O dono percebeu.
+
+**Origem:** o roteiro está espalhado entre `docs/adocao.md` §2–§3 e `docs/avaliar-catalogo.md`. Os comandos só
+cobram o que cada um enxerga. Nada obriga a ler o roteiro inteiro, e nada reprova a adoção pela metade.
+
+**Pronto quando:**
+1. **Skill nova `tars-adopt`** (ou `init`) no catálogo. É a fonte única do roteiro: os docs apontam para ela e não
+   repetem o texto. Ela leva um checklist com a saída que prova cada passo:
+   - manifesto;
+   - avaliação de **todas** as áreas do catálogo: gates, skills, guards, governance, rules, memory e contracts;
+   - parâmetros de cada gate adotado (`[gates.params.*]`, por exemplo `lesson`, `allow`, `modo`);
+   - vocabulário da memória (`tags.toml`, `failure-modes.toml`, `friction-taxonomy.toml`), conferido com
+     `tars memory tags --check`;
+   - doutrinas próprias (`[[doctrine]]`), tiradas das regras escritas no repo (contrato, docs);
+   - gates locais;
+   - segredos e identidade, ou o motivo de não ter;
+   - hooks alheios (`--adopt`);
+   - linha de base;
+   - boot (`rules`, `.ai/context-digest.txt`);
+   - gates de agente;
+   - memória e o par `BACKLOG`/`HANDOFF`;
+   - contrato do binário quando o repo é produto (ADR-0002);
+   - fonte de versão e CHANGELOG para a primeira versão (`release.md`);
+   - registro no huldlabs (`novo-repo.md`).
+2. **O `tars init` e o `tars adopt` exigem a skill.** Os dois a declaram no manifesto e o `sync` a copia. O `adopt`
+   só sai OK quando cada passo do checklist está decidido: adotado, recusado com motivo (`catalogo-decisoes.json`)
+   ou aviso mantido com motivo escrito. Hoje o `adopt` dá OK com aviso sem motivo.
+3. **Toda decisão fica registrada.** O `catalogo-decisoes.json` aceita também `memory/*`, `contracts/*`, `rules/*`,
+   `secrets` e `gates-local`, e o `catalog` cobra cada uma.
+4. **A mesma skill vale na atualização.** Ela roda em todo `sync --upgrade`, como manda `avaliar-catalogo.md`
+   §"Em toda atualização".
+5. **Prova:** um teste adota um repo de exemplo pela metade (sem decidir os contratos) e o `adopt` reprova, nomeando
+   o passo que falta.
+
+**Vizinho (R1):** o roteador de leitura e skills obrigatórias, pedido pelo Tomo em 13/11 (§Reportados 13/11), com
+pesquisa em `tomo/docs/PESQUISA-ROTEADOR-SKILLS.md`. O roteador obriga a ler a skill da área antes de editar; a
+INIT-SKILL é a primeira rota dele, a da adoção. Desenhar os dois juntos, para não nascerem dois mecanismos.
+
+## Mudança de doutrina pedida pelo dono (20/11)
+
+- [ ] **Idioma do sistema: tudo em inglês** (dono, 20/11/2026, vale para todos os projetos). Código, rotas de API,
+  docstrings, comentários de código, nomes de função, variável, arquivo, tabela, branch, **mensagem de commit** e
+  texto de log/erro técnico: **inglês**. Português só no que o usuário lê (texto de tela, rotas e slugs públicos
+  voltados ao usuário) e nas traduções (i18n). **Documentação** (ADR, BACKLOG, HANDOFF, pesquisa, docs) **continua em
+  português**, e a resposta ao dono também. Muda: `.ai/rules/principles.md` §"Idioma: identificador em inglês,
+  texto em português" (a tabela põe comentário de código e mensagem de commit na coluna do português); o adaptador
+  que gera o boot dos consumidores; e conferir se os gates de `commit-msg` exigem campos em português (`origem`,
+  `hipoteses`) e passam a aceitar os equivalentes em inglês. Pronto = doutrina emendada, `tars sync` levando a
+  regra, consumidores avisados no CHANGELOG.
 
 ## Metodologias do ecossistema (pedido do dono, 14/10)
 
@@ -55,6 +113,53 @@ A doutrina `release` (`.ai/governance/release.md`) é a primeira. Faltam, no mes
   Fonte: SELD ADR-0002 §7.4.
 
 ## Bugs reportados por consumidores
+
+### Reportados 27/11 (gett)
+- **[BUG] `tars catalog` não avalia `rules`, `memory` nem `contracts`** — repo: `gett`; data: 27/11/2026; versão:
+  `0.0.1-dev.30`; reprodução: num consumidor com `memory = []` e sem `contracts`, `tars catalog` sai 0 e lista só
+  gates, skills, guards e governance. Esperado: `contracts/binary-manifest/v1`, as fatias de `memory/agent/` e as
+  `rules` aparecem como `pendente` até serem adotadas ou recusadas (`docs/avaliar-catalogo.md` diz que o catalog é o
+  passo que decide o que declarar). Obtido: o `AREAS` de `tools/framework/tars-catalog.mjs` tem só 4 das 7 áreas do
+  `AREAS` de `tars-sync.mjs`, e a adoção terminou sem decidir o contrato nem a memória. Não é regressão. Contorno:
+  ler `.ai/contracts/`, `.ai/memory/agent/` e `.ai/rules/` à mão. Correção: o catalog lê as áreas do `AREAS` do sync
+  (SSOT), com um teste que reprova área do sync ausente do catalog.
+- **[A CONFIRMAR] fatias `memory/agent/*` sem release** — repo: `gett`; data: 27/11/2026: `docker-exec-crase`,
+  `script-por-tarefa` e `merge-so-corte` entraram em `e0bfd7ce`, que nenhuma tag contém; o `dev.30` recusa declarar
+  (`item declarado que nao existe no Tars`). Saem na próxima release.
+
+### Reportados 25/11 (hullb)
+- **[BUG] gate local listado em `pre-commit` é descartado calado** — repo: `hullb`; data: 25/11/2026; reprodução: no
+  `.ai/tars.toml`, `pre-commit = [..., "fail-closed", "tools/gates/ds-guard.sh"]` e `local = []` → `tars hooks
+  pre-commit` imprime "6 gate(s) ok" e o gate local não roda. Causa: `planGates` (`tools/framework/tars-hooks.mjs`)
+  filtra os itens com `/` da lista do hook (`!g.includes('/')`) e só lê gate local da lista `local`. Fere o README
+  ("Gate declarado e ausente é falha ruidosa"). Proposta: item com `/` fora de `local` falha alto, nomeando a lista
+  certa (ou passa a rodar). Contorno no hullb: o gate foi para `local = ["tools/gates/ds-guard.sh"]` (`7a2be62`).
+
+### Reportados 26/11 (hullb)
+- **[BUG] aviso falso de `origem`/`hipoteses` quando a lição tem trailer de 1 linha E o bloco completo** — repo:
+  `hullb`; data: 26/11/2026; reprodução: mensagem `feat` com `Lesson: <frase>` seguida do bloco com os 7 campos (commits
+  `f79db7e`, `1313c42` do hullb) → `tars hooks commit-msg` (0.0.1-dev.28) imprime "AVISA — falta 'origem'" e "falta
+  'hipoteses'"; a mesma mensagem com `Lesson:` vazio → 0 aviso. Causa: em `requireTrailer`
+  (`.ai/gates/commit-msg/validate-commit.mjs`), `if (tr[kind] || temNo) { avisoOrigem(); avisoHipoteses(); return; }`
+  vem antes de `if (temBloco)` e não confere o bloco. Proposta: testar `temBloco` primeiro (o bloco vale mesmo com
+  frase no trailer) e só avisar no legado se `faltaOrigem(b)`/`faltaHipoteses(b)`. Contorno no hullb: escrever
+  `Lesson:` sem texto quando houver bloco.
+
+### Reportados 13/11 (tomo)
+- **[BUG] `sessionstart-context-digest.sh` roda `python3 -c`** — repo: `tomo`; data: 13/11/2026; reprodução:
+  `grep -n python3 .ai/base/guards/sessionstart-context-digest.sh` → linha 30 (`MEM_LINES="$(python3 -c '`), contra a
+  regra "Python sempre por `uv`" do boot. Fazer: `command -v uv` + `uv run --no-project --quiet python`, e a revisão
+  do diff do catálogo procura `python3 `.
+  Corrigido no tomo em `3b13cf2` (também `lib-json.sh`, com `test/hooks-python-uv.test.mjs`): portar no PR.
+- **[BUG] `validate-commit.mjs` estoura com TypeError quando o Incident não tem `porque:`** — repo: `tomo`; data:
+  13/11/2026; reprodução: commit `fix` com bloco Incident usando `sintoma:` em vez de `erro:`/`porque:` →
+  `TypeError: undefined is not an object (evaluating 's.toLowerCase')` em `norm` (linha 85), chamado por
+  `requireTrailer` (144). Esperado: mensagem nomeando os campos que faltam. Fazer: `norm(s ?? '')` ou checar
+  `b['porque']` antes de comparar.
+- **[FEATURE] roteador de leitura e skills obrigatórias** — repo: `tomo`; data: 13/11/2026; pedido do dono: skill
+  mestra que diz, por área do sistema, o que ler e qual skill usar, com prova. Pesquisa: `tomo/docs/PESQUISA-ROTEADOR-SKILLS.md`
+  (tabela `.ai/routes.toml`, digest lista as rotas, `PreToolUse` Edit/Write confere no transcript e nega, falha
+  fechada; PoC de 2 casos antes de generalizar).
 
 ### Reportados 08/11 (kerr)
 - **[GUARD] comando longo em primeiro plano** — repo: `kerr`; data: 08/11/2026; reprodução: a regra
@@ -92,6 +197,7 @@ Regra do dono (11/10, `.ai/rules/principles.md`): bug do Tars reportado por um c
 | TARS-BUG-29 | Kerr (coord) | 2026-11-04 | **lacuna (método)**  Nada no pré-compactação nem no fechamento prova que o que o dono pediu e o que o agente concluiu saiu da conversa para o repo: o `precompact-persist-state` só barra HANDOFF/BACKLOG/DELIVERED sem commit. No Kerr (03–04/11) o agente deu a pesquisa de modelos como perdida três vezes; estava no repo. Proposta: guard/skill que, antes de compactar e ao fechar o dia, extrai as mensagens do dono da transcrição (`~/.claude/projects/<proj>/<sessão>.jsonl`) e aponta as respostas do agente com números medidos ausentes de bench/docs/BACKLOG/HANDOFF. Protótipo local, temporário (dívida nomeada): `kerr/tools/coord/session_audit.py` (931 mensagens, 2 respostas fora do repo). |
 | TARS-BUG-30 | seo-brain (coord) | 2026-11-04 | **lacuna (gate local no commit-msg)**  `tars-hooks.mjs` `planGates` (l. 60-66) só aceita gate local (item com `/`) no `pre-commit`; no `commit-msg` ele é filtrado, e o `pre-commit` roda antes de a mensagem existir. Reprodução: `[gates] commit-msg = ["commit-msg", "tools/read_gate.py"]` no `.ai/tars.toml` do seo-brain → o gate local não roda. Caso de uso: exigir `Read: <docs>` na mensagem de commit que cria tela/módulo/rota/migração (dono, 04/11). Proposta: `commit-msg` aceitar item com `/` e passar o caminho do arquivo da mensagem, como o `commit-msg` do catálogo. | aberto |
 | TARS-BUG-31 | kerr-crawler (coord Kuant) | 2026-11-07 | **`tars secrets exec` e o `git-credential` só respondem numa pasta com `.ai/tars.toml`, e não procuram nas pastas acima.** Reprodução (devcontainer do kerr-crawler): `cd /workspace/.cache/x && tars secrets exec -- true` → `tars secrets: [secrets] source e' OBRIGATORIO (use automation \| owner; nao ha' fallback entre as fontes)`. O mesmo vale para o helper `!tars secrets git-credential` de `/etc/gitconfig` quando o git roda fora do repo, por exemplo um `cargo fetch` de dependência git privada (o cargo busca em `~/.cargo/git`): `fatal: could not read Username`. A mensagem não diz de que pasta o tars leu nem qual arquivo faltou (fere a R4). Proposta: (1) subir até o `.git` mais próximo procurando `.ai/tars.toml`; (2) uma fonte de máquina (`key_scope = "machine"` já existe) para o helper fora de repo; (3) a mensagem nomear a pasta e o arquivo procurados. Contorno local, temporário (dívida nomeada): `kerr-crawler/tools/coord/kuant-fetch.sh` roda o exec na raiz do repo e passa o token por `GIT_CONFIG_*` só no ambiente do processo. | aberto |
+| TARS-BUG-32 | hullb | 2026-11-27 | **TARS-RED-1 não reconhece teste inline de Rust.** `validate-commit.mjs` (`TEST_RE`/`TEST_FILE_RE`, l. 40-42) só aceita arquivo de teste por nome; em Rust o teste mora no mesmo arquivo (`#[cfg(test)] mod tests`), então todo `fix` de crate Rust exige `No-Test`, mesmo quando o commit acrescenta o teste. Reprodução: no hullb, `git commit` de um `🐛 fix(...)` tocando só `worker/src/still_image.rs` com um `#[test]` novo → "fix/bug/hotfix sem TESTE no commit (TARS-RED-1)"; contorno usado: `No-Test:` citando o teste inline (`a45c21b`). Proposta: arquivo `.rs` cujo diff staged acrescenta `#[test]` ou `#[tokio::test]` conta como teste, assim como `tests/` de crate, que já conta. Dívida nomeada no hullb até a release. | aberto |
 | TARS-BUG-1 | segtools | 2026-10-11 | `node tools/framework/tars-doctrines.mjs` acusa PHANTOM em `fail/erro-nao-se-engole`: a prova escreve o fixture em `/tmp`, mas o gate lê os arquivos **staged** — então a prova nunca dispara e a doutrina passa por PHANTOM | a-confirmar (prova não exercita o gate; fatia irmã) |
 | TARS-BUG-2 | Endurance (coord) | 2026-10-14 | `tars sync` grava hook de catálogo no `PreToolUse` do **Bash** do consumidor — o hook só deveria valer para as ferramentas que o catálogo declara. Reprodução: consumidor novo + `tars sync` → `hooks.jsonc` do consumidor lista o hook em `PreToolUse:Bash` | fixed = END-SYNC-1 (dev.26) |
 | TARS-BUG-3 | Endurance (coord) | 2026-10-14 | `tars sync` **não remove** do consumidor um guard que saiu de `.ai/base` (só acrescenta) — o consumidor fica com guard fantasma que o catálogo não tem mais | fixed = END-SYNC-2 (dev.19) |
