@@ -34,9 +34,22 @@
 | SUITE-LOCAL | **3 falhas locais de ambiente na suíte** (verdes no CI) | nao-refinado | ai-layer-check (rulesync e `.ai/rules/ambiente.md` sem `root:true`); embutido gerado desatualizado; "sem motor" com `~/.local/bin` no PATH |
 | CATALOG-AREAS | **`tars catalog` não avalia `rules`, `memory` nem `contracts`** (gett, 27/11) | ready | ver §Reportados 27/11 (gett). Pronto = o catalog lê as áreas do `AREAS` do `tars-sync.mjs` (SSOT), toda área sai `adotado`/`recusado`/`pendente`, e um teste reprova área do sync ausente do catalog |
 | MEM-AGENT-REL | **Fatias `memory/agent/*` sem release** (gett, 27/11) | ready | `e0bfd7ce` fora de toda tag; o consumidor não consegue declarar `docker-exec-crase`, `script-por-tarefa`, `merge-so-corte`. Pronto = saem na próxima versão e o CHANGELOG manda o consumidor avaliá-las |
-| INIT-SKILL | **`tars init` e `tars adopt` exigem a skill de adoção** (pedido do dono, 27/11) | nao-refinado | ver §INIT-SKILL abaixo |
+| INIT-SKILL | **Skill única de adoção e atualização do Tars, ponto central da implementação** (pedido do dono, 27/11); `init`, `adopt` e `sync --upgrade` a exigem | nao-refinado | ver §INIT-SKILL abaixo |
 
-### INIT-SKILL — a adoção guiada por skill, sem passo esquecido (dono, 27/11)
+### INIT-SKILL — a skill de adoção e atualização, ponto central (dono, 27/11)
+
+Pedido do dono, ampliado em 27/11: a skill de adoção e de atualização do Tars vale tanto para projeto novo quanto
+para projeto que já existe. Ela é o **ponto central da implementação** e reúne tudo o que é necessário: todo o
+conhecimento, os passos, as etapas e os contextos. A skill é uma só e tem três entradas:
+- **Repo novo:** `init` e o nascimento pelo `novo-repo.md`.
+- **Repo existente:** `adopt`.
+- **Atualização:** `self-update`, `sync --upgrade`, `upgrade-notes` e o `catalog` do que é novo.
+
+Cada entrada tem as etapas na ordem, o contexto de cada decisão (o que ler, o que medir no repo e como decidir entre
+adotar, adaptar e recusar), a prova de cada passo e o que fazer quando algo dá errado. Hoje esse conteúdo está
+espalhado em `docs/adocao.md`, `docs/avaliar-catalogo.md`, `governance/novo-repo.md`, `governance/release.md`,
+`governance/versionamento-de-extracao.md`, no README (manifesto, memória, doctor, verify) e nas fichas `GATE.md`.
+Esses arquivos passam a apontar para a skill (SSOT) ou a ser apontados por ela, nunca duplicados.
 
 Pedido do dono: o processo de init exige a leitura e o uso de uma skill de init, que contempla tudo, para que nada
 seja esquecido. A origem é a adoção no GETT, em 27/11. O agente rodou `init`, `catalog`, `sync`, `baseline` e
