@@ -47,6 +47,8 @@ pelo tempo de vida do recurso; um droplet esquecido é dinheiro saindo calado (f
 
 ## 3. Recurso efêmero: tag, prazo, teardown
 
+0. **Todo recurso de teste, PoC ou bench nasce no projeto `Sandbox`** da conta (dono 28/11; id
+   `d35ac2c7-645d-456a-8862-eccccc085cf5`): `--project-id` na criação. Nada de teste no projeto padrão.
 1. **Toda criação leva tags:** `agent-ephemeral`, `poc-<chave>` (ex.: `poc-s21`) e `ttl-<AAAAMMDDHHMM>`
    (hora de morte, UTC). Sem tag, não cria.
 2. **O agente só apaga o que tem `agent-ephemeral` e a tag da PoC dele.** Recurso sem essas tags é do dono:
@@ -105,7 +107,17 @@ $D compute droplet list --tag-name $P   # deve sair vazio depois do trap: colar 
 Conferir tamanho, imagem e região com `size list`, `image list-distribution` e `region list` antes. Versão: a
 mais nova com 2 semanas ou mais (2.5.0, de 13/11, em 28/11).
 
-## 7. O que nunca
+## 7. Armadilhas medidas (28/11)
+
+- `scripts/dev/op-run.sh` faz `cd` para a raiz do projeto: passe o script por **caminho absoluto**.
+- `docker run -v` dentro do devcontainer fala com o daemon do **host**: o volume usa o caminho do host
+  (`/home/pablo/projects/...`), não o do container (`/projects/...`).
+- `tar -C <dir> ... *.py`: o glob expande na pasta atual, não no `-C`; use `(cd <dir> && tar ...)`.
+- `cloud-init` instala pacotes por 1–3 min depois do droplet "active": espere `cloud-init status --wait`.
+- O teardown no `trap` salvou as rodadas que falharam: as duas primeiras morreram antes de medir e a lista
+  ficou vazia em ~3 min de vida.
+
+## 8. O que nunca
 
 - Token em arquivo versionado, em log, em `mcp.json` commitado ou na URL.
 - Apagar ou alterar recurso sem as tags da própria PoC; "limpar a conta".
