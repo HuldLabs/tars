@@ -83,6 +83,32 @@ own-session} matrix — and it is measured, not dumped** (`modules/baas-direct-e
   privilege field is guarded where it matters; acceptance is Critical. Your own row only,
   and revert if it succeeds.
 
+**Token-based API behind OIDC (Bearer JWT) — the ladder that actually reaches authz**
+(fonte: kerr `docs/security/huldlabs-audit-2026-11-28.md` §2 HL-C3/HL-M9, §0 limites):
+
+- **Sweep the whole OpenAPI, not a sample.** Dump the spec from the app itself (not the served
+  `/openapi.json`, which is often off), and call **every** operation for three sets: own,
+  foreign tenant you control (a second self-owned test tenant), and the platform owner's tenant
+  (**read-only**). `tools/method/pentest/oidc-passb/ladder.mjs` is the runner.
+- **Fill each path parameter in every identifier form the API accepts** (UUID *and* slug *and*
+  internal id). A ladder that sends slugs to UUID routes gets `404` on the **own** object too —
+  everything looks "blocked" and nothing was tested. That happened on the first run here.
+- **`422` never reached authz.** A write probe with `{}` is rejected by body validation before
+  the authorization check runs. Re-send with a **schema-valid body** synthesized from the
+  OpenAPI `requestBody` (and a real file for `multipart/form-data`) — only then does `404/403`
+  mean something.
+- **Score per route: own-positive × foreign.** Report the count of routes with an own-positive
+  control; routes without it are **PARTIAL**, not covered. Here: 74 of 210 had the positive.
+- **Scan the response body for foreign markers** (slugs/names of the other tenants), not only
+  the status: a `200` on a route with no path parameter can still carry other tenants' rows.
+- **Global/"shared" data is the blind spot.** Routes without an owner parameter (`/explore/*`,
+  `/serp/*`, catalogs, "global" read models) are not in the IDOR ladder at all; they leaked the
+  competitive data of every tenant to a fresh empty account (HL-C3). Call each **as a new
+  empty tenant** and diff against what that tenant owns.
+- **Resolver/permalink endpoints** (`/view/{uuid}`, `/resolve`, short links) must check scope
+  **before** building the payload; one that returns `{kind, id}` for a foreign UUID is an
+  existence oracle plus internal-id disclosure (HL-M9).
+
 ## What "covered" means (with evidence)
 
 - **A route inventory with a verdict per route**, each verdict backed by the probe's

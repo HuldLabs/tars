@@ -42,6 +42,8 @@ Full rule: `app-extraction/SKILL.md` §2.1. No step ends without a commit.
 | 4 | Anon surface (if BaaS-direct: Supabase/Firebase) | `baas-direct-exposure` | `printcal-audit.mjs` (pattern) | anon × token matrix |
 | 5 | Authz ladder **read**: no-session→own→foreign→sibling | `authz-idor` | `tools/method/pentest/authz-matrix.mjs`, CDP | per-route verdict table |
 | 6 | Authz ladder **write** (BFLA/IDOR/tamper/mass-assign) | `write-path-authz` | CDP/curl, self-owned only | write matrix + post-state re-read |
+| 6b | **Vertical escalation**: ordinary account → admin host, platform reads/writes, modes, impersonation, seals | `vertical-escalation` | `modules/vertical-escalation.md`, `oidc-passb/ladder.mjs` | surface × result table |
+| 6c | **Session lifecycle live**: logout/revocation, audience confusion, code reuse, PKCE downgrade, lockout oracle | `auth-identity` §How 6–9 | `oidc-passb/lifecycle.mjs` | lifecycle table with remaining TTL |
 | 7 | Defensive posture (how it resists scrape/unlock) | `defensive-posture` | CDP network, anon probes | layers matrix + collapse point |
 | 8 | Baseline 12 controls, positively | `hardening-baseline` | mixed | control × target matrix (P/F/N-A/UNTESTED) |
 | 9 | Evidence parity/provenance | `evidence-parity-and-provenance` | `*-dump.mjs` | raw + `sha256` manifest |
@@ -57,8 +59,20 @@ node tools/method/pentest/rate-probe.mjs <base>
 node tools/method/cdp-eval.js <port> "<expr>" <urlMatch>
 ```
 
+**Pass B for token-based products (OIDC + Bearer, no browser needed).** Create **two** self-owned
+accounts and **two** self-owned tenants (A = attacker, B = foreign-you-control) through the
+product's own seed/provisioning; the platform owner's tenant is **read-only**. Store generated
+passwords in `.cache/<slug>/pw-*` (0600, never printed). Run `oidc-passb/` in this order — the
+IdP limiter is shared, so never run two login-heavy scripts at once: `lifecycle.mjs` → `ladder.mjs`
+(OpenAPI × {own, B, owner} × {uuid, slug}, schema-valid bodies, own-positive) → the `vertical-escalation` probes
+→ clean up at close (append-only audit tables may pin the tenant
+rows: delete everything else, unlink the identities, delete the accounts, and record what stayed).
+
 ## Definition of done (per target)
 - Every step has an artifact; every control/route has **P/F/N-A/UNTESTED** with evidence.
+- **Own-positive coverage is reported** (routes where the own object answered 2xx ÷ routes
+  probed). A foreign `404` on a route whose own object also `404`s is PARTIAL, never covered.
+- **Every gate claimed in the report was mutated at least once**, the red run recorded.
 - No bare "no finding": state keys, **which controls were verified present** (assets), and which are
   missing (improvement opportunities).
 - The report ends with the two "what each side has the other lacks" sections and the review cadence.
