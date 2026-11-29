@@ -86,6 +86,11 @@ como atende cada uma**:
   (API, CLI, tela, evento), sem editar o núcleo.
 - **Agnosticidade.** De runtime e de stack: o núcleo não conhece a ferramenta nem o banco
   de quem o consome.
+- **Decisão mora no código.** Toda escolha tomada por PoC ou bench fica na **docstring** do
+  método que a implementa: a escolha, as alternativas descartadas, as implicações, os números
+  medidos (resumidos, com LAB/LIVE e a máquina) e o **link** para a PoC completa (relatório,
+  branch, commit). O RESULTADO/ADR segue como fonte completa; a docstring é o resumo que aponta
+  para ela e que todo agente lê ao mexer — documento solto em pasta antiga ninguém lê.
 
 ## Idioma: identificador em inglês, texto em português
 
