@@ -57,7 +57,7 @@ casos de pergunta" (mapas da curadoria 13/10, `seg-agentmem-1` #37/#38) e "perde
 | Situação | O que fazer |
 |---|---|
 | **Desconhecido** (não dá para medir o efeito sem executar) | **Pergunta** antes de agir |
-| **Irreversível** (apagar dado/infra de terceiro, push em produção, mudança sem rollback) | **Pergunta** antes de agir |
+| **Irreversível** (apagar dado/infra de terceiro, deploy em produção, force-push, mudança sem rollback) | **Pergunta** antes de agir |
 | **Produção** (recurso do dono fora do write-set da tarefa) | **Pergunta** antes de agir |
 | **Reversível dentro do write-set da tarefa** (dá para desfazer com git, ou está em `.cache/`) | **Decide e entrega**, com `claim`/`verify` na prova |
 
@@ -68,6 +68,26 @@ casos de pergunta" (mapas da curadoria 13/10, `seg-agentmem-1` #37/#38) e "perde
   medir custa um turno do dono.
 - **Pergunta não segura o resto:** enquanto a resposta não chega, siga o que **não** depende
   dela e entregue o recorte; a pergunta fica nomeada com a fonte.
+
+## Git: commit atômico, push na hora, entrega por PR
+
+Método do dono, sem exceção de projeto (`.ai/governance/git.md`; `segredos-e-identidade.md` §9):
+
+- **Commit atômico:** uma mudança coesa por commit, nunca um lote de assuntos.
+- **Push na hora, sem pedir ordem:** commit de agente vai ao `origin` logo depois do commit,
+  como a **Daneel** (skill `daneel` §4: PAT do cofre pela service account montada no
+  devcontainer, entregue por `GIT_ASKPASS`). Push de branch de trabalho **não** é ação de
+  produção nem pede aprovação. Trabalho só na máquina não está entregue.
+- **Conferir:** depois de cada commit, `git log origin/<branch>..<branch>` vazio. Commit local
+  acumulado é falha, não estado normal.
+- **Entrega por PR para a `main`;** nunca commit nem push direto na `main`; force-push só com
+  o dono.
+- **Antes de dizer que falta credencial ou caminho:** ler a skill `daneel`, a governança
+  `git.md` e o `devcontainer.json`. Afirmar sem ler é a regra zero violada.
+
+Porquê (incidente de 02/12/2026, ai-asset-studio): o agente tratou o push como algo que pedia
+ordem (a matriz citava "push em produção"), acumulou 448 commits só na máquina por três dias e
+afirmou que o container não tinha credencial sem ler a skill que mostra o caminho.
 
 ## Mantras (a régua de todo desenho)
 
