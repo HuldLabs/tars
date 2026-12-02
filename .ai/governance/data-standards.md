@@ -39,6 +39,9 @@
 | Q4 | Índice novo só com plano que o usa; índice sem uso (`pg_stat_user_indexes`) é lixo | — | adotar agora |
 | Q5 | Consulta quente é **preparada**; atenção a plano genérico × custom quando o parâmetro muda a seletividade | gap-rls-fast (preparado × preparado), rodada 7 (plan cache) | adotar agora |
 | Q6 | Plano que depende do estimador (tempo varia com o plano, não com o dado) é bug: fixar a forma da consulta | group-closure-delta: 5,3 s pelo plano escolhido, 47 linhas gravadas | adotado |
+| Q7 | Tabela com soft-delete: índice **parcial** `(tenant_id, created_at) WHERE deleted_at IS NULL` | huldlabs `poc/sql-otimizacao/indice-parcial-softdelete` (2 M linhas, 90% apagadas): p50 0,435 → 0,181 ms, índice com 10% do tamanho, mesmas 50 linhas | adotado |
+| Q8 | `CREATE STATISTICS` só com PoC que mostre **mudança de plano**; corrigir a estimativa sozinho não basta | huldlabs `create-statistics` (2 M): estimativa 0,19× → 0,94×, plano igual (BitmapAnd) | adotado |
+| Q9 | JIT é irrelevante no OLTP: a consulta típica não passa do limiar de custo (não se mexe no `jit`) | huldlabs `jit-oltp` (1 M): 0 de 8 planos com JIT, custo 12–45 mil < 100 mil | adotado |
 
 ## 4. Segurança por linha (RLS)
 
@@ -49,6 +52,8 @@
 | S3 | `WITH CHECK` da cadeia por função `SECURITY DEFINER` de papel sem `BYPASSRLS` | rodada 8 (E5) | adotado |
 | S4 | Escrita concorrente na mesma entidade: `pg_advisory_xact_lock(chave)` antes do read-modify-write | rodada 8 (V7: sem trava 149–155 erros; RMW na app 166–168 de 192 perdidas) | adotado |
 | S5 | Papel da aplicação sem `BYPASSRLS` e sem dono das tabelas | rodada 7/8 | adotado |
+| S6 | Política RLS chama função **sempre** dentro de `(select fn())` (vira InitPlan, uma chamada) + índice composto começando por `tenant_id` | huldlabs `rls-indice-tenant` rodada 4 (1 M): sem índice `fn()` 1.720 ms (1.000.001 chamadas) × `(select fn())` 70–79 ms; com o composto, empate | adotado |
+| S7 | RLS por lista de recursos permitidos: a lista vem de uma **fotografia materializada indexada por sujeito, com a condição da política**, mantida por gatilho na escrita; nunca `check_access` item a item | SELD `policy-fit` rodada 7 + K: 5.000 projetos p99 647 ms (item a item) × 147 ms (junção) × **7,2 ms** (fotografia); revogação vale na consulta seguinte; escrita +~1 ms | adotado no LAB |
 
 ## 5. Agnosticidade e adaptadores
 
@@ -68,12 +73,14 @@
 | O3 | Serviço com estado não sobe sobre datadir vazio | adotado (`estado-exige-datadir.md`) |
 | O4 | `pg_stat_statements` ligado; consulta acima do orçamento vira item | adotar agora |
 | O5 | Teto de memória em todo script de carga (`MemoryMax`) e banco de teste na rede do agente | adotado (`ambiente.md`) |
+| O6 | Carga em massa de estrutura derivada (fecho, fotografia) é **em lote**: insere a base e reconstrói o derivado uma vez; nunca a escrita unitária em laço | adotado (SELD `write-tuple-lote`: `write_tuple` de `parent` cresce 3,2 → 10,5 ms por chamada a cada mil irmãos; lote de 76 mil em 11 s) |
+| O7 | `fillfactor` < 100 não é padrão: só em tabela de UPDATE frequente de coluna não indexada, e com PoC no regime com VACUUM | adotado (huldlabs `fillfactor-hot`, 200 mil: HOT 25% × 0,1%, mas a tabela cresce 0,88×) |
 
 ## 7. Não medido (não vira regra até ter PoC)
 
 - **Particionamento** (por tenant ou por tempo): nenhuma PoC do ecossistema mediu. Gatilho para medir: tabela acima de
   ~100 M linhas ou retenção por tempo (apagar partição em vez de `DELETE`).
-- `fillfactor`/HOT em tabela de atualização frequente; `autovacuum` por tabela.
+- `autovacuum` por tabela; `fillfactor` no regime estável com VACUUM (O7 mediu só o lote sem VACUUM).
 - Pool (PgBouncer em transação) × GUC de sessão: a e4-subject mostrou `pg_session_jwt` recusando 46,1% com pool —
   qualquer estado de sessão precisa de PoC com pool.
 - RLS com filtro no `WHERE` e política ligadas juntas na lista (gap-rls-fast, rodada 2 interrompida).
