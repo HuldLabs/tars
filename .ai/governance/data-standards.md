@@ -14,6 +14,8 @@
 | M1 | Escolha de tipo, índice, normalização ou forma de consulta se decide **por PoC medida**: carga fixa, rodadas intercaladas antes × depois, ruído medido, `EXPLAIN (ANALYZE, BUFFERS)` no bruto | adotado (metodologia padrão de PoC do SELD) |
 | M2 | Mudança de esquema em peça com consumidor traz **tabela antes × depois** no PR; p99 pior que o ruído não entra | adotado (SELD, normalização V4) |
 | M3 | O plano é a prova: afirmar "usa o índice" só com o plano gravado | adotar agora |
+| M4 | **Controle de troca de máquina** em bench LIVE: a mesma comparação roda com as máquinas trocadas; diferença só é do objeto se a razão não inverter | adotado (kerr `pg19-bench`: SELECT-only −21% inverteu para +18% na troca = máquina) |
+| M5 | Bench compara **a mesma imagem** e o mesmo build (JIT, extensões); diferença de build é registrada como ressalva | adotado (kerr `pg19-bench`) |
 
 ## 2. Modelagem e normalização
 
@@ -54,7 +56,7 @@
 |---|---|---|
 | A1 | O domínio fala com uma **porta** (`Protocol`); o SQL mora no adaptador por engine (Ports & Adapters, `engineering-standards.md` §2) | adotado |
 | A2 | Tradução código ↔ rótulo (N2) é do adaptador, em **um** lugar (SSOT); registro de tipos divergente entre produtor e cópia **recusa com erro explícito** | adotado (critério da normalização V4 do SELD) |
-| A3 | Postgres é o padrão; outra engine só com PoC e com a mesma suíte de contrato da porta | adotado |
+| A3 | Postgres é o padrão; outra engine **ou versão maior** só com PoC (kerr `pg19-bench`: carga com FK 0,53–0,72× do tempo no PG 19, extensões do Kerr passam) e com a mesma suíte de contrato da porta | adotado |
 | A4 | Fila, outbox, agendamento e workflow no próprio Postgres (`SKIP LOCKED`, DBOS) antes de nova infraestrutura | adotado |
 
 ## 6. Operação
@@ -87,4 +89,4 @@
 | **Idempotência** | O1 |
 | **Agnosticidade / Modularidade** | A1–A3, N7 (schema como fronteira) |
 | **Isolamento** | S1–S5 |
-| **Julgamento por PoC** | M1–M3 e toda coluna "Fonte medida" |
+| **Julgamento por PoC** | M1–M5 e toda coluna "Fonte medida"; índice das PoCs em `poc-referencias.md` |
