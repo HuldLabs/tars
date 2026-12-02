@@ -11,6 +11,7 @@
 
 | # | item | estado | detalhe |
 |---|---|---|---|
+| API-STD-1 | **Doutrina de API e lacunas gerais de standards** (contrib kerr, 02/12/2026) | proposed | `api-standards.md` novo (contrato, rotas, escrita, leitura, erros, segurança, operação; mapa de cada regra aos mantras, standards e normas) e §7 de lacunas em `engineering-standards.md`. Falta: gate `api-contract` (snapshot, Spectral, oasdiff, Schemathesis); os ADRs de kerr, seo-expert, farmega, thood, nutrelu e hullb passarem a apontar para cá; entrada no CHANGELOG na release |
 | END-SYNC-1 | **`tars sync` liga hooks indevidos no `PreToolUse` do Bash** | fixed | corrigido na dev.26; conferido na dev.27 por seo-brain e Tomo (PreToolUse do Bash só com block-destructive-commands e block-secret-dump) |
 | END-SYNC-2 | **`tars sync` não apaga guards removidos de `.ai/base`** | fixed (dev.19, fa4a693; conferido 14/10: teste "sync e' SIMETRICO") | o guard sai da fonte e fica vivo no consumidor; reportado pelo coord Endurance (14/10) |
 | END-SYNC-3 | **`.githooks` só é gerado se a pasta existir — e o `init` não avisa** | fixed (dev.19, db15075; conferido 14/10: "declarar gate de hook git BASTA" e "init AVISA") | consumidor novo fica sem hook e não sabe; reportado pelo coord Endurance (14/10) |

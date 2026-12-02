@@ -105,3 +105,29 @@ que usa. Stack sem pasta ainda não tem preset (Rust, shell, SQL: lacuna da §6)
 ## Decisões abertas (do dono)
 
 - Preset de Rust, shell e SQL (lacuna da §6): a escolher quando um consumidor dessas stacks pedir.
+
+## 7. Lacunas gerais (contrib do kerr, 02/12/2026)
+
+Padrões que nenhum arquivo do Tars cobre ainda. API tem documento próprio: `api-standards.md` (SSOT da borda HTTP).
+Cada linha diz a norma de mercado a portar (R1) e o estado (`adotar agora` ou `com consumidor`, como em
+`api-standards.md`).
+
+| Tema | Regra proposta | Norma / referência | Estado |
+| --- | --- | --- | --- |
+| **Pirâmide de testes** | Unidade no `core`, integração com banco real em container (rede do agente), contrato na borda, e2e só no caminho crítico; teste falho nunca é pulado | — | adotar agora |
+| **Teste por propriedade** | Regra com invariante (permissão, cálculo, parser) ganha teste gerado | Hypothesis, fast-check | adotar agora |
+| **Mutação** | Núcleo de autorização e de cálculo mede sobrevivência de mutantes antes da release | mutmut, Stryker | com consumidor |
+| **Observabilidade** | Log estruturado JSON com `request_id`/`trace_id`; traço e métricas por OpenTelemetry; nada de `print` | OpenTelemetry | adotar agora |
+| **SLO e orçamento de erro** | Toda peça em produção declara SLO e alerta pelo consumo do orçamento, não por limiar solto | Google SRE | com consumidor |
+| **Cadeia de suprimentos** | SBOM a cada release; varredura de vulnerabilidade no CI; ação do CI fixada por hash | CycloneDX/SPDX, OSV, SLSA | adotar agora |
+| **Dependências** | Atualização automática em lote semanal com teste; pin exato já vale (§6) | Renovate | adotar agora |
+| **Migração de banco** | Só para frente, expandir → migrar → contrair; nunca quebra a versão anterior no ar; backup conferido antes | — | adotar agora |
+| **Backup e restauração** | Restauração testada em cronograma, não só backup feito (gate `backup-coverage` cobre a existência) | — | adotar agora |
+| **Feature flag** | Flag tem dono e data de remoção; flag sem uso é lixo (SOP de limpeza) | OpenFeature | com consumidor |
+| **Acessibilidade** | Tela passa WCAG 2.2 AA, medida por axe no CI | WCAG 2.2 | adotar agora |
+| **i18n** | Todo texto de tela por chave; data, número e moeda pelo locale | ICU MessageFormat, CLDR | adotar agora |
+| **Orçamento de performance** | Rota e tela com p95 declarado; regressão acima do orçamento reprova | Core Web Vitals | com consumidor |
+| **Segurança de aplicação** | Checklist por release; SAST no CI; cabeçalhos de segurança na borda | OWASP ASVS 5, OWASP API Top 10 | adotar agora |
+| **Modelagem de ameaça** | Peça com dado de terceiro ou autorização nasce com ameaças listadas no ADR | STRIDE | adotar agora |
+| **Registro de decisão** | Decisão de arquitetura em ADR com alternativas e PoC medida | MADR | adotado (vários consumidores) — a unificar aqui |
+| **Commits e versão** | Já cobertos por `git.md`, `release.md` e `versionamento-de-extracao.md` | Conventional Commits, SemVer | adotado |

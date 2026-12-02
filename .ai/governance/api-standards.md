@@ -1,0 +1,140 @@
+# Padrão de API (HTTP) do ecossistema
+
+> Toda peça é headless: o produto é a **API + o contrato OpenAPI**. Tela, CLI, MCP, worker e agente são
+> consumidores do mesmo contrato. Cada regra tem a **norma** (RFC/padrão), a **convenção** (a nossa escolha) e o
+> **enforcement** (o gate que reprova). Regra sem gate fica marcada `lacuna` até ganhar um.
+>
+> Compilado em 02/12/2026 (contrib do kerr) dos ADRs já decididos — `kerr:docs/adr/001-contrato-http-v1-e-openapi.md`,
+> `seo-expert:docs/adrs/039-openapi-e-contratos-tipados.md`, `farmega:docs/adrs/003-openapi-and-typed-contracts.md`,
+> `thood:docs/adr/001-openapi-unico.md`, `nutrelu:docs/engineering/adr/0004-contrato-http.md`, `hullb:docs/adr/ADR-008`,
+> o destilado `hullb:docs/pesquisa/catalogo-rascunhos/api-contrato-openapi-ssot.toml` e a skill
+> `fabber-api-contract-conventions` — mais as lacunas achadas na PoC policy-fit do SELD e na leitura do IAM do Google
+> Cloud e da Cloudflare. Os ADRs passam a apontar para cá (SSOT); este arquivo não repete os mantras de
+> `.ai/rules/principles.md` nem os standards de `engineering-standards.md`.
+
+## Estado de cada regra
+
+- **adotado** — já decidido em ADR de pelo menos um consumidor; vale para todo projeto novo e para a próxima
+  mudança de quem ainda não segue.
+- **adotar agora** — lacuna sem decisão anterior; vale a partir deste documento.
+- **com consumidor** — desenhado, entra quando houver o primeiro consumidor real (YAGNI); antes disso não se
+  implementa, mas também não se faz nada que o impeça.
+
+## 1. Contrato
+
+| # | Regra | Norma | Estado | Enforcement |
+|---|---|---|---|---|
+| C1 | O contrato é o **OpenAPI gerado do código tipado** (FastAPI/Pydantic, ou equivalente da stack), nunca escrito à mão; um contrato por peça, versionado em snapshot no repo | OpenAPI 3.1 | adotado | teste de snapshot (`test_openapi_snapshot_up_to_date`, nutrelu) — a portar como gate |
+| C2 | Toda rota tem `operationId` estável, resposta tipada, exemplo, descrição e **todos** os erros que devolve; esquemas separados por intenção (leitura, escrita, erro) | OpenAPI 3.1 | adotado | lint Spectral com regra própria — `lacuna` |
+| C3 | **Mudança que quebra cliente falha o CI** (campo removido, tipo mudado, enum fechado) | — | adotar agora | `oasdiff breaking` contra a `main` — `lacuna` |
+| C4 | **Sem SDK próprio.** O consumidor gera o seu cliente do OpenAPI (ex.: `openapi-typescript`, `openapi-python-client`); renovação de token, nova tentativa e paginação são das bibliotecas padrão do cliente. SDK escrito à mão só com a regra de dois (dois consumidores repetindo o mesmo wrapper) | — | adotar agora (dono 02/12/2026) | revisão |
+| C5 | Documentação navegável (Swagger UI / Redoc) servida a partir do mesmo OpenAPI, nunca um texto paralelo | — | adotado | — |
+| C6 | **Teste de contrato:** a resposta real é validada contra o schema (casos gerados do próprio OpenAPI) | — | adotar agora | Schemathesis no CI — `lacuna` |
+| C7 | Eventos e webhooks têm contrato próprio em **AsyncAPI**, gerado como o OpenAPI | AsyncAPI 3 | com consumidor | — |
+
+## 2. Forma das rotas
+
+| # | Regra | Norma | Estado |
+|---|---|---|---|
+| R1 | **Versão na URL** (`/v1/...`); mudança compatível não sobe versão | — | adotado |
+| R2 | Recurso no plural, substantivo; ação fora do CRUD como sub-recurso (`POST /v1/requests/{id}/approve`) | — | adotar agora |
+| R3 | **Id externo opaco** (`uuid` v7); o `bigint` interno nunca sai na API; slug nunca é identidade | — | adotado (`engineering-standards.md` §2) |
+| R4 | Rota de API **espelha a rota da página** que ela serve (`/login` ↔ `/api/login`) quando há página | — | adotado (skill `fabber-api-contract-conventions`) |
+| R5 | Rota e campo em inglês; texto para o usuário sai pelo i18n, nunca no payload como frase fixa | — | adotado |
+| R6 | **Descontinuação anunciada:** rota ou campo que vai sair ganha `Deprecation` e `Sunset` com data, e entra nas notas de upgrade | RFC 9745, RFC 8594 | adotar agora |
+
+## 3. Escrita segura
+
+| # | Regra | Norma | Estado |
+|---|---|---|---|
+| W1 | **Idempotência:** todo `POST` que cria aceita `Idempotency-Key`; a mesma chave na janela devolve a mesma resposta sem gravar de novo | draft IETF `idempotency-key-header` | com consumidor (desenhado em `hullb:ADR-008`; o primeiro é o SELD: concessão repetida) |
+| W2 | **Concorrência otimista:** `GET` devolve `ETag`; `PUT`/`PATCH`/`DELETE` exigem `If-Match`; versão velha → `412` | RFC 9110 §13 | adotar agora (provado no banco na PoC policy-fit rodada 6, L5) |
+| W3 | Operação longa responde `202` com um recurso de operação para consultar o andamento | — | com consumidor |
+| W4 | Escrita que muda estado aceita `dry_run` (ou `?validate_only=true`) e percorre o caminho inteiro sem gravar | — | adotado (mantra "Dry-run em escrita") |
+| W5 | **Simular antes de aplicar** onde o efeito é difícil de prever (permissão, política, cobrança): a API devolve o diff do efeito | — | adotar agora para IAM (SELD) |
+
+## 4. Leitura
+
+| # | Regra | Norma | Estado |
+|---|---|---|---|
+| L1 | **Paginação por cursor** (`after` + `limit`, resposta com `next`), um formato só em toda a API; nunca `offset` em lista que cresce | — | adotar agora (o `list_objects` do SELD já é keyset) |
+| L2 | Filtro, ordenação e seleção de campos com **uma sintaxe** documentada uma vez | — | adotar agora |
+| L3 | **Leitura consistente:** escrita devolve a revisão; leitura aceita "no mínimo esta revisão" (token de consistência) | Zanzibar (zookie) | adotar agora para IAM |
+| L4 | Cache HTTP explícito (`Cache-Control`, `ETag`/`304`); decisão de acesso **nunca** em cache do cliente | RFC 9111 | adotar agora |
+
+## 5. Erros
+
+| # | Regra | Norma | Estado |
+|---|---|---|---|
+| E1 | Todo erro em **Problem Details** (`application/problem+json`) com `type` estável, `title`, `status`, `detail` e o `request_id` | RFC 9457 | adotado |
+| E2 | Código HTTP certo: `400` validação, `401` sem credencial, `403` sem permissão, `404` não existe **ou não pode ver** (não vazar existência), `409` conflito, `412` versão velha, `422` regra de negócio, `429` limite, `503` indisponível | RFC 9110 | adotar agora |
+| E3 | **Negação acionável:** `403` diz qual permissão falta e, quando o chamador pode ver, quais papéis a cobrem | — | adotar agora para IAM (padrão do Google Cloud) |
+| E4 | Erro nunca ecoa segredo, stack, SQL nem dado de outro tenant | — | adotado (`segredos-e-identidade.md`) |
+
+## 6. Segurança
+
+| # | Regra | Norma | Estado |
+|---|---|---|---|
+| S1 | Autenticação **OAuth 2.1 / OIDC** padrão (endpoint de token e refresh descritos no OpenAPI); nada de esquema próprio | OAuth 2.1, OIDC | adotar agora |
+| S2 | **Token com escopo mínimo** e prazo; token de agente/worker vale só para as ferramentas permitidas | RFC 8693 (troca de token) | adotar agora |
+| S3 | Autorização **em toda rota**, no servidor, pelo motor de IAM (SELD); a tela só esconde, nunca decide | — | adotado |
+| S4 | **Limite de taxa** com `429`, `Retry-After` e os cabeçalhos `RateLimit` | RFC 9110, draft IETF `ratelimit-headers` | com consumidor |
+| S5 | Entrada validada por schema na borda; tamanho máximo de corpo e de lista declarado | — | adotado |
+| S6 | CORS fechado por padrão; origem permitida em config, nunca `*` com credencial | — | adotar agora |
+| S7 | Webhook de saída **assinado** (HMAC com carimbo de tempo, rotação de segredo) | Standard Webhooks | com consumidor |
+
+## 7. Operação e observabilidade
+
+| # | Regra | Norma | Estado |
+|---|---|---|---|
+| O1 | `request_id` em toda resposta e em todo erro, e no log | — | adotado |
+| O2 | **Rastreio distribuído:** `traceparent` recebido e propagado a banco, fila e chamada externa | W3C Trace Context, OpenTelemetry | adotar agora |
+| O3 | Health: `/health/live` (processo) e `/health/ready` (dependências) | — | adotado (gate `healthcheck`) |
+| O4 | **Auditoria:** toda escrita e toda decisão de acesso geram evento com quem, o quê, de onde e o `decision_id` | — | adotar agora |
+| O5 | Métricas RED por rota (taxa, erro, duração) | OpenTelemetry | adotar agora |
+| O6 | SLO declarado por peça (latência p99 e erro) antes de ir para produção | — | com consumidor |
+
+## 8. Prioridade para a próxima fatia de cada peça
+
+O mínimo para uma API nova ou para a próxima mudança de contrato: **C1, C2, C3, C4, R1, R3, W2, L1, E1, E2, O1, O2**.
+O resto entra quando o estado diz.
+
+## Lacunas de enforcement (abertas)
+
+Gates que faltam para estas regras não serem só intenção: snapshot do OpenAPI (C1), Spectral (C2), `oasdiff` (C3),
+Schemathesis (C6). Proposta: um gate `api-contract` no Tars que roda os quatro quando o repo tem `openapi.json`.
+
+## 9. De onde cada regra vem (filosofias, standards e normas)
+
+A API não tem doutrina própria: ela é a aplicação, na borda HTTP, dos mantras de `.ai/rules/principles.md` e dos
+standards de `engineering-standards.md`. Regra de API que não se liga a uma linha abaixo é suspeita de invenção.
+
+| Base (onde mora) | Como aparece na API |
+|---|---|
+| **R1 · Já existe? Portar** (principles) | Norma pronta antes de convenção nossa: RFC 9457, 9110, 9111, 8594, 9745, OAuth 2.1, W3C Trace Context, AsyncAPI, Standard Webhooks (C7, E1, L4, R6, S1, O2, S7) |
+| **R2 · KISS** (principles) | Um formato de paginação, um de filtro, um de erro (L1, L2, E1); sem SDK (C4); `com consumidor` em vez de construir antes (W1, W3, S4) |
+| **R3 · SSOT** (principles) | O código tipado gera o OpenAPI, que gera doc, cliente e teste (C1, C5, C6); este arquivo é a fonte e os ADRs apontam |
+| **R4 · Falha rápida e alta** (principles) | Validação por schema na borda (S5); erro tipado com `type` estável (E1); quebra de contrato reprova o CI (C3); versão velha → `412` (W2) |
+| **Idempotência** (principles) | `Idempotency-Key` (W1); `PUT` e `DELETE` idempotentes por semântica HTTP (RFC 9110 §9.2.2) |
+| **Hooks em tudo** (principles) | Webhooks e eventos com contrato (C7, S7); auditoria por evento (O4) |
+| **Modularidade / Plugabilidade** (principles) | Módulo declara rotas, permissões (`produto/módulo/funcionalidade.ação`) e papéis no próprio OpenAPI e no SELD, sem editar o núcleo |
+| **Agnosticidade** (principles) | Contrato HTTP + OpenAPI é a única dependência do consumidor; nenhum cliente conhece banco, fila ou linguagem do servidor (C4) |
+| **Consistência declarada** (principles) | Token de consistência na leitura (L3); revisão devolvida na escrita |
+| **Isolamento** (principles) | `404` para o que o chamador não pode ver (E2); erro sem dado de outro tenant (E4) |
+| **Código como documentação** (engineering §1) | `operationId`, descrição, exemplo e erros no próprio código, que gera o OpenAPI (C2) |
+| **YAGNI / Regra de dois** (engineering §1) | Estado `com consumidor`; SDK só com dois consumidores (C4) |
+| **Tudo configurável** (engineering §1) | CORS, limites, janela de idempotência e prazo de token em config com padrão nomeado (S4, S6, W1) |
+| **Formatos abertos** (engineering §1) | Toda a coluna "Norma" deste arquivo |
+| **Zero legado** (engineering §1) | Descontinuação com data e saída (R6); nada de alias eterno de rota |
+| **Dry-run em escrita** (engineering §1) | `dry_run` / `validate_only` e simulação (W4, W5) |
+| **Regra de arquitetura é teste** (engineering §1) | Snapshot, Spectral, `oasdiff` e Schemathesis (C1, C2, C3, C6) |
+| **Ports & Adapters / Camadas** (engineering §2) | Rota em `apps` sem regra de negócio; o handler chama o caso de uso do `core` |
+| **Identidade `bigint` + `uuid` v7** (engineering §2) | Id externo opaco (R3) |
+| **Outbox / fila no Postgres** (engineering §2) | Webhook e operação longa saem pela outbox (W3, S7) |
+| **Banco guarda o "nunca"** (engineering §2) | Conflito de UNIQUE vira `409`, CHECK vira `422` — nunca `500` (E2) |
+| **PEP 484/526/544/557** (engineering §3, Python) | Tipos e modelos Pydantic são a fonte do schema; `Protocol` para a porta |
+| **PEP 257 + ruff `D`** (engineering §3) | Docstring do handler vira a descrição da operação no OpenAPI |
+| **Idioma** (CLAUDE.md, engineering §4) | Rota e campo em inglês; texto para gente pelo i18n (R5) |
+| **Segredos e identidade** (`segredos-e-identidade.md`) | Erro e log nunca ecoam segredo (E4); token com escopo (S2) |
+| **Nada em produção sem ordem** (`prod-guard`) | Escrita em produção pela API de operação também exige a ordem registrada na auditoria (O4) |
+| **Incidente vira prevenção** (`incidente-vira-prevencao.md`) | Toda regra `lacuna` aqui é candidata a gate (seção de lacunas) |
