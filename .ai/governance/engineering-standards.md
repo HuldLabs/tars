@@ -108,7 +108,7 @@ que usa. Stack sem pasta ainda não tem preset (Rust, shell, SQL: lacuna da §6)
 
 ## 7. Lacunas gerais (contrib do kerr, 02/12/2026)
 
-Padrões que nenhum arquivo do Tars cobre ainda. API tem documento próprio: `api-standards.md` (SSOT da borda HTTP).
+Padrões que nenhum arquivo do Tars cobre ainda. API e banco têm documento próprio: `api-standards.md` (borda HTTP) e `data-standards.md` (Postgres).
 Cada linha diz a norma de mercado a portar (R1) e o estado (`adotar agora` ou `com consumidor`, como em
 `api-standards.md`).
 
