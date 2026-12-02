@@ -58,6 +58,7 @@ description: Código como documentação — nomes descritivos que contam a hist
 
 - `references/python.md`: PEPs de base, tipos, erros (fail-loud), testes, uv.
 - `references/language-conventions.md`: cabeçalho e docstring por linguagem (Python, TS, Rust, TOML, shell, SQL).
+- `.ai/governance/api-standards.md` §10: a mesma regra na borda HTTP (docstring e `Field` viram o OpenAPI).
 
 ## 5. Enforcement
 

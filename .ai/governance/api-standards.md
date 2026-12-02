@@ -138,3 +138,34 @@ standards de `engineering-standards.md`. Regra de API que não se liga a uma lin
 | **Segredos e identidade** (`segredos-e-identidade.md`) | Erro e log nunca ecoam segredo (E4); token com escopo (S2) |
 | **Nada em produção sem ordem** (`prod-guard`) | Escrita em produção pela API de operação também exige a ordem registrada na auditoria (O4) |
 | **Incidente vira prevenção** (`incidente-vira-prevencao.md`) | Toda regra `lacuna` aqui é candidata a gate (seção de lacunas) |
+
+## 10. Código como documentação na API (o OpenAPI é o coração)
+
+A skill `code-as-doc` vale inteira para a borda HTTP, porque o OpenAPI **é gerado do código**: o que falta no
+código falta no contrato, e o contrato é o que todo consumidor (tela, CLI, MCP, agente, cliente gerado) lê.
+
+| # | Regra | Onde no código vira o quê no OpenAPI |
+|---|---|---|
+| D1 | Toda rota tem docstring completa (PEP 257, Google): o que faz, regra de negócio, permissão exigida, efeitos | docstring do handler → `summary` (1ª linha) + `description` |
+| D2 | Todo campo de modelo tem `Field(description=..., examples=[...])`; nome conta a história (`expires_at`, nunca `exp`) | → `schema.properties.*.description/examples` |
+| D3 | Todo erro que a rota devolve está declarado com o seu `type` (E1) e o motivo | `responses={...}` → `responses` |
+| D4 | `operationId` = nome da função (inglês, verbo + recurso: `list_policies`), estável | → `operationId`, e o nome do método no cliente gerado |
+| D5 | Enum com descrição por valor; nada de número mágico no contrato | `Enum` com docstring → `enum` + descrição |
+| D6 | Tag por módulo, com descrição do módulo vinda da docstring do router | → `tags` |
+| D7 | Rota descontinuada marcada no código (`deprecated=True` + data em R6) | → `deprecated: true` |
+| D8 | Exemplo de requisição e resposta real em toda rota de escrita | → `examples`; também alimenta o Schemathesis (C6) |
+
+Enforcement: gate `source-doc` (docstring no código) + regra Spectral (C2) que reprova operação, parâmetro ou
+campo sem `description` — a mesma regra, nas duas pontas. Proposta no gate `api-contract`.
+
+## 11. Idioma (decisão do dono, 02/12/2026)
+
+**Tudo que é sistema é em inglês:** rota, campo, `operationId`, tag, `summary`, `description`, exemplo, `title` e
+`type` do erro, nome de permissão, log, docstring, comentário de código, mensagem de commit e PR. **Português só no
+que o dono e o usuário final leem:** ADR, BACKLOG, HANDOFF, pesquisa, docs de decisão, e o texto de tela vindo do
+i18n. O `detail` de erro que chega ao usuário final sai traduzido pelo i18n do consumidor a partir do `type`
+estável, nunca escrito em português no servidor.
+
+> Conflito aberto: a tabela de idioma do `CLAUDE.md`/`principles` do Tars ainda põe comentário de código e mensagem de
+> commit em português. A regra do dono de 20–21/11/2026 (global) e esta seção dizem inglês. Ajustar a tabela é o
+> próximo passo desta contrib (item `API-STD-1`).
