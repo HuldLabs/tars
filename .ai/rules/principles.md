@@ -82,6 +82,12 @@ como atende cada uma**:
   abstração antecipada; apagar é entrega; medir, não achar.
 - **R3 · SSOT.** Toda regra, cálculo, validação, lista e componente existe em **um** lugar;
   o resto consome. Duplicação é defeito, não estilo — inclusive em docs.
+- **Otimismo na interface.** Ação de sucesso provável, previsível e reversível aparece **na
+  hora como feita**; o pedido vai em seguida e, se falhar, a tela desfaz e mostra o erro.
+  A tela desenha o confirmado + remendos pendentes; o remendo só sai quando o confirmado já
+  traz a mudança (nunca volta um passo). Fora: irreversível, pagamento, envio a terceiros ou
+  resultado que só o servidor calcula (aí: carregando visível, sem clique duplo). Regra e
+  pesquisa no Tomo: invariante UX-29, `docs/ds-processo/pesquisa/ui-otimista.md`.
 - **R4 · Falha rápida e alta.** Comece pelo menor caso: 1 ou 2 testes, valide, só então o
   completo. Erro **grita** e nomeia o que faltou; nada de falhar calado.
 - **Hooks em tudo.** Todo sistema e toda função de núcleo oferece hooks — antes, depois e
