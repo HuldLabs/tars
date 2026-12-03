@@ -1,6 +1,6 @@
-// `tars memory audit` — o contrato desta fatia: a ref com hash casa o trecho ATUAL.
-// O caso que importa e' o NEGATIVO: trecho que mudou tem de reprovar (DRIFT); sem ele, o
-// audit seria um "existe?" que passa em qualquer prova podre (fabber INV-IAC-1).
+// `tars memory audit` — the contract of this slice: the ref with a hash matches the CURRENT snippet.
+// The case that matters is the NEGATIVE one: a snippet that changed must fail (DRIFT); without it, the
+// audit would be an "exists?" that passes on any rotten proof (fabber INV-IAC-1).
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
