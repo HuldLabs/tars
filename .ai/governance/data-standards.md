@@ -41,7 +41,7 @@
 | Q6 | Plano que depende do estimador (tempo varia com o plano, não com o dado) é bug: fixar a forma da consulta | group-closure-delta: 5,3 s pelo plano escolhido, 47 linhas gravadas | adotado |
 | Q7 | Tabela com soft-delete: índice **parcial** `(tenant_id, created_at) WHERE deleted_at IS NULL` | huldlabs `poc/sql-otimizacao/indice-parcial-softdelete` (2 M linhas, 90% apagadas): p50 0,435 → 0,181 ms, índice com 10% do tamanho, mesmas 50 linhas | adotado |
 | Q8 | `CREATE STATISTICS` só com PoC que mostre **mudança de plano**; corrigir a estimativa sozinho não basta | huldlabs `create-statistics` (2 M): estimativa 0,19× → 0,94×, plano igual (BitmapAnd) | adotado |
-| Q9 | **`jit=off` no papel da aplicação (OLTP)**: plano da lista com RLS passa do `jit_above_cost` e paga a compilação | SELD `gap-rls-fast` rodada 8c LIVE (DO): JIT 141,9 ms de 148,1 ms de execução; `jit=off` 4,2 ms. A PoC huldlabs `jit-oltp` só testou consultas abaixo do limiar (custo 12–45 mil) e **não** refuta isto | adotado |
+| Q9 | **JIT se decide por consulta medida, não por regra geral**: desligue (`set local jit=off` ou no papel) só onde o `EXPLAIN ANALYZE` mostrar `JIT` pesando no tempo | SELD `gap-rls-fast` 8c LIVE: JIT 141,9 de 148,1 ms numa consulta (`jit=off` 4,2 ms). SELD `live-fatia1` LIVE (DO c-4, 02/12): na RLS por fotografia, JIT on × off empata (9,2 × 9,1 ms; 14,1 × 13,8 ms); na lista item a item o JIT **ajuda** (675 × 875 ms) | adotado |
 
 ## 4. Segurança por linha (RLS)
 
@@ -54,6 +54,7 @@
 | S5 | Papel da aplicação sem `BYPASSRLS` e sem dono das tabelas | rodada 7/8 | adotado |
 | S6 | Política RLS chama função **sempre** dentro de `(select fn())` (vira InitPlan, uma chamada) + índice composto começando por `tenant_id` | huldlabs `rls-indice-tenant` rodada 4 (1 M): sem índice `fn()` 1.720 ms (1.000.001 chamadas) × `(select fn())` 70–79 ms; com o composto, empate | adotado |
 | S7 | RLS por lista de recursos permitidos: a lista vem de uma **fotografia materializada indexada por sujeito, com a condição da política**, mantida por gatilho na escrita; nunca `check_access` item a item | SELD `policy-fit` rodada 7 + K: 5.000 projetos p99 647 ms (item a item) × 147 ms (junção) × **7,2 ms** (fotografia); revogação vale na consulta seguinte; escrita +~1 ms | adotado no LAB |
+| S8 | **Estado de sessão da RLS (sujeito, IP) só com `set_config(..., true)` dentro da transação** que lê; nunca valor de sessão atrás de pool em modo transação | SELD `live-fatia1` rodada 9 LIVE: PgBouncer em transação, 16 clientes × 30 s: local 0/16 com divergência; sessão 16/16 leram com o sujeito de outro | adotado |
 
 ## 5. Agnosticidade e adaptadores
 
