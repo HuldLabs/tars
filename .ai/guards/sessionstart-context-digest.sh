@@ -37,6 +37,10 @@ if [ -f "$TOML" ]; then
   fi
 fi
 
+HOOKS="$(git -C "$ROOT" config --get core.hooksPath 2>/dev/null || true)"
+case "$HOOKS" in ""|/*) H="$HOOKS" ;; *) H="$ROOT/$HOOKS" ;; esac
+[ -n "$H" ] && [ ! -d "$H" ] && print_line "HOOKS MORTOS: core.hooksPath=$HOOKS nao existe deste lado; o commit nao roda gate nenhum. Conserte antes de commitar."
+
 BRANCH=""; command -v git >/dev/null 2>&1 && BRANCH="$(git -C "$ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
 [ -z "$BRANCH" ] && BRANCH="(nao-git)"
 print_line "estado: branch $BRANCH | cursor -> HANDOFF.md | fila -> BACKLOG.md | entregue -> DELIVERED.md"
