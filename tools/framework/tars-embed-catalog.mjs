@@ -13,7 +13,7 @@
 //
 // Uso:  node tools/framework/tars-embed-catalog.mjs [--tars <dir>] [--out <arquivo>]
 //       (rodado por `task build:embed` / pelo workflow antes do `bun build --compile`)
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync, writeFileSync, existsSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -54,15 +54,42 @@ export function gerar({ tars, out }) {
       /* area ausente: segue (o catalogo pode nao ter `templates/`) */
     }
   }
-  const version = readFileSync(join(tars, '.ai', 'VERSION'), 'utf8').trim()
-  const modulo = `// GERADO por tars-embed-catalog.mjs — NAO edite a mao (rode \`task build:embed\`).
+  const version = readVersion(tars)
+  const modulo = render(version, arquivos)
+  writeFileSync(out, modulo)
+  return { version, total: Object.keys(arquivos).length, bytes: modulo.length }
+}
+
+/**
+ * Where the generated module lives: sibling of this generator. Generated, gitignored.
+ */
+export const embeddedPath = (here = HERE) => join(here, 'tars-embedded.mjs')
+
+/**
+ * Why this exists: the module is generated at build time and never committed, so a fresh
+ * clone (or worktree) made `tars.mjs` and its tests fail on a missing import. The runtime
+ * now regenerates it (see `ensureEmbedded`); tests call this directly in `beforeAll`.
+ * Returns `{ created: boolean }`.
+ */
+export function ensureEmbedded({ tars, here = HERE } = {}) {
+  const out = embeddedPath(here)
+  if (existsSync(out)) return { created: false }
+  const raiz = resolve(tars ?? process.env.TARS_HOME ?? join(here, '..', '..'))
+  gerar({ tars: raiz, out })
+  return { created: true }
+}
+
+function readVersion(tars) {
+  return readFileSync(join(tars, '.ai', 'VERSION'), 'utf8').trim()
+}
+
+function render(version, arquivos) {
+  return `// GERADO por tars-embed-catalog.mjs — NAO edite a mao (rode \`task build:embed\`).
 // O catalogo \`${version}\` embutido no binario (\`bun build --compile\`). O runtime o
 // materializa num cache e passa a usa-lo como \`TARS_HOME\` quando nao ha' checkout.
 export const VERSION = ${JSON.stringify(version)}
 export const ARQUIVOS = ${JSON.stringify(arquivos, null, 0)}
 `
-  writeFileSync(out, modulo)
-  return { version, total: Object.keys(arquivos).length, bytes: modulo.length }
 }
 
 // --- CLI -------------------------------------------------------------------

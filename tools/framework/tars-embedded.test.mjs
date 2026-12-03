@@ -7,12 +7,13 @@
 // EMBUTIR o catalogo no binario em build (`tars-embed-catalog.mjs` -> `tars-embedded.mjs`) e
 // materializa-lo num cache no primeiro uso (`tars-embedded-runtime.mjs`).
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { ARQUIVOS, VERSION } from './tars-embedded.mjs'
+import { embeddedPath, ensureEmbedded } from './tars-embed-catalog.mjs'
 import { materializar, raizCache } from './tars-embedded-runtime.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -36,6 +37,24 @@ describe('catalogo embutido — geracao', () => {
   it('NAO embute cache nem segredo (so asset)', () => {
     expect(Object.keys(ARQUIVOS).some((p) => p.endsWith('.sops'))).toBe(false)
     expect(Object.keys(ARQUIVOS).some((p) => p.includes('.cache/'))).toBe(false)
+  })
+})
+
+describe('ensureEmbedded — fresh clone/worktree sem o modulo gerado', () => {
+  // The regression: the generated module is gitignored, so a fresh checkout failed to import
+  // it before any test ran. A tmp dir with only `.ai/VERSION` stands in for the clone.
+  it('creates the missing module from the catalog and is idempotent', () => {
+    const here = tmp()
+    const tars = tmp()
+    mkdirSync(join(tars, '.ai'), { recursive: true })
+    writeFileSync(join(tars, '.ai', 'VERSION'), '9.9.9-dev.1\n')
+    expect(existsSync(embeddedPath(here))).toBe(false)
+    expect(ensureEmbedded({ tars, here })).toEqual({ created: true })
+    expect(readFileSync(embeddedPath(here), 'utf8')).toMatch(/export const VERSION = "9\.9\.9-dev\.1"/)
+    // Second call leaves the existing module alone (it is a build input, not a moving value).
+    writeFileSync(embeddedPath(here), '// sentinel\n')
+    expect(ensureEmbedded({ tars, here })).toEqual({ created: false })
+    expect(readFileSync(embeddedPath(here), 'utf8')).toBe('// sentinel\n')
   })
 })
 
