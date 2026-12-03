@@ -16,6 +16,12 @@ versao: o comando imprime SO' as notas entre a versao do `.ai/tars.lock` e a atu
 - **`tars adopt`:** aviso sem motivo escrito reprova; itens novos `cache-fora-do-git`, `boot` e `runtime` (`[runtime]`).
 - **`tars catalog`:** avalia as 7 áreas do sync; a recusa guarda o hash da ficha (`--refuse`/`--because`) e volta a pendente.
 - **Lock com o hash do catálogo:** avisa quando o número da versão é o mesmo e o conteúdo não.
+- **Adiamento medido:** passo impossível em repo novo se adia com `defer`; a máquina confere e o adiamento vence sozinho.
+- **Prova vence por parte do manifesto:** editar `[runtime]` não invalida mais `placement`.
+- **`commit-msg`:** chaves da lição em **inglês** (`error`, `why`, `root cause`, `origin`, `hypotheses`, `correction`,
+  `propagation`); chave em português **reprova** com a troca. Não sugere mais `--no-verify` e não avisa campo presente.
+- **Gate local** listado em qualquer hook roda (antes era descartado calado); `lint-swallow` não julga a árvore em merge vazio.
+- **RC documentado** (`release.md`), com contrib, no boot, no `adocao.md` e na skill; a tag `-rc` não dispara a Release.
 - **Skill `tars-adoption`:** roteiro único de adoção e atualização.
 - **Resumo de sessão:** diz onde operar o repo e o estado da prova.
 - **Boot:** método do git (commit atômico, push na hora, PR). Governanças `api-standards`, `data-standards`, `poc-referencias`.
@@ -35,6 +41,8 @@ fechamento da cerca achado no caminho (HuldLabs/tars#90).
 ### O que o consumidor faz
 `tars sync --upgrade` e depois a skill `tars-adoption` até `tars adopt --prove` sair 0; commite `.ai/adoption.lock`.
 Até lá o `tars check` reprova. Recusas antigas sem hash voltam a pendente: releia a ficha e use `tars catalog --refuse`.
+Commits com bloco de lição passam a usar as chaves em inglês (a reprovação diz a troca); modelo, skill ou script do
+repo que gere o bloco em português precisa ser ajustado. Confira os gates com `/` nos seus hooks: agora rodam.
 Linha com `tars:runtime-ok` sem motivo passa a reprovar: escreva o motivo depois do marcador.
 
 ## 0.0.1-dev.30

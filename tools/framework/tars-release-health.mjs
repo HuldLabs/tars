@@ -42,10 +42,10 @@ export function versaoDoProjeto(project) {
   if (existsSync(raiz)) return { versao: readFileSync(raiz, 'utf8').trim(), fonte: 'VERSION' }
   return { versao: null, fonte: null }
 }
-
+// A candidate (`-rc.M`) carries the notes of its version and is never published: it has no section of its own (B11).
 export function tagsDoGit(project) {
   const r = spawnSync('git', ['-C', project, 'tag', '-l', 'v*'], { encoding: 'utf8' })
-  return r.status === 0 ? r.stdout.split('\n').map((t) => t.trim()).filter(Boolean) : []
+  return r.status === 0 ? r.stdout.split('\n').map((t) => t.trim()).filter((t) => t && !/-rc\.\d+$/.test(t)) : []
 }
 
 /** `{ ativo, ultima, linhas: [{nome, ok, detalhe}] }`; sem release, `ativo: false` e nada a cobrar. */

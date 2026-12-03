@@ -63,100 +63,113 @@ describe("gate commit-msg", () => {
 
   it("aceita Lesson em 4 campos (a licao que forca a causa)", () => {
     const r = valida(
-      "✨ feat(hub): mexe no motor\n\nLesson:\n  erro: o acumulador da secao errada\n" +
-        "  porque: o parser nunca zerava por item\n  causa raiz: o contrato nao exigia reset por item\n" +
-        "  origem: o contrato nasceu sem o campo de reset — ninguem escreveu quem zera\n" +
-        "  hipoteses: o log lia a secao errada (descartada: apontava a certa)\n" +
-        "  correcao: tools/framework/tars-verify.mjs\n",
+      "✨ feat(hub): mexe no motor\n\nLesson:\n  error: o acumulador da secao errada\n" +
+        "  why: o parser nunca zerava por item\n  root cause: o contrato nao exigia reset por item\n" +
+        "  origin: o contrato nasceu sem o campo de reset — ninguem escreveu quem zera\n" +
+        "  hypotheses: o log lia a secao errada (descartada: apontava a certa)\n" +
+        "  correction: tools/framework/tars-verify.mjs\n",
     );
     expect(r.status).toBe(0);
   });
 
+  it("refuses Portuguese lesson keys and says the English name of each", () => {
+    const r = valida("✨ feat(hub): touch the engine\n\nLesson:\n  erro: a\n  causa raiz: b\n");
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/erro: -> error:/);
+    expect(r.stderr).toMatch(/causa raiz: -> root cause:/);
+  });
+
+  it("never suggests --no-verify on a bad subject", () => {
+    const r = valida("bad subject\n");
+    expect(r.status).toBe(1);
+    expect(r.stderr).not.toMatch(/git commit --no-verify/);
+  });
+
   it("recusa Lesson em 4 campos com 'causa raiz' == 'porque' (cave um nivel)", () => {
     const r = valida(
-      "✨ feat(hub): mexe no motor\n\nLesson:\n  erro: o acumulador da secao errada\n" +
-        "  porque: o parser nunca zerava por item\n  causa raiz: o parser nunca zerava por item\n" +
-        "  correcao: tools/framework/tars-verify.mjs\n",
+      "✨ feat(hub): mexe no motor\n\nLesson:\n  error: o acumulador da secao errada\n" +
+        "  why: o parser nunca zerava por item\n  root cause: o parser nunca zerava por item\n" +
+        "  correction: tools/framework/tars-verify.mjs\n",
     );
     expect(r.status).not.toBe(0);
-    expect(r.stderr).toMatch(/causa raiz/);
+    expect(r.stderr).toMatch(/root cause/);
   });
 
-  it("origem: REPROVA o bloco de licao sem ela (a causa raiz vem ANTES do sintoma)", () => {
+  it("origin: REPROVA o bloco de licao sem ela (a causa raiz vem ANTES do sintoma)", () => {
     const r = valida(
-      "✨ feat(hub): mexe no motor\n\nLesson:\n  erro: o acumulador da secao errada\n" +
-        "  porque: o parser nunca zerava por item\n  causa raiz: o contrato nao exigia reset por item\n" +
-        "  hipoteses: o log lia a secao errada (descartada: apontava a certa)\n" +
-        "  correcao: tools/framework/tars-verify.mjs\n  propagacao: guard abc123\n",
+      "✨ feat(hub): mexe no motor\n\nLesson:\n  error: o acumulador da secao errada\n" +
+        "  why: o parser nunca zerava por item\n  root cause: o contrato nao exigia reset por item\n" +
+        "  hypotheses: o log lia a secao errada (descartada: apontava a certa)\n" +
+        "  correction: tools/framework/tars-verify.mjs\n  propagation: guard abc123\n",
     );
     expect(r.status).not.toBe(0);
-    expect(r.stderr).toMatch(/origem/i);
+    expect(r.stderr).toMatch(/origin/i);
   });
 
-  it("hipoteses: REPROVA o bloco de licao sem ela (o descarte tem de ficar registrado)", () => {
+  it("hypotheses: REPROVA o bloco de licao sem ela (o descarte tem de ficar registrado)", () => {
     const r = valida(
-      "✨ feat(hub): mexe no motor\n\nLesson:\n  erro: o acumulador da secao errada\n" +
-        "  porque: o parser nunca zerava por item\n  causa raiz: o contrato nao exigia reset por item\n" +
-        "  origem: o contrato nasceu sem o campo de reset — ninguem escreveu quem zera\n" +
-        "  correcao: tools/framework/tars-verify.mjs\n  propagacao: guard abc123\n",
+      "✨ feat(hub): mexe no motor\n\nLesson:\n  error: o acumulador da secao errada\n" +
+        "  why: o parser nunca zerava por item\n  root cause: o contrato nao exigia reset por item\n" +
+        "  origin: o contrato nasceu sem o campo de reset — ninguem escreveu quem zera\n" +
+        "  correction: tools/framework/tars-verify.mjs\n  propagation: guard abc123\n",
     );
     expect(r.status).not.toBe(0);
-    expect(r.stderr).toMatch(/hipoteses/i);
+    expect(r.stderr).toMatch(/hypotheses/i);
   });
 
-  it("hipoteses: aceita o bloco completo (7 campos, hipoteses entre origem e correcao)", () => {
+  it("hypotheses: aceita o bloco completo (7 campos, hipoteses entre origem e correcao)", () => {
     const r = valida(
-      "✨ feat(hub): mexe no motor\n\nLesson:\n  erro: o acumulador da secao errada\n" +
-        "  porque: o parser nunca zerava por item\n  causa raiz: o contrato nao exigia reset por item\n" +
-        "  origem: o contrato nasceu sem o campo de reset — ninguem escreveu quem zera\n" +
-        "  hipoteses: o log lia a secao errada (descartada: apontava a certa)\n" +
-        "  correcao: tools/framework/tars-verify.mjs\n  propagacao: guard abc123\n",
+      "✨ feat(hub): mexe no motor\n\nLesson:\n  error: o acumulador da secao errada\n" +
+        "  why: o parser nunca zerava por item\n  root cause: o contrato nao exigia reset por item\n" +
+        "  origin: o contrato nasceu sem o campo de reset — ninguem escreveu quem zera\n" +
+        "  hypotheses: o log lia a secao errada (descartada: apontava a certa)\n" +
+        "  correction: tools/framework/tars-verify.mjs\n  propagation: guard abc123\n",
     );
     expect(r.status).toBe(0);
     expect(r.stderr).not.toMatch(/origem|hipoteses|propagacao/i);
   });
 
-  it("origem: aceita o bloco completo (6 campos, origem antes de propagacao)", () => {
+  it("origin: aceita o bloco completo (6 campos, origem antes de propagacao)", () => {
     const r = valida(
-      "✨ feat(hub): mexe no motor\n\nLesson:\n  erro: o acumulador da secao errada\n" +
-        "  porque: o parser nunca zerava por item\n  causa raiz: o contrato nao exigia reset por item\n" +
-        "  origem: o contrato nasceu sem o campo de reset — ninguem escreveu quem zera\n" +
-        "  hipoteses: o log lia a secao errada (descartada: apontava a certa)\n" +
-        "  correcao: tools/framework/tars-verify.mjs\n  propagacao: guard abc123\n",
+      "✨ feat(hub): mexe no motor\n\nLesson:\n  error: o acumulador da secao errada\n" +
+        "  why: o parser nunca zerava por item\n  root cause: o contrato nao exigia reset por item\n" +
+        "  origin: o contrato nasceu sem o campo de reset — ninguem escreveu quem zera\n" +
+        "  hypotheses: o log lia a secao errada (descartada: apontava a certa)\n" +
+        "  correction: tools/framework/tars-verify.mjs\n  propagation: guard abc123\n",
     );
     expect(r.status).toBe(0);
     expect(r.stderr).not.toMatch(/origem|propagacao/i);
   });
 
-  it("origem: licao em 1 linha (legado) so' AVISA — nao quebra o historico", () => {
+  it("origin: licao em 1 linha (legado) so' AVISA — nao quebra o historico", () => {
     const r = valida("✨ feat(hub): encurta o motor\n\nLesson: o parser acumulava na secao errada\n");
     expect(r.status).toBe(0);
-    expect(r.stderr).toMatch(/origem/i);
-    expect(r.stderr).toMatch(/hipoteses/i);
+    expect(r.stderr).toMatch(/origin/i);
+    expect(r.stderr).toMatch(/hypotheses/i);
   });
 
   it("propagacao ausente no bloco AVISA (nao quebra o historico)", () => {
     const r = valida(
-      "✨ feat(hub): mexe no motor\n\nLesson:\n  erro: o acumulador da secao errada\n" +
-        "  porque: o parser nunca zerava por item\n  causa raiz: o contrato nao exigia reset por item\n" +
-        "  origem: o contrato nasceu sem o campo de reset — ninguem escreveu quem zera\n" +
-        "  hipoteses: o log lia a secao errada (descartada: apontava a certa)\n" +
-        "  correcao: tools/framework/tars-verify.mjs\n",
+      "✨ feat(hub): mexe no motor\n\nLesson:\n  error: o acumulador da secao errada\n" +
+        "  why: o parser nunca zerava por item\n  root cause: o contrato nao exigia reset por item\n" +
+        "  origin: o contrato nasceu sem o campo de reset — ninguem escreveu quem zera\n" +
+        "  hypotheses: o log lia a secao errada (descartada: apontava a certa)\n" +
+        "  correction: tools/framework/tars-verify.mjs\n",
     );
     expect(r.status).toBe(0);
-    expect(r.stderr).toMatch(/propagacao/i);
+    expect(r.stderr).toMatch(/propagation/i);
   });
 
-  it("propagacao: aceita o 5o campo no bloco (a camada que impede a classe de voltar)", () => {
+  it("propagation: aceita o 5o campo no bloco (a camada que impede a classe de voltar)", () => {
     const r = valida(
-      "✨ feat(hub): mexe no motor\n\nLesson:\n  erro: o acumulador da secao errada\n" +
-        "  porque: o parser nunca zerava por item\n  causa raiz: o contrato nao exigia reset por item\n" +
-        "  origem: o contrato nasceu sem o campo de reset — ninguem escreveu quem zera\n" +
-        "  hipoteses: o log lia a secao errada (descartada: apontava a certa)\n" +
-        "  correcao: tools/framework/tars-verify.mjs\n  propagacao: guard abc123\n",
+      "✨ feat(hub): mexe no motor\n\nLesson:\n  error: o acumulador da secao errada\n" +
+        "  why: o parser nunca zerava por item\n  root cause: o contrato nao exigia reset por item\n" +
+        "  origin: o contrato nasceu sem o campo de reset — ninguem escreveu quem zera\n" +
+        "  hypotheses: o log lia a secao errada (descartada: apontava a certa)\n" +
+        "  correction: tools/framework/tars-verify.mjs\n  propagation: guard abc123\n",
     );
     expect(r.status).toBe(0);
-    expect(r.stderr).not.toMatch(/propagacao/i);
+    expect(r.stderr).not.toMatch(/propagation/i);
   });
 
   it("Incident de fix exige os 4 campos (1 linha NAO basta)", () => {
@@ -167,11 +180,11 @@ describe("gate commit-msg", () => {
 
   it("aceita Incident de fix com os 4 campos", () => {
     const r = valida(
-      "🐛 fix(hub): conserta o parser\n\nIncident:\n  erro: pipocava no host errado\n" +
-        "  porque: o adapter lia o env do MCP\n  causa raiz: nao havia gate de origem de host\n" +
-        "  origem: o adapter nunca teve o host como parametro explicito — veio do ambiente\n" +
-        "  hipoteses: o env vinha do shell do hook (descartada: o hook nao exporta isso)\n" +
-        "  correcao: .ai/gates/commit-msg/validate-commit.mjs\n",
+      "🐛 fix(hub): conserta o parser\n\nIncident:\n  error: pipocava no host errado\n" +
+        "  why: o adapter lia o env do MCP\n  root cause: nao havia gate de origem de host\n" +
+        "  origin: o adapter nunca teve o host como parametro explicito — veio do ambiente\n" +
+        "  hypotheses: o env vinha do shell do hook (descartada: o hook nao exporta isso)\n" +
+        "  correction: .ai/gates/commit-msg/validate-commit.mjs\n",
     );
     expect(r.status).toBe(0);
   });
@@ -255,11 +268,11 @@ describe("gate commit-msg — licao condicional por ator (lesson=agent)", () => 
 // no repo de TARS_PROJECT; a fixture monta um repo git minimo com o arquivo ja' em stage.
 describe("gate commit-msg — teste vermelho no fix (TARS-RED-1)", () => {
   const gate = GATE("commit-msg", "gate.mjs");
-  const FIX = "🐛 fix(hub): conserta o parser\n\nIncident:\n  erro: pipocava no host errado\n" +
-    "  porque: o adapter lia o env do MCP\n  causa raiz: nao havia gate de origem de host\n" +
-    "  origem: o adapter nunca teve o host como parametro explicito — veio do ambiente\n" +
-    "  hipoteses: o env vinha do shell do hook (descartada: o hook nao exporta isso)\n" +
-    "  correcao: tools/framework/tars-verify.mjs\n";
+  const FIX = "🐛 fix(hub): conserta o parser\n\nIncident:\n  error: pipocava no host errado\n" +
+    "  why: o adapter lia o env do MCP\n  root cause: nao havia gate de origem de host\n" +
+    "  origin: o adapter nunca teve o host como parametro explicito — veio do ambiente\n" +
+    "  hypotheses: o env vinha do shell do hook (descartada: o hook nao exporta isso)\n" +
+    "  correction: tools/framework/tars-verify.mjs\n";
 
   /** Repo git minimo com `arquivos` em stage; devolve o dir. */
   const repoCom = (arquivos) => {
@@ -647,10 +660,10 @@ describe("commit-msg com campo ausente (Endurance, 01/11)", () => {
   it("bloco sem `porque` reprova nomeando o que falta, sem TypeError", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tars-cm-"));
     const msg = path.join(dir, "m");
-    fs.writeFileSync(msg, "🐛 fix(x): y\n\nIncident:\n  sintoma: a\n  causa raiz: b\n  origem: c\n  hipoteses: d\n");
+    fs.writeFileSync(msg, "🐛 fix(x): y\n\nIncident:\n  sintoma: a\n  root cause: b\n  origin: c\n  hypotheses: d\n");
     const r = rodar([GATE("commit-msg", "gate.mjs"), msg], { env: { TARS_PROJECT: dir, TARS_ACTOR: "", CLAUDECODE: "" } });
     expect(r.status).toBe(1);
     expect(r.stderr).not.toMatch(/TypeError/);
-    expect(r.stderr).toMatch(/porque/);
+    expect(r.stderr).toMatch(/why/);
   });
 });

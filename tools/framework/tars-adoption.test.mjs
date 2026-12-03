@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ADOPTION_LOCK, STEPS, prove, unproven } from "./tars-adoption.mjs";
+import { ADOPTION_LOCK, STEPS, proofStatus, prove } from "./tars-adoption.mjs";
 
 const REPO = path.resolve(import.meta.dirname, "../..");
 const roots = [];
@@ -56,6 +56,7 @@ function adoptedRepo() {
 }
 /** Every tars command succeeds, except the bad commit message, which must be refused. */
 const run = (cmd) => ({ status: cmd[0] === "hooks" ? 1 : 0, stdout: "ok" });
+const unproven = (root, now) => proofStatus(root, now).open;
 const go = (root, extra = {}) => prove({ root, run, log: () => {}, ...extra });
 
 describe("adoption lock", () => {
@@ -84,7 +85,7 @@ describe("adoption lock", () => {
     const dir = adoptedRepo();
     go(dir);
     write(dir, "evidence.md", "changed");
-    expect(unproven(dir).map((l) => l.split(":")[0])).toEqual(["adoption step own-rules", "adoption step placement"]);
+    expect(unproven(dir).map((l) => l.split(":")[0])).toEqual(["adoption step own-rules", "adoption step placement", "adoption step identity"]);
   });
 
   it("is idempotent: same inputs, same bytes", () => {
@@ -114,6 +115,51 @@ describe("adoption lock", () => {
     const dir = adoptedRepo();
     write(dir, ".ai/catalogo-decisoes.json", JSON.stringify({ "adopt/own-rules": { porque: "ok" } }));
     expect(go(dir).missing).toEqual(expect.arrayContaining(["own-rules", "placement", "identity", "vault"]));
+  });
+
+  it("editing an unrelated part of the manifest keeps the other proofs valid", () => {
+    const dir = adoptedRepo();
+    go(dir);
+    write(dir, ".ai/tars.toml", `${TOML}push = "gh"\n`);
+    const stale = unproven(dir).map((l) => l.split(":")[0].replace("adoption step ", ""));
+    expect(stale).toEqual(expect.arrayContaining(["manifest", "boot"]));
+    expect(stale).not.toContain("placement");
+  });
+
+  const defer = (dir, extra) => {
+    const f = path.join(dir, ".ai/catalogo-decisoes.json");
+    fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, "utf8")), ...extra }));
+  };
+
+  it("an empty repo defers placement, and the first product file makes it due", () => {
+    const dir = adoptedRepo();
+    defer(dir, { "adopt/placement": { defer: { because: "no scaffold yet, families unknown" } } });
+    expect(go(dir)).toMatchObject({ ok: true, deferred: ["placement"] });
+    expect(unproven(dir)).toEqual([]);
+    expect(proofStatus(dir).deferred).toHaveLength(1);
+    write(dir, "src/a.ts", "x");
+    execFileSync("git", ["add", "src/a.ts"], { cwd: dir });
+    expect(unproven(dir)[0]).toMatch(/placement: the repo has product files now \(src\/a.ts\)/);
+    expect(go(dir).missing).toEqual(["placement"]);
+  });
+
+  it("a step that is always possible cannot be deferred", () => {
+    const dir = adoptedRepo();
+    fs.rmSync(path.join(dir, ".ai/gates-baseline.json"));
+    defer(dir, { "adopt/baseline": { defer: { because: "will be done some other day" } } });
+    expect(go(dir).missing).toContain("baseline");
+  });
+
+  it("a step waiting for a person needs a date and a backlog item, and expires", () => {
+    const dir = adoptedRepo();
+    const until = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+    const because = "owner has not created the bot identity";
+    defer(dir, { "adopt/identity": { defer: { because, until } } });
+    expect(go(dir).missing).toEqual(["identity"]);
+    write(dir, "BACKLOG.md", "ID-1 bot identity");
+    defer(dir, { "adopt/identity": { defer: { because, until, backlog: "ID-1" } } });
+    expect(go(dir).deferred).toEqual(["identity"]);
+    expect(unproven(dir, Date.now() + 10 * 86_400_000)[0]).toMatch(/identity: deferral ended/);
   });
 
   // The unit tests inject `run`; this one goes through the real CLI (the first pilot crashed only there).

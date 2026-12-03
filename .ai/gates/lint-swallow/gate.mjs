@@ -11,6 +11,7 @@
 //
 // Parametros (opcionais, no `[gates.params.lint-swallow]` do `.ai/tars.toml`):
 //   allow = lista de trechos de caminho isentos (ex.: ["vendor/"])
+import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { aplicarBase } from '../lib-baseline.mjs'
@@ -44,6 +45,9 @@ const PY_EXCEPT = /^\s*except\b[^:]*:\s*$/
 const staged = stagedPaths(project)
 if (staged === null) { console.error('gate lint-swallow: sem git — nao foi possivel listar o staged.'); process.exit(0) }
 const tracked = trackedPaths(project)
+// A merge that resolves to HEAD stages nothing: there is no new code to judge, and proof mode would judge old debt (TARS-BUG-32).
+const merging = spawnSync('git', ['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { cwd: project }).status === 0
+if (merging && staged.length === 0 && !process.argv.includes('--findings')) process.exit(0)
 // Nada staged = MODO PROVA (a `prova` da doutrina `fail/erro-nao-se-engole`, rodada por `tars
 // doctor` numa arvore limpa): julga a arvore RASTREADA, para a prova seguir falsificavel — um
 // `exit 0` mudo ali seria PHANTOM. Ausencia de staged NAO e' aprovacao, e o gate diz isso.

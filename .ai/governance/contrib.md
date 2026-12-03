@@ -43,6 +43,12 @@ recebia pelo `tars sync`).
 | **Endurance** | README (`Como o projeto sobe a base e as features`), `docs/adocao.md` | sem processo escrito: a lacuna se propõe ao próprio Endurance |
 | **SELD** | `docs/plano-consumo.md`; pedido pela sessão de coordenação quando houver | pelo coordenador; mudança de chave ou acesso exige o ok do dono |
 
+## 2.1 Validar antes da versão: o candidato (RC)
+
+O conserto aceito entra no lote e sai em **candidato** (`X.Y.Z-dev.N-rc.M`) antes do corte. Quem contribuiu é consumidor
+natural da rodada: adota o candidato, confirma que o contorno pode sair e relata, inclusive quando está limpo. O passo a
+passo dos dois lados está em `release.md`, seção "Versão candidata (RC)".
+
 ## 3. O que não se faz
 
 - Editar o `vendor/` ou o `.ai/base/` do consumidor, ou "consertar por cima" sem item no BACKLOG.
