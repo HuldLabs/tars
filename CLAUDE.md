@@ -16,6 +16,13 @@ levantar hipótese, testar a hipótese e só então corrigir ou pedir algo a alg
   decisão, verifique o que você mesmo pode verificar (só leitura, sem efeito colateral).
 - **Falha silenciosa é falha:** saída vazia, `cat` que não leu ou comando que "não fez
   nada" vira uma investigação, não uma suposição.
+- **Pesquisar a origem antes de afirmar bug ou propor mudança:** antes de dizer que uma peça
+  (Tars, Endurance, Tomo, qualquer dependência) tem um bug, uma lacuna, ou de propor correção,
+  ajuste ou melhoria, leia a documentação e a implementação do repo de origem: todas as
+  branches, issues e PRs (abertas e fechadas), CHANGELOG, BACKLOG, ADRs, e como os outros
+  consumidores já resolvem. Pode já existir, em outro lugar ou com outro nome. Afirmação sem
+  essa busca é chute (dono, 20/11/2026: U7 do maromba, olhado só na `main`; homelab, farmega e
+  segtools já tinham três soluções).
 - **Regressão (funcionava, parou): a primeira pergunta é "o que mudou?".** Ache o
   caminho que funcionava, documentado no repo (docs, devcontainer, Taskfile, ADR,
   docstrings e comentários do código, scripts, CHANGELOG, histórico do git, transcripts
@@ -70,6 +77,12 @@ como atende cada uma**:
   abstração antecipada; apagar é entrega; medir, não achar.
 - **R3 · SSOT.** Toda regra, cálculo, validação, lista e componente existe em **um** lugar;
   o resto consome. Duplicação é defeito, não estilo — inclusive em docs.
+- **Otimismo na interface.** Ação de sucesso provável, previsível e reversível aparece **na
+  hora como feita**; o pedido vai em seguida e, se falhar, a tela desfaz e mostra o erro.
+  A tela desenha o confirmado + remendos pendentes; o remendo só sai quando o confirmado já
+  traz a mudança (nunca volta um passo). Fora: irreversível, pagamento, envio a terceiros ou
+  resultado que só o servidor calcula (aí: carregando visível, sem clique duplo). Regra e
+  pesquisa no Tomo: invariante UX-29, `docs/ds-processo/pesquisa/ui-otimista.md`.
 - **R4 · Falha rápida e alta.** Comece pelo menor caso: 1 ou 2 testes, valide, só então o
   completo. Erro **grita** e nomeia o que faltou; nada de falhar calado.
 - **Hooks em tudo.** Todo sistema e toda função de núcleo oferece hooks — antes, depois e
@@ -81,16 +94,23 @@ como atende cada uma**:
   (API, CLI, tela, evento), sem editar o núcleo.
 - **Agnosticidade.** De runtime e de stack: o núcleo não conhece a ferramenta nem o banco
   de quem o consome.
+- **Decisão mora no código.** Toda escolha tomada por PoC ou bench fica na **docstring** do
+  método que a implementa: a escolha, as alternativas descartadas, as implicações, os números
+  medidos (resumidos, com LAB/LIVE e a máquina) e o **link** para a PoC completa (relatório,
+  branch, commit). O RESULTADO/ADR segue como fonte completa; a docstring é o resumo que aponta
+  para ela e que todo agente lê ao mexer — documento solto em pasta antiga ninguém lê.
 
 ## Idioma: identificador em inglês, texto em português
 
 Regra do dono, sem exceção de projeto (curadoria 14/10; `seg-agentmem-1` #27,
-`seg-agentmem-3` #3). A fronteira é **o que é símbolo** × **o que é lido por gente**:
+`seg-agentmem-3` #3; revista em 20/11: comentário, commit e PR passam ao inglês; 21/11: PR explícito). A fronteira é **o que é símbolo** × **o que é lido por gente**:
 
 | Superfície | Idioma |
 |---|---|
-| Arquivo, pasta, módulo, plugin, tabela, coluna, tipo, função, variável, branch | **inglês** |
-| Texto de tela, docs, comentário de código, mensagem de commit, issue e comentário de issue, canal, **resposta ao dono** | **português** |
+| Arquivo, pasta, módulo, plugin, tabela, coluna, tipo, função, variável, branch, rota de API | **inglês** |
+| Docstring, comentário de código, texto técnico de log e erro | **inglês** |
+| Mensagem de commit; título e corpo de PR (o merge leva o PR para o histórico do git) | **inglês** |
+| Texto de tela (via i18n), rota ou slug público, docs (ADR, BACKLOG, HANDOFF, pesquisa), issue e comentário de issue, canal, **resposta ao dono** | **português** |
 
 - **Por que o identificador é em inglês.** Ele é lido por ferramentas e por convenção de
   linguagem (import, rota, coluna de banco, `snake_case` de SQL): misturar idioma no símbolo
