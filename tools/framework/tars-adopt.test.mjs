@@ -133,8 +133,8 @@ describe("tars adopt — roteiro de adocao (dev.19)", () => {
     expect(adopt({ project: dir }).ok).toBe(false);
     const porque = "reason written by the test fixture";
     const ids = ["gates-locais", "baseline", "secrets", "memoria", "boot", "runtime", "doutrinas"];
-    const decisions = Object.fromEntries(ids.map((id) => [`adopt/${id}`, { porque }]));
-    fs.writeFileSync(path.join(dir, ".ai", "catalogo-decisoes.json"), JSON.stringify(decisions));
+    const decisions = Object.fromEntries(ids.map((id) => [`adopt/${id}`, { because: porque }]));
+    fs.writeFileSync(path.join(dir, ".ai", "catalog-decisions.json"), JSON.stringify(decisions));
     const r = adopt({ project: dir });
     expect(r.falta).toEqual([]);
     expect(r.ok).toBe(true);

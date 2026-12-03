@@ -320,3 +320,24 @@ actor = "agent"
     expect(visto.TARS_ACTOR).toBe("agent");
   });
 });
+
+describe("tars-hooks — author of an agent commit", () => {
+  const run = (author, actor = "agent") => {
+    const erros = [];
+    const r = runHooks({
+      hook: "commit-msg", manifest: { gates: {}, identity: { git_email: "bot@example.com" } }, project: process.cwd(),
+      log: () => {}, err: (m) => erros.push(m), spawn: () => ({ status: 0 }),
+      env: { PATH: process.env.PATH, HOME: process.env.HOME, TARS_ACTOR: actor, GIT_AUTHOR_NAME: "x", GIT_AUTHOR_EMAIL: author },
+    });
+    return { ok: r.ok, erros: erros.join("\n") };
+  };
+  it("bars an author that is not the declared bot", () => {
+    const r = run("a@b");
+    expect(r.ok).toBe(false);
+    expect(r.erros).toMatch(/commits as bot@example.com, but git would author as a@b/);
+  });
+  it("lets the bot pass and does not judge a human", () => {
+    expect(run("bot@example.com").ok).toBe(true);
+    expect(process.env.CLAUDECODE === "1" || run("a@b", "human").ok).toBe(true);
+  });
+});

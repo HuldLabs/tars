@@ -108,7 +108,7 @@ aqui.
 - **Porquê (incidente).** Push adiado de agente acumula trabalho local invisível
   (risco de perda com disco degradando); push automático em nome do dono agiria sem
   ele.
-- **Gate.** Hook `post-commit` (só ator agente) + `tars doctor`.
+- **Gate.** `push-after-commit` em `[gates].post-commit` (só ator agente; repo com PR diário não o declara).
 
 ### 10. Backup sincroniza dump, nunca dado vivo, e cifra antes de sair da máquina
 

@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ADOPTION_LOCK, STEPS, proofStatus, prove } from "./tars-adoption.mjs";
 
 const REPO = path.resolve(import.meta.dirname, "../..");
+const VERSION = fs.readFileSync(path.join(REPO, ".ai/VERSION"), "utf8").trim();
 const roots = [];
 afterEach(() => {
   for (const r of roots.splice(0)) fs.rmSync(r, { recursive: true, force: true });
@@ -18,7 +19,7 @@ const write = (dir, rel, text) => {
 };
 const reason = "reason written by the test fixture";
 const TOML = `[tars]
-version = "0.0.1-dev.1"
+version = "${VERSION}"
 agent_gates = ["no-add-all"]
 [gates]
 pre-commit = ["gitleaks"]
@@ -37,7 +38,7 @@ function adoptedRepo() {
   git("init", "-q");
   git("config", "core.hooksPath", ".githooks");
   write(dir, ".ai/tars.toml", TOML);
-  write(dir, ".ai/tars.lock", '{"tars":{"version":"0.0.1-dev.1"}}');
+  write(dir, ".ai/tars.lock", JSON.stringify({ tars: { version: VERSION } }));
   write(dir, ".ai/gates-baseline.json", "{}");
   write(dir, ".ai/memory/INDEX.md", "# index");
   for (const f of ["BACKLOG.md", "HANDOFF.md", "evidence.md"]) write(dir, f, "x");
@@ -48,10 +49,10 @@ function adoptedRepo() {
   fs.cpSync(path.join(REPO, ".ai/gates/no-add-all"), path.join(dir, ".ai/base/gates/no-add-all"), { recursive: true });
   for (const f of fs.readdirSync(path.join(REPO, ".ai/gates")).filter((n) => n.startsWith("lib-") && n.endsWith(".mjs")))
     fs.copyFileSync(path.join(REPO, ".ai/gates", f), path.join(dir, ".ai/base/gates", f));
-  const d = { porque: reason, evidencia: "evidence.md" };
+  const d = { because: reason, evidence: "evidence.md" };
   const decisions = { "adopt/own-rules": d, "adopt/placement": d, "adopt/identity": d };
-  for (const id of ["secrets", "doutrinas", "gates-locais", "hooks"]) decisions[`adopt/${id}`] = { porque: reason };
-  write(dir, ".ai/catalogo-decisoes.json", JSON.stringify(decisions));
+  for (const id of ["secrets", "doutrinas", "gates-locais", "hooks"]) decisions[`adopt/${id}`] = { because: reason };
+  write(dir, ".ai/catalog-decisions.json", JSON.stringify(decisions));
   return dir;
 }
 /** Every tars command succeeds, except the bad commit message, which must be refused. */
@@ -113,7 +114,7 @@ describe("adoption lock", () => {
 
   it("a decision without reason or evidence fails", () => {
     const dir = adoptedRepo();
-    write(dir, ".ai/catalogo-decisoes.json", JSON.stringify({ "adopt/own-rules": { porque: "ok" } }));
+    write(dir, ".ai/catalog-decisions.json", JSON.stringify({ "adopt/own-rules": { because: "ok" } }));
     expect(go(dir).missing).toEqual(expect.arrayContaining(["own-rules", "placement", "identity", "vault"]));
   });
 
@@ -127,7 +128,7 @@ describe("adoption lock", () => {
   });
 
   const defer = (dir, extra) => {
-    const f = path.join(dir, ".ai/catalogo-decisoes.json");
+    const f = path.join(dir, ".ai/catalog-decisions.json");
     fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, "utf8")), ...extra }));
   };
 

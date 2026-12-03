@@ -43,5 +43,6 @@ echo "  - as SKILLS carregadas nesta sessao (o harness recarrega CLAUDE.md/AGENT
 echo "  - o proximo passo (deve estar em HANDOFF.md) e o que esta 'Em andamento' no BACKLOG.md."
 echo "  - regras que vivem em skill/disciplina: devcontainer-first; segredos via sops (task secrets:*);"
 echo "    nunca --no-verify; verificar PELA SAIDA do comando, nao pela afirmacao."
+echo "  - rode 'tars session audit $(jget transcript_path) .cache/session-audit' e leia owner.md inteiro."
 echo "  - qualquer coisa que exista SO no transcript e pertenca ao HANDOFF.md: escreva no arquivo ANTES de compactar."
 exit 0

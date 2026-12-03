@@ -340,20 +340,20 @@ describe('doctor — recorrencia vira FALHA (X = 2)', () => {
     return dir
   }
   const inc = (over = {}) =>
-    JSON.stringify({ id: 'inc-x', data: '2026-10-03', titulo: 'um incidente suficientemente longo', o_que: 'fato', causa: 'causa', correcao: 'correcao', recorrencia: 1, fonte: ['HANDOFF.md'], tags: ['t'], ...over })
+    JSON.stringify({ id: 'inc-x', date: '2026-10-03', title: 'um incidente suficientemente longo', what: 'fato', cause: 'causa', fix: 'correcao', recurrence: 1, source: ['HANDOFF.md'], tags: ['t'], ...over })
 
   it('classe com 2 ocorrencias sem destino derruba o doctor', () => {
-    const tars = led(`${inc({ id: 'inc-a', classe: 'gate/sem-teste', recorrencia: 2 })}\n`)
+    const tars = led(`${inc({ id: 'inc-a', class: 'gate/sem-teste', recurrence: 2 })}\n`)
     const r = doctor({ tars, project: tars })
     expect(r.faltando.map((i) => i.id)).toContain('recorrencia/gate/sem-teste')
-    expect(r.faltando.find((i) => i.id === 'recorrencia/gate/sem-teste').detalhe).toMatch(/2x sem 'destino'/)
+    expect(r.faltando.find((i) => i.id === 'recorrencia/gate/sem-teste').detalhe).toMatch(/2x sem 'destination'/)
   })
 
   it('classe recorrente COM destino nao derruba', () => {
-    const tars = led(`${inc({ id: 'inc-a', classe: 'gate/sem-teste', recorrencia: 3, destino: 'TARS-99' })}\n`)
+    const tars = led(`${inc({ id: 'inc-a', class: 'gate/sem-teste', recurrence: 3, destination: 'TARS-99' })}\n`)
     const r = doctor({ tars, project: tars })
     expect(r.faltando).toHaveLength(0)
-    expect(r.classes[0]).toMatchObject({ classe: 'gate/sem-teste', ocorrencias: 3, destino: 'TARS-99' })
+    expect(r.classes[0]).toMatchObject({ class: 'gate/sem-teste', ocorrencias: 3, destination: 'TARS-99' })
   })
 
   it('ledger ausente nao quebra o doctor (catalogo nasce sem incidentes)', () => {

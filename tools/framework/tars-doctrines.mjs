@@ -38,7 +38,7 @@ import { divida as dividaBaseline } from './tars-gates-baseline.mjs'
 export const HERE = dirname(fileURLToPath(import.meta.url))
 
 /** Onde cada doutrina RODA. E' o unico eixo que muda entre projetos (docs/TARS.md §Modelo). */
-export const WHERE = ['pre-commit', 'commit-msg', 'pre-push', 'session-start', 'ci']
+export const WHERE = ['pre-commit', 'commit-msg', 'pre-push', 'post-commit', 'session-start', 'ci']
 
 /** `id` e' `<tema>/<slug>`: o tema agrupa, o slug nomeia. E' a chave de dedup catalogo x projeto. */
 const ID_RE = /^[a-z][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/
@@ -216,7 +216,7 @@ export function citaGuarda(correcao) {
  * recorrente; numero >= 2 idem (TARS-REC-1 tornou `recorrencia` contagem).
  */
 export function incidentesSemGuarda(entries) {
-  return (entries ?? []).filter((e) => e && typeof e === 'object' && !Array.isArray(e) && (e.recorrencia === true || (typeof e.recorrencia === 'number' && e.recorrencia >= 2)) && !citaGuarda(e.correcao))
+  return (entries ?? []).filter((e) => e && typeof e === 'object' && !Array.isArray(e) && (e.recurrence === true || (typeof e.recurrence === 'number' && e.recurrence >= 2)) && !citaGuarda(e.fix))
 }
 
 /** A doutrina nao esta' sendo cobrada: o doctor sai != 0 (R4 — falha alta). */
@@ -279,13 +279,15 @@ export function wiringCheck(project) {
  */
 function declaredGitHooks(project) {
   const file = join(project, '.ai', 'tars.toml')
-  if (!existsSync(file)) return GIT_HOOKS
+  // post-commit is opt-in: only who declares it must have it
+  const expected = GIT_HOOKS.filter((h) => h !== 'post-commit')
+  if (!existsSync(file)) return expected
   try {
     const cfg = parseToml(readFileSync(file, 'utf8'))
     const declarados = GIT_HOOKS.filter((h) => (cfg.gates?.[h] ?? []).length)
-    return declarados.length ? declarados : GIT_HOOKS
+    return declarados.length ? declarados : expected
   } catch {
-    return GIT_HOOKS
+    return expected
   }
 }
 
@@ -340,11 +342,11 @@ export function doctor({ tars, project, env = process.env } = {}) {
   const recorrencia = classesRecorrentes(ledgerEntries)
   const semGuarda = incidentesSemGuarda(ledgerEntries)
   const classesFalha = recorrencia.falhas.map((c) => ({
-    id: `recorrencia/${c.classe}`,
+    id: `recorrencia/${c.class}`,
     status: 'FALHA',
     onde: 'ci',
     gate: 'doctor',
-    detalhe: `classe repetiu ${c.ocorrencias}x sem 'destino' (id do item de backlog) — ${c.entradas.join(', ')}`,
+    detalhe: `classe repetiu ${c.ocorrencias}x sem 'destination' (id do item de backlog) — ${c.entradas.join(', ')}`,
   }))
   // S3: so' julga quando o projeto declara `[secrets]`/`[identity]` (senao `null`). Cada linha
   // reprovada vira uma FALHA nomeada — a mesma forma das doutrinas, para o exit code e o
@@ -390,17 +392,18 @@ export function doctor({ tars, project, env = process.env } = {}) {
 /** Uma linha por doutrina: `STATUS  id  onde  gate`, com o detalhe abaixo quando ha' o que dizer. */
 export function format({ itens, porStatus, tars, project, wiring, classes, incidentes, segredos, divida, releases }, log = console.log) {
   log(`tars doctor — ${itens.length} doutrina(s) · catalogo ${tars} · projeto ${project}`)
-  for (const i of itens) {
+  // Another project's doctrine is not this reader's business (B8): the total below counts it.
+  for (const i of itens.filter((x) => x.status !== 'PROJETO')) {
     log(`${i.status.padEnd(9)} ${i.id}  [${i.onde}]  gate=${i.gate}`)
     if (i.status !== 'OK') log(`          ${i.detalhe}`)
   }
   // TARS-REC-1: a recorrencia por classe vem ANTES do resumo — e' o sinal que promove a
   // backlog; a classe que REPETIU (>= 2) sem destino aparece com FALHA.
   for (const c of classes ?? []) {
-    const faltaDestino = c.ocorrencias >= 2 && !c.destino
+    const faltaDestino = c.ocorrencias >= 2 && !c.destination
     log(
-      `${(faltaDestino ? 'FALHA' : 'OK').padEnd(9)} recorrencia/${c.classe}  [ci]  gate=doctor` +
-        `  ${c.ocorrencias} ocorrencia(s)${c.destino ? ` -> ${c.destino}` : faltaDestino ? " sem 'destino'" : ''}`,
+      `${(faltaDestino ? 'FALHA' : 'OK').padEnd(9)} recorrencia/${c.class}  [ci]  gate=doctor` +
+        `  ${c.ocorrencias} ocorrencia(s)${c.destination ? ` -> ${c.destination}` : faltaDestino ? " sem 'destination'" : ''}`,
     )
   }
   // TARS-INCIDENTE-AUTO: a linha que o dono pediu — `INCIDENTES: N recorrentes sem guarda`.
