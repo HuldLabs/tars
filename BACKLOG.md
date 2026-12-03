@@ -130,6 +130,20 @@ A doutrina `release` (`.ai/governance/release.md`) é a primeira. Faltam, no mes
 
 ## Bugs reportados por consumidores
 
+### Reportados 03/12 (seld)
+- **[BUG] `gates baseline` grava a linha de sucesso do gate local como dívida** — repo: `seld`; data: 03/12/2026; versão:
+  dev.30 e main `b036e467`; reprodução: `tars gates baseline` com `local = ["tools/gates/deps-audit.sh"]`, que sai 0 e
+  imprime `deps-audit: ok`; o `.ai/gates-baseline.json` ganha 1 achado desse gate. Esperado: gate com exit 0 não gera achado.
+- **[BUG] checkout depois da tag mantém a mesma versão** — repo: `seld`; data: 03/12/2026; reprodução: motor do checkout
+  (`257fb726`, "dev.30") aceita `design-review` e `tars check` sai 0; o binário publicado dev.30 sai 1 com "falta no tars".
+  Esperado: o lock distingue o catálogo da tag do da main. Já atinge o nutrelu (4 itens).
+- **[BUG] `tars` do checkout limpo quebra sem `tars-embedded.mjs`** — repo: `seld`; data: 03/12/2026; reprodução: worktree
+  nova da main, `node tools/framework/tars.mjs --version` → `ERR_MODULE_NOT_FOUND`; contorno: `tars-embed-catalog.mjs` antes.
+- **[DOC] INIT-SKILL cita `tars memory tags --check`, que não existe** — repo: `seld`; data: 03/12/2026; o comando responde
+  "use `tars memory audit`", exit 1.
+- **[GATE] adoção afirmada sem prova** — repo: `seld`; data: 03/12/2026; o commit `17afc5a` (11/10) declarou adoção com os
+  hooks desligados. Proposta: entra no INIT-SKILL.
+
 ### Reportados 27/11 (kerr)
 - **[BUG] guarda de produção barra o compose de dev local e até um `grep` do texto** — repo: `kerr` (e `seld`);
   data: 27/11/2026. Reprodução: (1) `cd ~/projects/seld && docker compose -f deploy/dev/compose.yaml up -d --build`
