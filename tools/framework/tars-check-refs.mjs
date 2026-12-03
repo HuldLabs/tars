@@ -1,48 +1,48 @@
 #!/usr/bin/env node
-// `tars check-refs <prompt.md>` — a DECISAO citada no despacho tem de existir na arvore
-// do worker. TARS-CONSUME fatia 4, item 2 (fonte `/workspace/.cache/tars-fabber/RELATORIO.md`
-// item 10, incidente medido: a regra de DNS vivia so' no commit `4f8ad582` de um branch de
-// feature; `git merge-base --is-ancestor 4f8ad582 HEAD` falhou; o worker despachado de `main`
-// produziu o mapa de rename ERRADO porque a regra era inalcancavel).
+// `tars check-refs <prompt.md>` — the DECISION cited in the dispatch must exist in the worker's
+// tree. TARS-CONSUME slice 4, item 2 (source `/workspace/.cache/tars-fabber/RELATORIO.md`
+// item 10, measured incident: the DNS rule lived only in commit `4f8ad582` of a feature
+// branch; `git merge-base --is-ancestor 4f8ad582 HEAD` failed; the worker dispatched from `main`
+// produced the WRONG rename map because the rule was unreachable).
 //
-// PORQUE EXISTE: o `precollect.py` acha ARQUIVOS, mas nada confere se a DECISAO que rege a
-// fatia esta' visivel para quem vai executar. O prompt cita um sha ou um caminho; se o sha
-// nao e' ancestral do HEAD do worker (ou o caminho nao existe na arvore), o worker vai
-// decidir no escuro — e o defeito so' aparece na entrega.
+// WHY IT EXISTS: `precollect.py` finds FILES, but nothing checks whether the DECISION that rules the
+// slice is visible to whoever will run it. The prompt cites a sha or a path; if the sha
+// is not an ancestor of the worker's HEAD (or the path does not exist in the tree), the worker will
+// decide in the dark — and the defect only shows up at delivery.
 //
-// O QUE CONFERE (cada citação vira uma linha julgada):
-//   sha7+     — `git merge-base --is-ancestor <sha> HEAD` (ancestral = visivel na arvore);
-//   caminho   — existe? (`docs/a.md`, `src/x.mjs`); fora da arvore = nao visivel.
-// REPROVA (exit != 0) quando ALGUMA citação nao esta' visivel — o despacho tem de portar a
-// decisao ANTES de o worker comecar.
+// WHAT IT CHECKS (each citation becomes a judged line):
+//   sha7+     — `git merge-base --is-ancestor <sha> HEAD` (ancestor = visible in the tree);
+//   path      — does it exist? (`docs/a.md`, `src/x.mjs`); outside the tree = not visible.
+// FAILS (exit != 0) when ANY citation is not visible — the dispatch must carry the
+// decision BEFORE the worker starts.
 //
-// Uso:
+// Usage:
 //   node tools/framework/tars-check-refs.mjs <prompt.md|-> [--cwd <dir>] [--json]
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
 
 /**
- * Um sha citado no texto: hex de 7+ entre limites que nao sejam letra/numero. Exige tambem
- * um DIGITO junto de uma LETRA hex (a..f) — sem isso `20261007` (data) e `1234567` (numero)
- * entrariam como sha. Um sha real e' indistinguivel de um numero puro so' por 7+ digitos.
+ * A sha cited in the text: 7+ hex chars between boundaries that are not a letter/digit. It also requires
+ * a DIGIT together with a hex LETTER (a..f) — without that `20261007` (date) and `1234567` (number)
+ * would come in as a sha. A real sha is indistinguishable from a pure number by 7+ digits alone.
  */
 const SHA_RE = /(?<![0-9a-zA-Z])[0-9a-f]{7,40}(?![0-9a-zA-Z])/gi
-/** Tokens de um texto onde um caminho pode comecar (o `:` de `arquivo:12` NAO corta). */
+/** Tokens of a text where a path can start (the `:` of `arquivo:12` does NOT cut). */
 const TOKEN_RE = /[\w.@/~-]+/g
-/** Extensoes que fazem um token ser lido como arquivo (sem `/`). */
+/** Extensions that make a token be read as a file (without `/`). */
 const EXT_RE = /\.(?:md|mjs|cjs|js|ts|tsx|json|jsonl|toml|yaml|yml|py|sh|sql|css|html|txt)$/i
-/** Ruido que PARECE caminho mas nao e' alvo (url, versao, pacote). */
+/** Noise that LOOKS like a path but is not a target (url, version, package). */
 const IGNORA = [/^https?$/i, /^www\./i, /^node_modules\//, /^\d+\.\d+/, /\.min\.(js|css)$/]
 
-/** Diretorios de topo de `cwd` (nao recursivo; ausente = lista vazia). */
+/** Top-level directories of `cwd` (not recursive; absent = empty list). */
 function dirsDeTopo(cwd) {
   try {
     return readdirSync(cwd, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.')).map((d) => d.name)
   } catch { return [] }
 }
 
-/** SHAs únicos citados no texto (com a linha de origem, para o report apontar onde). */
+/** Unique SHAs cited in the text (with the source line, so the report points where). */
 export function achaShas(texto) {
   const out = new Map()
   for (const m of String(texto).matchAll(SHA_RE)) {
@@ -56,16 +56,16 @@ export function achaShas(texto) {
 }
 
 /**
- * Caminhos unicos citados no texto. Tokeniza por linha (o `:` de `arquivo.md:12` fica FORA do
- * token, entao o caminho sai inteiro) e aceita so' o que PARECE um caminho do repo:
- *   (a) tem uma barra (`docs/a.md`, `tools/x/y.mjs`) E o PRIMEIRO segmento e' um diretorio
- *       real da arvore (`docs/`, `tools/`, `apps/`...), ou
- *   (b) tem extensao de arquivo conhecida e NAO e' o caso acima (fica como possivel arquivo).
- * Exigir a raiz real e' o que separa o alvo do ruido: sem isso a prosa entra como caminho
- * (`credenciais/bancos/dados/infra`, `P0/P1`, `26/09`) e um nome solto (`principles.md`) vira
- * citacao de um arquivo que o prompt nunca apontou. O prompt de despacho cita caminho do repo,
- * nao nome de arquivo avulso.
- * `dirs` e' a lista de diretorios de topo do repo (lida uma vez por `checkRefs`).
+ * Unique paths cited in the text. Tokenizes per line (the `:` of `arquivo.md:12` stays OUTSIDE the
+ * token, so the path comes out whole) and accepts only what LOOKS like a repo path:
+ *   (a) it has a slash (`docs/a.md`, `tools/x/y.mjs`) AND the FIRST segment is a
+ *       real directory of the tree (`docs/`, `tools/`, `apps/`...), or
+ *   (b) it has a known file extension and is NOT the case above (it stays as a possible file).
+ * Requiring the real root is what separates the target from the noise: without it, prose comes in as a path
+ * (`credenciais/bancos/dados/infra`, `P0/P1`, `26/09`) and a loose name (`principles.md`) becomes
+ * a citation of a file the prompt never pointed to. The dispatch prompt cites repo paths,
+ * not a standalone file name.
+ * `dirs` is the list of top-level directories of the repo (read once per `checkRefs`).
  */
 export function achaCaminhos(texto, dirs = []) {
   const tops = new Set(dirs)
@@ -86,15 +86,15 @@ export function achaCaminhos(texto, dirs = []) {
 }
 
 /**
- * Julga as citacoes contra a arvore. `git` injetavel (o teste nao depende de um repo real).
- * Devolve `{ citacoes, naoVisiveis, ok }` — cada citacao com `tipo`, `alvo`, `linha`, `status`, `motivo`.
+ * Judges the citations against the tree. `git` injectable (the test does not depend on a real repo).
+ * Returns `{ citacoes, naoVisiveis, ok }` — each citation with `tipo`, `alvo`, `linha`, `status`, `motivo`.
  */
 export function checkRefs(texto, { cwd = process.cwd(), git } = {}) {
   const corre = git ?? ((args) => spawnSync('git', args, { cwd, encoding: 'utf8' }))
   const head = corre(['rev-parse', 'HEAD'])
-  // Fora de repo git (ou repo sem commit): `sha` nao da' para julgar — caminho ainda da'.
+  // Outside a git repo (or a repo with no commit): `sha` cannot be judged — path still can.
   const temRepo = head.status === 0
-  // Diretorios de topo do repo: e' o que distingue `docs/a.md` (caminho) de `P0/P1` (prosa).
+  // Top-level directories of the repo: it is what tells `docs/a.md` (path) from `P0/P1` (prose).
   const dirs = dirsDeTopo(cwd)
   const citacoes = []
   for (const { sha, linha } of achaShas(texto)) {
@@ -103,7 +103,7 @@ export function checkRefs(texto, { cwd = process.cwd(), git } = {}) {
       continue
     }
     const r = corre(['merge-base', '--is-ancestor', sha, 'HEAD'])
-    // exit 0 = ancestral (visivel); 1 = nao ancestral (INALCANCAVEL); outro = sha desconhecido.
+    // exit 0 = ancestor (visible); 1 = not an ancestor (UNREACHABLE); other = unknown sha.
     if (r.status === 0) citacoes.push({ tipo: 'sha', alvo: sha, linha, status: 'ok' })
     else if (r.status === 1) citacoes.push({ tipo: 'sha', alvo: sha, linha, status: 'inalcancavel', motivo: `'${sha}' nao e' ancestral de HEAD (regra inalcancavel do branch do worker)` })
     else citacoes.push({ tipo: 'sha', alvo: sha, linha, status: 'inexistente', motivo: `'${sha}' nao existe neste repo` })
@@ -118,7 +118,7 @@ export function checkRefs(texto, { cwd = process.cwd(), git } = {}) {
   return { citacoes, naoVisiveis, ok: naoVisiveis.length === 0, temRepo }
 }
 
-/** Texto curto: quantas citacoes, quantas invisiveis, e cada uma delas. */
+/** Short text: how many citations, how many invisible, and each of them. */
 export function format(r) {
   const l = [`tars check-refs: ${r.citacoes.length} citacao(oes) — ${r.ok ? 'todas visiveis' : `${r.naoVisiveis.length} NAO visivel(is)`}`]
   if (!r.ok) for (const c of r.naoVisiveis) l.push(`  ${c.status.toUpperCase()} linha ${c.linha} (${c.tipo} ${c.alvo}): ${c.motivo}`)
