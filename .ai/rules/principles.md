@@ -137,6 +137,8 @@ Regra do dono, sem exceção de projeto (curadoria 14/10; `seg-agentmem-1` #27,
   reprodução** — e o bug **entra na próxima release**; contorno local só é temporário e fica
   registrado como dívida nomeada. O `CHANGELOG` da release **lista os bugs reportados que
   fechou**. Bug sem reprodução vira "a confirmar" — não vira dívida infinita.
+  O caminho do consumidor (validar no próprio repo, branch `contrib/<consumidor>/<slug>` no
+  repo dono, PR quando o dono decidir) está em `.ai/governance/contrib.md`.
 
 ## Ao fechar trabalho
 
