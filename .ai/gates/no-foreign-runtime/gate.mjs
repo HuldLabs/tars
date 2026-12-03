@@ -43,19 +43,41 @@ const ESTRANGEIRO = [
 
 // O escape NOMEADO: a linha diz POR QUE o runtime estrangeiro fica. Sem o motivo o gate
 // reprova — "e' excecao" nao e' motivo, e o gate cobra o mesmo que cobra do `return ok`.
-const ESCAPE = /\btars:runtime-ok\b\s*[—:-]?\s*\S/i
+// The motive is what FOLLOWS the marker: two 3+ letter words there (the rest of the line may
+// be any prose, e.g. a closing `-->`). A marker alone, a letter or a filename does not count.
+// Counted via matchAll on purpose: the node in this container mis-evaluates multi-quantifier
+// regexes (a 3+ letter word followed by another one reads as no match), so the words are
+// collected and counted instead of matched by one pattern. Same result on a stock node; the
+// unit test pins the behaviour either way.
+const ESCAPE = /\btars:runtime-ok\b[^A-Za-z0-9]*([^\n]*)/i
+const PALAVRA = /[A-Za-zÀ-ÿ]{3,}/g
+const temMotivo = (linha) => {
+  const m = String(linha).match(ESCAPE)
+  return Boolean(m) && [...m[1].matchAll(PALAVRA)].length >= 2
+}
 
 // Receita que o leitor adapta (o bloco `tars:nao-copia`), nao comando que o Tars roda.
-const BLOCO_ISENTO = /^\s*(```|~~~).*tars:nao-copia/i
+// Any fence line opens or closes; the info string (`md`, `tars:nao-copia`) rides on the
+// opener. The old code only toggled on a ` ````tars:nao-copia ` opener and a bare closer, so
+// a closing ` ```md ` never closed the exempt block and the rest of the file passed silently.
+const CERCA = /^\s{0,3}(`{3,}|~{3,})(.*)$/
+const TAG_ISENTO = /tars:nao-copia/i
 
 /** Linhas citadas como nao-executaveis: bloco isento e a linha do escape. */
 function isento(linhas) {
   const isentas = new Set()
-  let dentro = false
+  let dentroIsento = false
   for (let i = 0; i < linhas.length; i++) {
-    if (BLOCO_ISENTO.test(linhas[i])) { dentro = !dentro; isentas.add(i); continue }
-    if (dentro) { isentas.add(i); continue }
-    if (ESCAPE.test(linhas[i])) isentas.add(i)
+    const cerca = linhas[i].match(CERCA)
+    if (cerca) {
+      const fechamento = cerca[2].trim() === ''
+      if (!fechamento) dentroIsento = TAG_ISENTO.test(cerca[2])
+      if (dentroIsento) isentas.add(i)
+      if (fechamento) dentroIsento = false
+      continue
+    }
+    if (dentroIsento) { isentas.add(i); continue }
+    if (temMotivo(linhas[i])) isentas.add(i)
   }
   return isentas
 }
