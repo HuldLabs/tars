@@ -1,29 +1,29 @@
 #!/usr/bin/env node
-// `tars` — o PONTO DE ENTRADA unico do Tars (docs/TARS.md §Agnóstico de runtime).
+// `tars` — the Tars's single ENTRY POINT (docs/TARS.md §Agnóstico de runtime).
 //
-// Por que existe: o consumidor pode ser um repo SO Python (uv/venv, sem Node), e o README
-// pedia `node <tars>/tools/framework/tars-sync.mjs`. Aqui nao ha logica nova (R3): o
-// arquivo so' DESPACHA para o que ja' existe — `tars-sync.mjs` (init/sync/check),
-// `tars-hooks.mjs` (nota de gates) e `tars-promote.mjs` (promocao). Este arquivo tambem e'
-// o alvo do `bun build --compile`, e o binario roda sem Node instalado.
+// Why it exists: the consumer may be a Python-ONLY repo (uv/venv, no Node), and the README
+// asked for `node <tars>/tools/framework/tars-sync.mjs`. There is no new logic here (R3): the
+// file only DISPATCHES to what already exists — `tars-sync.mjs` (init/sync/check),
+// `tars-hooks.mjs` (gate note) and `tars-promote.mjs` (promotion). This file is also
+// the target of `bun build --compile`, and the binary runs without Node installed.
 //
-// Uso:
+// Usage:
 //   tars init [--tars <dir>] [--project <dir>]
 //   tars sync [--check] [--adopt <hook>]... [--tars <dir>] [--project <dir>]
-//   tars check [--tars <dir>] [--project <dir>]      # atalho de `sync --check`
-//   tars hooks <pre-commit|commit-msg|pre-push|local> [args do hook...]
+//   tars check [--tars <dir>] [--project <dir>]      # shortcut for `sync --check`
+//   tars hooks <pre-commit|commit-msg|pre-push|local> [hook args...]
 //   tars promote --area <memory|skill|gate> --item <nome> [--project <dir>] [--tars <dir>]
 //   tars --help
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-// Os donos de cada comando entram por import ESTATICO: o `bun build --compile` so' embute
-// o que enxerga em tempo de build — `await import(join(home(), 'tars-sync.mjs'))` virava
-// `/$bunfs/root/tars-sync.mjs` e o binario morria em runtime (Incident: dist/tars perde modulo).
-// Este import vem PRIMEIRO e de proposito: ele marca `TARS_AS_MODULE`, que desliga os
-// auto-run dos modulos DONOS (no `--compile` o import.meta.url de todo modulo embutido vira
-// o do entrypoint, e o guard deles disparava o main no import — `--help` respondia `sync`).
+// Each command's owners come in through a STATIC import: `bun build --compile` only embeds
+// what it sees at build time — `await import(join(home(), 'tars-sync.mjs'))` became
+// `/$bunfs/root/tars-sync.mjs` and the binary died at runtime (Incident: dist/tars perde modulo).
+// This import comes FIRST and on purpose: it sets `TARS_AS_MODULE`, which turns off the
+// auto-run of the OWNER modules (under `--compile` the import.meta.url of every embedded module becomes
+// the entrypoint's, and their guard fired main on import — `--help` answered `sync`).
 import './tars-as-module.mjs'
 import * as promote from './tars-promote.mjs'
 import * as curationMod from './tars-curation.mjs'
@@ -38,49 +38,49 @@ import * as refsMod from './tars-check-refs.mjs'
 import * as handoffMod from './tars-handoff.mjs'
 import { sessionAudit } from './tars-session-audit.mjs'
 import * as upgradeMod from './tars-upgrade.mjs'
-// `tars release-notes` (dev.20): as notas da Release geradas do CHANGELOG + artefatos.
+// `tars release-notes` (dev.20): the Release notes generated from the CHANGELOG + artifacts.
 import * as releaseNotesMod from './tars-release-notes.mjs'
-// `tars release prepare` (dev.31): imprime o corpo do PR final da versao (template + secao do
-// topo do CHANGELOG). So' imprime; o dono mora no modulo proprio (R3).
+// `tars release prepare` (dev.31): prints the body of the final version PR (template + top section of
+// the CHANGELOG). It only prints; the owner lives in its own module (R3).
 import * as releasePrepareMod from './tars-release-prepare.mjs'
-// `tars self-update` (dev.23): baixa a Release, confere o sha256, troca o binario e roda o sync.
+// `tars self-update` (dev.23): downloads the Release, checks the sha256, swaps the binary and runs sync.
 import * as selfUpdateMod from './tars-self-update.mjs'
-// `tars gates baseline` (item B3.3 do eixo de gates): a linha de base da adocao — a divida
-// velha fica nomeada e o gate so' reprova o que e' novo. O dono mora no modulo proprio.
+// `tars gates baseline` (item B3.3 of the gates axis): the adoption baseline — the old
+// debt stays named and the gate only fails what is new. The owner lives in its own module.
 import * as gatesBaselineMod from './tars-gates-baseline.mjs'
-// `tars incident` (TARS-INCIDENTE-AUTO): o ledger deixa de ser escrito a mao. O modulo DONO
-// mora em tars-incident.mjs; aqui so' o despacho fino (R3).
+// `tars incident` (TARS-INCIDENTE-AUTO): the ledger is no longer written by hand. The OWNER module
+// lives in tars-incident.mjs; here only the thin dispatch (R3).
 import * as incidentMod from './tars-incident.mjs'
-// `tars secrets` (dev.9): o cofre do PROJETO, declarado em `[secrets]` do `.ai/tars.toml`.
-// Como o doctor, o dono mora no modulo `tars-secrets.mjs`; aqui so' o despacho fino (R3).
+// `tars secrets` (dev.9): the PROJECT vault, declared in `[secrets]` of `.ai/tars.toml`.
+// Like doctor, the owner lives in the `tars-secrets.mjs` module; here only the thin dispatch (R3).
 import * as secretsMod from './tars-secrets.mjs'
 import { injetar } from './tars-secrets-inject.mjs'
-// As operacoes do dia a dia (compare/fingerprint/set/copy/move/rm/scan/import) moram no
-// modulo proprio e reusam as primitivas do dono — aqui so' se escolhe QUEM despacha (R3).
+// The everyday operations (compare/fingerprint/set/copy/move/rm/scan/import) live in
+// their own module and reuse the owner's primitives — here one only chooses WHO dispatches (R3).
 import * as secretsOps from './tars-secrets-ops.mjs'
-// `tars acessos daneel` (fase 3 da identidade de automacao): GERA o inventario de acessos da
-// Daneel. Read-only e sem valor de segredo; o julgamento mora no modulo dono (R3).
+// `tars acessos daneel` (phase 3 of the automation identity): GENERATES the Daneel's access
+// inventory. Read-only and with no secret value; the judgment lives in the owner module (R3).
 import * as acessosMod from './tars-acessos.mjs'
-// `tars identity` (TARS-BUG-5): a identidade de automacao do projeto (chave SSH do bot,
-// provision/revoke/verify). Reusa o cofre do `tars secrets`; o julgamento mora no modulo
-// dono (R3) — aqui so' o despacho fino e a leitura de `[identity]`.
+// `tars identity` (TARS-BUG-5): the project's automation identity (bot SSH key,
+// provision/revoke/verify). Reuses the `tars secrets` vault; the judgment lives in the owner
+// module (R3) — here only the thin dispatch and the reading of `[identity]`.
 import * as identityMod from './tars-identity.mjs'
-// `tars adopt` (dev.19): o ROTEIRO de adocao de repo pre-existente — SO' LEITURA. O
-// julgamento mora no modulo dono (tars-adopt.mjs); aqui so' o despacho fino (R3).
+// `tars adopt` (dev.19): the adoption PLAYBOOK for a pre-existing repo — READ-ONLY. The
+// judgment lives in the owner module (tars-adopt.mjs); here only the thin dispatch (R3).
 import * as adoptMod from './tars-adopt.mjs'
 import * as adoptionMod from './tars-adoption.mjs'
 import * as catalogMod from './tars-catalog.mjs'
-// FATIA 2A: o catalogo EMBUTIDO no binario. O import ESTATICO e' o que faz o
-// `bun build --compile` enxerga-lo e embutir (`tars-embedded.mjs` e' GERADO no build por
-// `tars-embed-catalog.mjs`; ver `defaultTars`). So' `materializar` e' usado aqui.
+// SLICE 2A: the catalog EMBEDDED in the binary. The STATIC import is what makes
+// `bun build --compile` see and embed it (`tars-embedded.mjs` is GENERATED at build by
+// `tars-embed-catalog.mjs`; see `defaultTars`). Only `materializar` is used here.
 import { materializar } from './tars-embedded-runtime.mjs'
 
-// O `import.meta.url` do binario compilado aponta o modulo embutido; `process.execPath`
-// cobre o resto. Em ambos os casos a base e' o IRMAO de `tars.mjs`.
+// The compiled binary's `import.meta.url` points at the embedded module; `process.execPath`
+// covers the rest. In both cases the base is the SIBLING of `tars.mjs`.
 const HERE = dirname(fileURLToPath(import.meta.url))
 const COMPILED = fileURLToPath(import.meta.url).startsWith('/$bunfs/')
 
-/** Sobe a partir de `start` ate' achar um repo do Tars (`.ai/VERSION`); `null` se nao houver. */
+/** Walks up from `start` until it finds a Tars repo (`.ai/VERSION`); `null` if there is none. */
 function findRoot(start) {
   for (let dir = start; ; dir = dirname(dir)) {
     if (existsSync(join(dir, '.ai', 'VERSION'))) return dir
@@ -88,18 +88,18 @@ function findRoot(start) {
   }
 }
 
-// Quando COMPILADO, o modulo mora em `/$bunfs/root/...` — sem valor. A raiz do catalogo
-// passa a ser o repo onde o BINARIO vive (`process.execPath`), subindo ate' achar `.ai/VERSION`.
-// Ordem: `--tars` > `TARS_HOME` > este default > cwd (fonte). Sem ele, rodar o binario fora
-// do repo do Tars morria com "nao achei a raiz do Tars" (Incident: dist/tars perde modulo).
+// When COMPILED, the module lives in `/$bunfs/root/...` — worthless. The catalog root
+// becomes the repo where the BINARY lives (`process.execPath`), walking up until it finds `.ai/VERSION`.
+// Order: `--tars` > `TARS_HOME` > this default > cwd (source). Without it, running the binary outside
+// the Tars repo died with "nao achei a raiz do Tars" (Incident: dist/tars perde modulo).
 //
-// FATIA 2A (binario sem checkout): quando o binario NAO vive num checkout (asset da release,
-// imagem `FROM scratch` com so' `/tars`), nao ha' repo acima dele. Cai no CATALOGO EMBUTIDO
-// (`tars-embedded.mjs`, gerado em build): materializado no cache do usuario, vira o TARS_HOME.
+// SLICE 2A (binary without checkout): when the binary does NOT live in a checkout (release asset,
+// `FROM scratch` image with only `/tars`), there is no repo above it. It falls back to the EMBEDDED CATALOG
+// (`tars-embedded.mjs`, generated at build): materialized in the user cache, it becomes the TARS_HOME.
 function defaultTars() {
   if (!COMPILED) return null
-  // Binario dentro de um checkout so' adota o catalogo dele na MESMA versao: em outra, mentia a
-  // propria versao (candidato dev.29 respondeu dev.28, Kerr 01/11).
+  // A binary inside a checkout only adopts its catalog at the SAME version: at another one, it lied about
+  // its own version (dev.29 candidate answered dev.28, Kerr 01/11).
   const embutido = materializar()
   const raiz = findRoot(dirname(process.execPath))
   return raiz && syncMod.readVersion(raiz) === syncMod.readVersion(embutido) ? raiz : embutido
@@ -108,9 +108,9 @@ function defaultTars() {
 const args = process.argv.slice(2)
 const cmd = args[0] ?? '--help'
 
-/** A raiz do CATALOGO, quando da' para saber: `TARS_HOME` > repo achado a partir do binario. */
+/** The CATALOG root, when it can be known: `TARS_HOME` > repo found from the binary. */
 function tarsHome() {
-  // No binario, checkout de outra versao em TARS_HOME mentia em --version e check (BUG-14).
+  // In the binary, a checkout of another version in TARS_HOME lied in --version and check (BUG-14).
   if (COMPILED && process.env.TARS_HOME) {
     const proprio = defaultTars()
     if (syncMod.readVersion(process.env.TARS_HOME) === syncMod.readVersion(proprio)) return process.env.TARS_HOME
@@ -122,9 +122,9 @@ function tarsHome() {
   return d && !d.startsWith('/$bunfs/') ? d : null
 }
 
-/** Resolve o caminho base dos modulos: irmão do script ou do binario compilado. */
+/** Resolves the modules' base path: sibling of the script or of the compiled binary. */
 function home() {
-  // `TARS_HOME` (docs/README) manda; senao o diretorio deste arquivo.
+  // `TARS_HOME` (docs/README) wins; otherwise this file's directory.
   const base = process.env.TARS_HOME ? join(process.env.TARS_HOME, 'tools', 'framework') : HERE
   return base
 }
@@ -215,7 +215,7 @@ const USAGE = [
   'Sem Node instalado, e o que o binario compilado (`dist/tars`) responde.',
 ].join('\n')
 
-/** Delegacao: importa o modulo DONO do comando e chama a funcao exportada (nada reimplementado). */
+/** Delegation: imports the command's OWNER module and calls the exported function (nothing reimplemented). */
 async function sync(action, rest, project) {
   const mod = syncMod
   const opts = {
@@ -239,15 +239,15 @@ async function runHooksCommand(rest, project) {
   if (!hook) throw new Error('falta o hook: use `tars hooks <pre-commit|commit-msg|prepare-commit-msg|pre-push|post-commit|local> [args]`')
   const mod = hooks
   const { parseToml } = syncMod
-  // `--project` tambem vale aqui: sem ele o repo consumidor so' era encontravel por TARS_PROJECT.
-  // E sai da lista de args: eles vao inteiros para o gate (o `--project` nao e' do gate).
+  // `--project` also applies here: without it the consumer repo could only be found via TARS_PROJECT.
+  // And it leaves the args list: they go whole to the gate (the `--project` is not the gate's).
   const at = rawArgs.indexOf('--project')
   const hookArgs = at === -1 ? rawArgs : rawArgs.filter((_, i) => i !== at && i !== at + 1)
   let start = (at === -1 ? null : rawArgs[at + 1]) ?? project ?? process.env.TARS_PROJECT
   if (!start) {
-    // O hook do GIT cai aqui: ele roda com o cwd do consumidor e nao exporta projeto nenhum
-    // (incident 11/10: o `prepare-commit-msg` gerado pelo sync morria com "nao achei o
-    // projeto"). O cwd E' o projeto quando tem manifesto; fora disso, erro alto como antes.
+    // The GIT hook lands here: it runs with the consumer's cwd and does not export any project
+    // (incident 11/10: the `prepare-commit-msg` generated by sync died with "nao achei o
+    // projeto"). The cwd IS the project when it has a manifest; beyond that, a loud error as before.
     if (existsSync(join(process.cwd(), '.ai', 'tars.toml'))) start = process.cwd()
   }
   if (!start) throw new Error('nao achei o projeto (use --project <dir> ou TARS_PROJECT=<dir>)')
@@ -272,7 +272,7 @@ async function promoteCommand(rest, project) {
   console.log('promocao escrita no working tree do Tars (nao commitada: revise antes).')
 }
 
-/** `tars curation` — rotina por PONTEIRO (docs/CURATION.md): mede o delta, nao generaliza. */
+/** `tars curation` — routine by POINTER (docs/CURATION.md): measures the delta, does not generalize. */
 async function curationCommand(rest, project) {
   const mod = curationMod
   const tars = resolve(argValue(rest, '--tars') ?? tarsHome() ?? syncMod.findTars())
@@ -284,7 +284,7 @@ async function curationCommand(rest, project) {
   else mod.report(r)
 }
 
-/** `tars git prune` — despacho fino para o modulo dono (nada de logica de git aqui). */
+/** `tars git prune` — thin dispatch to the owner module (no git logic here). */
 async function gitCommand(rest, project) {
   const sub = rest[0]
   if (sub !== 'prune') throw new Error(`use \`tars git prune [--remote] [--dry-run]\` (recebi '${sub ?? ''}')`)
@@ -296,23 +296,23 @@ async function gitCommand(rest, project) {
 }
 
 /**
- * O modulo DONO do doctor e' carregado na HORA: o `import` estatico acima entra no bundle do
- * `bun build --compile` e, sem Node, um `./dist/tars doctor` antigo nao enxerga o modulo novo
- * (Incident: dist/tars perde modulo — a familia do import estatico). Em fonte e' identico; no
- * binario, o arquivo ao lado do executavel vence. Falha aqui (sem rede/arquivo) volta ao estatico.
+ * The doctor's OWNER module is loaded AT CALL TIME: the static `import` above enters the
+ * `bun build --compile` bundle and, without Node, an old `./dist/tars doctor` does not see the new module
+ * (Incident: dist/tars perde modulo — the static import family). In source it is identical; in the
+ * binary, the file next to the executable wins. A failure here (no network/file) falls back to the static one.
  */
 async function doctorModulo() {
   if (COMPILED && tarsHome()) {
     try {
       return await import(pathToFileURL(join(tarsHome(), 'tools', 'framework', 'tars-doctrines.mjs')).href)
     } catch {
-      /* cai no estatico */
+      /* falls back to the static one */
     }
   }
   return doctorMod
 }
 
-/** `tars doctor` — despacho fino para o modulo dono (a classificacao mora la', nao aqui). */
+/** `tars doctor` — thin dispatch to the owner module (the classification lives there, not here). */
 async function doctorCommand(rest, project) {
   const r = (await doctorModulo()).doctor({
     tars: resolve(argValue(rest, '--tars') ?? tarsHome() ?? syncMod.findTars()),
@@ -324,14 +324,14 @@ async function doctorCommand(rest, project) {
 }
 
 /**
- * `tars gates baseline [--prune] [--json]` — a LINHA DE BASE da adocao (item B3.3).
+ * `tars gates baseline [--prune] [--json]` — the adoption BASELINE (item B3.3).
  *
- * Numa adocao a divida ja' existe: exigir tudo verde de uma vez vira o `--no-verify`. Aqui as
- * violacoes de HOJE vao para `.ai/gates-baseline.json` (versionado, por gate, `arquivo:linha` +
- * hash do trecho) e o gate passa a reprovar so' o que NAO esta' na base. `--prune` aplica o
- * ratchet: tira da base o que ja' nao reprova (a base so' encolhe).
+ * In an adoption the debt already exists: demanding everything green at once becomes `--no-verify`. Here the
+ * violations of TODAY go to `.ai/gates-baseline.json` (versioned, per gate, `arquivo:linha` +
+ * snippet hash) and the gate starts failing only what is NOT in the baseline. `--prune` applies the
+ * ratchet: it removes from the baseline what no longer fails (the baseline only shrinks).
  *
- * O que COLETA mora no modulo dono (`tars-gates-baseline.mjs`); aqui so' se despacha (R3).
+ * What COLLECTS lives in the owner module (`tars-gates-baseline.mjs`); here one only dispatches (R3).
  */
 async function gatesCommand(rest, project) {
   const root = resolve(argValue(rest, '--project') ?? project ?? process.cwd())
@@ -353,7 +353,7 @@ async function gatesCommand(rest, project) {
   }
 }
 
-/** `tars verify <arquivo>` — despacho fino: o parser e o julgamento moram no modulo dono. */
+/** `tars verify <arquivo>` — thin dispatch: the parser and the judgment live in the owner module. */
 async function verifyCommand(rest) {
   const mod = verifyMod
   const cwd = argValue(rest, '--cwd')
@@ -369,7 +369,7 @@ async function verifyCommand(rest) {
   if (r.falhas.length) process.exit(1)
 }
 
-/** `tars memory audit [--file <jsonl>] [--json]` — despacho fino (o julgamento mora no modulo dono). */
+/** `tars memory audit [--file <jsonl>] [--json]` — thin dispatch (the judgment lives in the owner module). */
 async function memoryCommand(rest, project) {
   const sub = rest[0]
   if (sub === 'migrate') {
@@ -386,12 +386,12 @@ async function memoryCommand(rest, project) {
   if (!r.ok) process.exit(1)
 }
 
-/** `tars incident add ...` — despacho fino: o julgamento mora no modulo dono (tars-incident). */
+/** `tars incident add ...` — thin dispatch: the judgment lives in the owner module (tars-incident). */
 async function incidentCommand(rest, project) {
   const sub = rest[0]
   if (sub !== 'add') throw new Error(`use \`tars incident add --title T --what X --cause C --fix R [--tags a,b] [--source F]\` (recebi '${sub ?? ''}')`)
   const raiz = resolve(project ?? process.env.TARS_PROJECT ?? process.cwd())
-  // O ledger e' do PROJETO consumidor (`.ai/memory/incident-ledger.jsonl`), nunca o do catalogo.
+  // The ledger belongs to the consumer PROJECT (`.ai/memory/incident-ledger.jsonl`), never the catalog's.
   const file = resolve(argValue(rest, '--file') ?? join(raiz, '.ai', 'memory', 'incident-ledger.jsonl'))
   const r = incidentMod.incidentAdd({
     title: argValue(rest, '--title'),
@@ -408,7 +408,7 @@ async function incidentCommand(rest, project) {
   else console.log(incidentMod.format(r))
 }
 
-/** `tars check-refs <prompt.md|->` — despacho fino: o parse e o julgamento moram no modulo dono. */
+/** `tars check-refs <prompt.md|->` — thin dispatch: the parse and the judgment live in the owner module. */
 async function checkRefsCommand(rest, project) {
   const cwd = argValue(rest, '--cwd')
   const arquivo = rest.filter((a, i) => !a.startsWith('--') && rest[i - 1] !== '--cwd')[0]
@@ -428,14 +428,14 @@ async function sessionCommand([sub, transcript, out], project) {
   console.log(`${r.owner} owner message(s) in owner.md, ${r.answers} answer(s) in unregistered.md, ${r.broken} unreadable line(s): ${resolve(out)}`)
 }
 
-/** `tars handoff check [HANDOFF.md]` — despacho fino: o julgamento mora no modulo dono. */
+/** `tars handoff check [HANDOFF.md]` — thin dispatch: the judgment lives in the owner module. */
 async function handoffCommand(rest, project) {
   const sub = rest[0]
   if (sub !== 'check') throw new Error(`use \`tars handoff check [HANDOFF.md] [--cwd <dir>] [--json]\` (recebi '${sub ?? ''}')`)
   const arquivo = rest.slice(1).filter((a, i, l) => !a.startsWith('--') && l[i - 1] !== '--cwd')[0]
-  // O `cwd` do git e' o do PROJETO (o HANDOFF fala dos shas/branches do repo dele), nao o
-  // de quem chamou: rodar o binario de dentro do Tars sobre o HANDOFF de outro repo tinha de
-  // julgar o outro repo. Sem `--cwd`, o diretorio do proprio HANDOFF manda.
+  // The git `cwd` is the PROJECT's (the HANDOFF talks about its repo's shas/branches), not the
+  // caller's: running the binary from inside Tars over another repo's HANDOFF had to
+  // judge the other repo. Without `--cwd`, the HANDOFF's own directory wins.
   const cwd = resolve(argValue(rest, '--cwd') ?? project ?? (arquivo ? dirname(resolve(arquivo)) : process.cwd()))
   const dias = argValue(rest, '--dias')
   const r = handoffMod.checkHandoff(resolve(arquivo ?? join(cwd, 'HANDOFF.md')), { cwd, dias: dias ? Number(dias) : undefined })
@@ -445,9 +445,9 @@ async function handoffCommand(rest, project) {
 }
 
 /**
- * `tars secrets <refresh|exec|check>` — despacho fino: o julgamento mora no modulo dono. A
- * tabela `[secrets]` e' lida do `.ai/tars.toml` do PROJETO pelo parser do sync (R3: um
- * parser so'); a config resolvida e' que vai para o modulo.
+ * `tars secrets <refresh|exec|check>` — thin dispatch: the judgment lives in the owner module. The
+ * `[secrets]` table is read from the PROJECT's `.ai/tars.toml` by the sync parser (R3: a single
+ * parser); the resolved config is what goes to the module.
  */
 async function secretsCommand(rest, project) {
   const start = resolve(project ?? process.env.TARS_PROJECT ?? process.cwd())
@@ -464,27 +464,27 @@ async function secretsCommand(rest, project) {
     throw e
   }
   const sub = rest[0]
-  // Dois donos, um despacho: o ciclo do cofre (refresh/check/rotate/token) fica no modulo
-  // original; a manipulacao de segredo, no de operacoes. `exec` e' do segundo porque e' la'
-  // que mora a REDACAO da saida do filho.
+  // Two owners, one dispatch: the vault cycle (refresh/check/rotate/token) stays in the
+  // original module; secret manipulation, in the operations one. `exec` is the second's because that is
+  // where the REDACTION of the child's output lives.
   const mod = secretsOps.SUBCOMANDOS.includes(sub) ? secretsOps : secretsMod
   const r = await mod.run({ sub, rest: rest.slice(1), cfg, tabela, em: argValue(rest, '--em') })
   if (r.saida) console.log(r.saida)
   process.exit(r.status ?? 0)
 }
 
-/** `tars acessos daneel|check` — despacho fino: o julgamento mora no modulo dono (tars-acessos). */
+/** `tars acessos daneel|check` — thin dispatch: the judgment lives in the owner module (tars-acessos). */
 function acessosCommand(rest) {
   const mod = acessosMod
   const r = mod.runAcessos({ sub: rest[0], rest: rest.slice(1) })
-  // `check` marca `ok:false` no retorno; o modulo ja' setou `process.exitCode = 1`.
+  // `check` marks `ok:false` in the return; the module already set `process.exitCode = 1`.
   process.exit(r ? (r.ok === false ? 1 : 0) : 1)
 }
 
 function envDeIdentidade(secrets, project) {
   if (!secrets) return process.env
-  // O cofre da identidade e' o de `[secrets]`, com o token declarado la' (BUG-19, Kerr). Token
-  // ainda ausente nao derruba `show`/`verify`: quem precisa do cofre nomeia o que faltou.
+  // The identity vault is the `[secrets]` one, with the token declared there (BUG-19, Kerr). A token
+  // still missing does not bring down `show`/`verify`: whoever needs the vault names what was missing.
   try {
     return secretsMod.envDoCofre(secretsMod.lerConfig(secrets, { project }))
   } catch {
@@ -493,17 +493,17 @@ function envDeIdentidade(secrets, project) {
 }
 
 /**
- * `tars identity show|verify|provision|revoke` (TARS-BUG-5): a identidade de automacao do
- * PROJETO. A tabela `[identity]` vem do `.ai/tars.toml` (o `bot` reusa a ref do cofre que o
- * `tars secrets` ja' conhece). O julgamento mora no modulo dono (tars-identity).
+ * `tars identity show|verify|provision|revoke` (TARS-BUG-5): the PROJECT's automation
+ * identity. The `[identity]` table comes from `.ai/tars.toml` (the `bot` reuses the vault ref that
+ * `tars secrets` already knows). The judgment lives in the owner module (tars-identity).
  */
 function identityCommand(rest, project) {
   const raiz = resolve(argValue(rest, '--project') ?? project ?? process.env.TARS_PROJECT ?? process.cwd())
   const file = join(raiz, '.ai', 'tars.toml')
   const toml = existsSync(file) ? syncMod.parseToml(readFileSync(file, 'utf8')) : {}
   const cfg = toml.identity ?? {}
-  // O `allowed_signers` e' o do cofre (mesma ref do `tars secrets`), lido da mesma tabela:
-  // o sign-setup nao tem config propria (R3).
+  // The `allowed_signers` is the vault one (same ref as `tars secrets`), read from the same table:
+  // sign-setup has no config of its own (R3).
   const allowed_signers = toml.secrets?.allowed_signers ?? null
   const r = identityMod.runIdentity({
     sub: rest[0],
@@ -515,7 +515,7 @@ function identityCommand(rest, project) {
   process.exit(r && r.ok === false ? 1 : 0)
 }
 
-/** `tars adopt` — despacho fino: o roteiro (so' leitura) mora no modulo dono (tars-adopt). */
+/** `tars adopt` — thin dispatch: the playbook (read-only) lives in the owner module (tars-adopt). */
 function adoptCommand(rest, project) {
   const raiz = resolve(argValue(rest, '--project') ?? project ?? process.cwd())
   if (rest.includes('--prove') || rest.includes('--verify')) {
@@ -535,20 +535,20 @@ function adoptCommand(rest, project) {
   if (!r.ok) process.exit(1)
 }
 
-/** Le o valor de `--nome <v>` da lista de rest (o mesmo `arg` dos scripts originais). */
+/** Reads the value of `--nome <v>` from the rest list (the same `arg` as the original scripts). */
 function argValue(list, name) {
   const i = list.indexOf(name)
   return i === -1 ? null : list[i + 1]
 }
 
-/** Le TODOS os valores de `--nome <v>` (repetivel) — `--adopt` pode nomear varios hooks. */
+/** Reads ALL values of `--nome <v>` (repeatable) — `--adopt` may name several hooks. */
 function argValues(list, name) {
   const out = []
   for (let i = 0; i < list.length; i++) if (list[i] === name && list[i + 1]) out.push(list[i + 1])
   return out
 }
 
-/** `tars upgrade-notes [--from <>]` — as notas de upgrade do catalogo (modulo dono). */
+/** `tars upgrade-notes [--from <>]` — the catalog's upgrade notes (owner module). */
 async function upgradeCommand(rest, project) {
   const r = upgradeMod.upgradeNotes({
     tars: resolve(argValue(rest, '--tars') ?? tarsHome() ?? syncMod.findTars()),
@@ -560,14 +560,14 @@ async function upgradeCommand(rest, project) {
   if (r.faltando) process.exit(1)
 }
 
-/** `tars --version` — a versao do catalogo (fonte: `package.json`). */
+/** `tars --version` — the catalog version (source: `package.json`). */
 function versionCommand() {
   const tars = resolve(tarsHome() ?? syncMod.findTars())
   const v = syncMod.readVersion(tars)
   console.log(v ?? 'desconhecida')
 }
 
-/** `tars catalog [--json|--md]` — o catalogo x o repo (so' le); pendente da' exit != 0. */
+/** `tars catalog [--json|--md]` — the catalog x the repo (read-only); pending gives exit != 0. */
 async function catalogCommand(rest, project) {
   const tars = resolve(tarsHome() ?? syncMod.findTars())
   const itens = catalogMod.listar(tars)
@@ -586,7 +586,7 @@ async function catalogCommand(rest, project) {
   }
 }
 
-/** Imprime o que `divergenciasDeAdocao` acha; devolve quantas. Sem manifesto nao ha o que julgar. */
+/** Prints what `divergenciasDeAdocao` finds; returns how many. Without a manifest there is nothing to judge. */
 async function acusaDivergencias(project, proof) {
   const raiz = resolve(project ?? process.cwd())
   if (!existsSync(join(raiz, '.ai', 'tars.toml'))) return 0
@@ -602,7 +602,7 @@ async function acusaDivergencias(project, proof) {
   return achados.filter((a) => !a.startsWith('AVISO')).length
 }
 
-/** Monta as funcoes de despacho por comando; `check` e' `sync` com `--check` forcado. */
+/** Builds the dispatch functions per command; `check` is `sync` with `--check` forced. */
 const COMMANDS = {
   init: (rest, project) => sync('init', rest, project),
   sync: (rest, project) => sync('sync', rest, project),
@@ -643,7 +643,7 @@ const COMMANDS = {
 }
 
 async function main() {
-  // Interno: o filho do `op run` no refresh (ver `comandoInject`); nao entra no USAGE.
+  // Internal: the child of `op run` in refresh (see `comandoInject`); it does not enter USAGE.
   if (cmd === '__secrets-inject') {
     injetar(args[1], args[2])
     return
@@ -656,7 +656,7 @@ async function main() {
     console.log(USAGE)
     return
   }
-  // `<comando> --help` nunca executa o comando (Kerr: `identity sign-setup --help` rodava o setup).
+  // `<command> --help` never executes the command (Kerr: `identity sign-setup --help` ran the setup).
   const fim = args.indexOf('--')
   const antes = fim === -1 ? args : args.slice(0, fim)
   if (cmd !== 'hooks' && (antes.includes('--help') || antes.includes('-h'))) {
@@ -664,17 +664,17 @@ async function main() {
     return
   }
   const handler = COMMANDS[cmd]
-  // O gate roda `node .ai/gates/<nome>/gate.mjs`: esse argv[1] NAO e' nosso comando — sem este
-  // guarda o `TARS_GATE` (posto pelo `runHooks`) faria o CLI tentar despachar o caminho do gate.
+  // The gate runs `node .ai/gates/<nome>/gate.mjs`: that argv[1] is NOT our command — without this
+  // guard the `TARS_GATE` (set by `runHooks`) would make the CLI try to dispatch the gate's path.
   if (!handler && !process.env.TARS_GATE) throw new Error(`comando desconhecido: '${cmd}' (use ${Object.keys(COMMANDS).join(' | ')})`)
   if (!handler) return
-  // Sem `--project` e sem TARS_PROJECT: quando rodado como CLI o padrao e' o cwd; importado
-  // como biblioteca nao ha projeto implicito (o cwd ali e' o do runner de teste).
+  // No `--project` and no TARS_PROJECT: when run as CLI the default is the cwd; imported
+  // as a library there is no implicit project (the cwd there is the test runner's).
   const asCli = COMPILED || (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url)))
   await handler(args.slice(1), process.env.TARS_PROJECT ?? (asCli ? process.cwd() : undefined))
 }
 
-// Executa so' quando chamado como processo (import num teste nao dispara o despacho).
+// Runs only when called as a process (an import in a test does not trigger the dispatch).
 if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
   try {
     await main()

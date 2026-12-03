@@ -7,19 +7,19 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { SCHEMA_KEYS, parseSchemaDoc, validateSchemaDoc, validateMemoryEntry, validateMemoryFile, addEntry, doctor, ensureLedger, entryIdentity, pickSurvivor, validateLedgerEntry, renderIndex, renderLedgerIndex, capIndexEntries, mergeFederated, mergeLayers, resolveBaseDir, loadTags, resolveTag, assertNotClobberingEmpty, assertCapNotZero, migrateKeys } from "./ai-memory.mjs";
 
-// Gate da memoria operacional (regra sem teste = sugestao). Portado da ideia do
-// contract test do Fabber, adaptado ao nosso schema reduzido. NEGATIVO (as regras
-// disparam) + POSITIVO (o arquivo versionado satisfaz todas). Vive em tools/ (tooling
-// global), nao sob hub/ (app).
+// Operational memory gate (a rule without a test = suggestion). Ported from the idea of the
+// Fabber contract test, adapted to our reduced schema. NEGATIVE (the rules
+// fire) + POSITIVE (the versioned file satisfies them all). Lives in tools/ (global
+// tooling), not under hub/ (app).
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const exists = (rel) => fs.existsSync(path.join(repo, rel));
-// Fixture do SCHEMA (R3: a memoria e' de cada projeto — o Tars e' catalogo e a
-// memoria dele nasce vazia). O teste POSITIVO valida este arquivo, nao o store
-// real, que hoje e' a memoria do segtools copiada (scope/source_refs alheios).
+// SCHEMA fixture (R3: the memory belongs to each project — Tars is the catalog and its
+// memory is born empty). The POSITIVE test validates this file, not the real
+// store, which today is segtools's memory copied (foreign scope/source_refs).
 const memoryFixture = path.join(path.dirname(fileURLToPath(import.meta.url)), "ai-memory-fixtures", "operational-memory.jsonl");
 const base = { id: "mem-x", ts: "2026-09-25", scope: "hub", statement: "um fato suficientemente longo", durability: "durable", source_refs: ["AGENTS.md"], confidence: "high", validation_status: "verified" };
 
-/** Escreve um .jsonl num diretorio temporario e devolve o caminho. */
+/** Writes a .jsonl in a temporary directory and returns the path. */
 function fixture(name, content) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ai-memory-"));
   const p = path.join(dir, name);
@@ -33,8 +33,8 @@ describe("memoria operacional — POSITIVO (fixture + arquivo real se houver)", 
     expect(errors, `fixture: ${count} linhas`).toEqual([]);
   });
 
-  // O store do Tars nasce VAZIO (catalogo, nao projeto). So' e' julgado quando
-  // tem conteudo proprio; o store herdado do segtools nao e' o gate do Tars.
+  // The Tars store is born EMPTY (catalog, not project). It is only judged when
+  // it has content of its own; the store inherited from segtools is not the Tars gate.
   const realFile = path.join(repo, ".ai", "memory", "operational-memory.jsonl");
   const realHasContent = fs.existsSync(realFile) && fs.readFileSync(realFile, "utf8").trim().length > 0;
 
@@ -52,7 +52,7 @@ describe("memoria operacional — NEGATIVO (as regras disparam)", () => {
   it("source_ref inexistente", () => expect(validateMemoryEntry({ ...base, source_refs: ["docs/nao-existe.md"] }, { exists })).not.toEqual([]));
   it("enum invalido", () => expect(validateMemoryEntry({ ...base, validation_status: "maybe" })).not.toEqual([]));
   it("chave proibida (segredo/transcricao)", () => expect(validateMemoryEntry({ ...base, token: "x" })).not.toEqual([]));
-  // AC-02 da SEG-5: a mensagem tem de NOMEAR o campo, senao o pre-commit so diz "invalido".
+  // SEG-5's AC-02: the message must NAME the field, otherwise pre-commit only says "invalido".
   it("nomeia o campo que falta", () => {
     const e = { ...base }; delete e.confidence;
     expect(validateMemoryEntry(e)).toContain("falta a chave 'confidence'");
@@ -74,8 +74,8 @@ describe("memoria operacional — NEGATIVO (linha malformada, AC-01)", () => {
   });
 
   it("a linha malformada nao contamina a linha boa", () => {
-    // A fixture vive num tmpdir: a `source_refs` e' o proprio caminho (absoluto),
-    // senao o `exists` do validateMemoryFile a julga contra a raiz do repo.
+    // The fixture lives in a tmpdir: the `source_refs` is the path itself (absolute),
+    // otherwise validateMemoryFile's `exists` judges it against the repo root.
     const bom = fixture("bom.jsonl", "");
     const arquivo = fixture("misto.jsonl", `nao-e-json\n${JSON.stringify({ ...base, id: "mem-x", source_refs: [bom] })}\n`);
     const { errors } = validateMemoryFile(arquivo);
@@ -107,8 +107,8 @@ describe("memoria operacional — contrato doc x gate (AC-03)", () => {
   });
 });
 
-// SEG-862: add (identidade/duplicata/segredo), sobrevivente, ledger e doctor.
-// KISS: 45 entradas — so' o hash de identidade e o rank de sobrevivente do farmega.v2.
+// SEG-862: add (identity/duplicate/secret), survivor, ledger and doctor.
+// KISS: 45 entries — only the identity hash and the survivor rank from farmega.v2.
 describe("SEG-862 — add: duplicata e segredo", () => {
   const mem = (over = {}) => ({ ...base, ...over });
   const tmp = () => fixture("mem.jsonl", "");
@@ -123,9 +123,9 @@ describe("SEG-862 — add: duplicata e segredo", () => {
   it("recusa a duplicata EXATA (mesma identidade)", () => {
     const f = tmp();
     addEntry(mem({ id: "mem-aaa" }), { file: f });
-    // identidade nao inclui o `id`: renomear nao engana o gate.
+    // identity does not include the `id`: renaming does not fool the gate.
     const same = mem({ id: "mem-bbb" });
-    // identidade nao inclui o `id` nem a expressao do `id`: renomear nao engana o gate.
+    // identity does not include the `id` nor the `id` expression: renaming does not fool the gate.
     expect(() => addEntry(same, { file: f })).toThrow(/duplicata exata/);
   });
 
@@ -173,7 +173,7 @@ describe("SEG-862 — ledger de incidentes", () => {
   });
   it("aceita `classe` e `destino` (campos da recorrencia)", () =>
     expect(validateLedgerEntry({ ...inc, class: "gate/commit-msg", destination: "TARS-99" })).toEqual([]));
-  // ITIL known error: o contorno vale ate o `destino` fechar a classe (nutrelu, 21/11).
+  // ITIL known error: the workaround holds until the `destino` closes the class (nutrelu, 21/11).
   it("aceita `contorno` (o que fazer enquanto a classe nao fecha)", () =>
     expect(validateLedgerEntry({ ...inc, class: "fonte/captcha-200", workaround: "baixar no navegador do dono" })).toEqual([]));
   it("recusa segredo", () => expect(validateLedgerEntry({ ...inc, what: "AKIA" + "A".repeat(16) })).not.toEqual([]));
@@ -198,14 +198,14 @@ describe("SEG-862 — doctor acusa linha invalida e duplicata", () => {
     expect(errors.some((e) => /identidade duplicada/.test(e))).toBe(true);
   });
   it("arquivo limpo -> sem erro", () => {
-    const bom = fixture("bom.jsonl", ""); // source_ref absoluta que existe no FS real
+    const bom = fixture("bom.jsonl", ""); // absolute source_ref that exists in the real FS
     const f = fixture("mem.jsonl", `${memLine({ id: "mem-a", source_refs: [bom] })}\n`);
     expect(doctor([{ file: f, kind: "memory" }]).errors).toEqual([]);
   });
 });
 
-// TARS-REC-1: a recorrencia vira CONTAGEM e o doctor acusa a classe que repetiu sem
-// destino. O limiar e' 2 (decisao do dono, 07/10): 1a ocorrencia e' episodio; 2 e' classe.
+// TARS-REC-1: recurrence becomes a COUNT and the doctor reports the class that repeated without
+// a destination. The threshold is 2 (owner's decision, 07/10): 1st occurrence is an episode; 2 is a class.
 describe("TARS-REC-1 — recorrencia conta e o doctor cobra o destino", () => {
   const led = (over = {}) =>
     JSON.stringify({ id: "inc-x", date: "2026-10-03", title: "um incidente suficientemente longo", what: "fato", cause: "causa", fix: "correcao", recurrence: 1, source: ["HANDOFF.md"], tags: ["t"], ...over });
@@ -277,8 +277,8 @@ describe("SEG-869 — indices do boot (operacional e ledger em arquivos separado
   });
 });
 
-// A4 (530455d8/3f5245fa): o indice COM conteudo nunca e' sobrescrito por um
-// `(vazio)` calado — 314 linhas se perderam assim quando a fonte veio vazia.
+// A4 (530455d8/3f5245fa): an index WITH content is never overwritten by a
+// silent `(vazio)` — 314 lines were lost that way when the source came empty.
 describe("TARS-MEM-3 — indice nao sobrescreve conteudo por (vazio)", () => {
   const comN = ["- [mem-a] fato A", "- [mem-b] fato B", "- [mem-c] fato C"];
   it("falha alto nomeando a contagem e deixa o arquivo intacto", () => {
@@ -303,9 +303,9 @@ describe("TARS-MEM-3 — indice nao sobrescreve conteudo por (vazio)", () => {
   });
 });
 
-// A-cap (achado 14/10): o indice do segtools caiu para 0 entradas e o
-// `memory.index.json` perdeu 3835 linhas porque o ORCAMENTO de boot zerou o
-// `cap`. A guarda do TARS-MEM-3 so' olha o store vazio, nao o cap.
+// A-cap (finding 14/10): segtools's index fell to 0 entries and
+// `memory.index.json` lost 3835 lines because the boot BUDGET zeroed the
+// `cap`. The TARS-MEM-3 guard only looks at the empty store, not the cap.
 describe("A-cap — orcamento de boot nao pode zerar o indice com store cheio", () => {
   it("cap 0 com store cheio falha ALTO nomeando contagem e teto", () => {
     expect(() => assertCapNotZero({ cap: 0, total: 264, teto: 100, file: "/tmp/INDEX.md" })).toThrow(/264 entrada.*teto 100 tokens.*cap 0/);
@@ -317,22 +317,22 @@ describe("A-cap — orcamento de boot nao pode zerar o indice com store cheio", 
     expect(() => assertCapNotZero({ cap: 1, total: 264, teto: 100 })).not.toThrow();
   });
   it("o PISO de 1 do corte: teto apertado nunca devolve cap 0 com store preenchido", () => {
-    // O corte sempre deixa AO MENOS uma entrada quando ha' elegiveis (o `n > 0` do laco).
-    // A prova e' o estado que o segtools atingiu: teto apertado + store cheio.
+    // The cut always leaves AT LEAST one entry when there are eligible ones (the loop's `n > 0`).
+    // The proof is the state segtools reached: tight ceiling + full store.
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ai-memory-cap-"));
     const m = path.join(dir, "operational-memory.jsonl");
     fs.writeFileSync(m, JSON.stringify({ ...base, id: "mem-a", statement: "x".repeat(200) }) + "\n");
     const { cap, total } = capIndexEntries({ file: m, teto: 10, arquivos: [] });
     expect(total).toBeGreaterThan(0);
-    expect(cap).toBeGreaterThanOrEqual(1); // o piso protege: cap 0 so' por `entries` vazio
+    expect(cap).toBeGreaterThanOrEqual(1); // the floor protects: cap 0 only for empty `entries`
     expect(() => assertCapNotZero({ cap, total, teto: 10 })).not.toThrow();
-    // E se `entries` chega vazio COM o arquivo cheio (o caso real), a guarda dispara.
+    // And if `entries` comes empty WITH the file full (the real case), the guard fires.
     expect(() => assertCapNotZero({ cap: 0, total: 264, teto: 10 })).toThrow(/orcamento de boot zerou o indice/);
   });
 });
 
-// SOFON-MEM-1: a memoria federada (7 repos) nao cabe no boot — o INDEX corta
-// pelo teto do `.ai/boot-budget.json` e o resto fica sob demanda.
+// SOFON-MEM-1: the federated memory (7 repos) does not fit the boot — the INDEX cuts
+// by the `.ai/boot-budget.json` ceiling and the rest stays on demand.
 describe("SOFON-MEM-1 — teto do boot no indice e mescla federada", () => {
   const mem = (over = {}) => JSON.stringify({ ...base, ...over });
   const linha = (id, repo) => mem({ id, statement: `fato ${id} com tamanho suficiente`, repo });
@@ -364,7 +364,7 @@ describe("SOFON-MEM-1 — teto do boot no indice e mescla federada", () => {
   it("mescla so' repo != segtools, com dedup por id e por statement", () => {
     const src = fixture("src.jsonl", [
       JSON.stringify({ ...base, id: "mem-x", repo: "dotfiles", statement: "fato importado do dotfiles" }),
-      JSON.stringify({ ...base, id: "mem-y", repo: "dotfiles", statement: "fato importado do dotfiles" }), // mesmo statement: dup
+      JSON.stringify({ ...base, id: "mem-y", repo: "dotfiles", statement: "fato importado do dotfiles" }), // same statement: dup
       JSON.stringify({ ...base, id: "mem-z", repo: "segtools", statement: "fato da casa nao re-importa" }),
     ].join("\n") + "\n");
     const dest = fixture("dest.jsonl", `${mem({ id: "mem-a" })}\n`);
@@ -395,13 +395,13 @@ describe("SOFON-MEM-1 — teto do boot no indice e mescla federada", () => {
     expect(report.vazias).toBe(1);
   });
 
-  // REGRESSAO (revisao SOFON-MEM-1): o indice foi commitado VAZIO com 484 entradas
-  // no store — o gerador contou o tamanho do store como se ele fosse o boot e
-  // zerou o orcamento. Este teste falha se o INDEX gerado tiver 0 entradas com o
-  // store cheio (o defeito exato que foi para o disco).
+  // REGRESSION (SOFON-MEM-1 review): the index was committed EMPTY with 484 entries
+  // in the store — the generator counted the store size as if it were the boot and
+  // zeroed the budget. This test fails if the generated INDEX has 0 entries with the
+  // store full (the exact defect that went to disk).
   it("store cheio NUNCA gera indice vazio", () => {
     const m = fixture("mem.jsonl", [linha("mem-a"), linha("mem-b"), linha("mem-c")].join("\n") + "\n");
-    // Orcamento minusculo: mesmo assim o indice TEM de listar (nunca 0).
+    // Tiny budget: even so the index MUST list (never 0).
     const { cap, total } = capIndexEntries({ file: m, teto: 40, arquivos: [] });
     expect(total).toBeGreaterThan(0);
     expect(cap).toBeGreaterThan(0);
@@ -410,7 +410,7 @@ describe("SOFON-MEM-1 — teto do boot no indice e mescla federada", () => {
     expect(md).not.toContain("(vazio)");
   });
 
-  // O boot NAO carrega o store: o orcamento do indice nao pode ser descontado por ele.
+  // The boot does NOT load the store: the index budget cannot be discounted by it.
   it("o tamanho do store nao come o orcamento do indice", () => {
     const vazio = fixture("mem.jsonl", "");
     const cheio = fixture("mem.jsonl", Array.from({ length: 50 }, (_, i) => linha(`mem-${i}`)).join("\n") + "\n");
@@ -420,10 +420,10 @@ describe("SOFON-MEM-1 — teto do boot no indice e mescla federada", () => {
     expect(b.cap).toBeGreaterThan(0);
   });
 
-  // O INDEX lista as durable do segtools primeiro, depois as dos outros repos.
+  // The INDEX lists segtools's durable ones first, then the other repos'.
   it("ordena: durable do segtools primeiro, federadas depois", () => {
     const m = fixture("mem.jsonl", [
-      linha("mem-fed", "dotfiles"), // federada, durable, primeira no arquivo
+      linha("mem-fed", "dotfiles"), // federated, durable, first in the file
       mem({ id: "mem-efemero", statement: "fato efemero da casa com tamanho", durability: "ephemeral" }),
       mem({ id: "mem-duro", statement: "fato durable da casa com tamanho" }),
     ].join("\n") + "\n");
@@ -433,12 +433,12 @@ describe("SOFON-MEM-1 — teto do boot no indice e mescla federada", () => {
   });
 });
 
-// TARS-MEM-2: memoria em DUAS camadas — base (copia do Tars, versionada) + projeto
-// (onde a sessao escreve). O boot le a uniao; o projeto vence a base. A escrita
-// (addEntry) NUNCA toca a base: e' sempre no arquivo do projeto.
+// TARS-MEM-2: memory in TWO layers — base (Tars copy, versioned) + project
+// (where the session writes). The boot reads the union; the project beats the base. Writing
+// (addEntry) NEVER touches the base: it is always in the project file.
 describe("TARS-MEM-2 — duas camadas (base + projeto)", () => {
   const linha = (over = {}) => JSON.stringify({ ...base, ...over });
-  /** Dir temporario com `base/operational-memory.jsonl`; devolve {root, base, proj}. */
+  /** Temporary dir with `base/operational-memory.jsonl`; returns {root, base, proj}. */
   function duasCamadas(baseLinhas, projLinhas) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "ai-memory-2c-"));
     const bdir = path.join(root, "base");
@@ -504,9 +504,9 @@ describe("TARS-MEM-2 — duas camadas (base + projeto)", () => {
 
   it("7) base AUSENTE nao quebra; base DECLARADA e ausente falha ruidoso", () => {
     const { root, proj } = duasCamadas("", linha({ id: "mem-p" }) + "\n");
-    // Sem `baseDir` (base opcional): resolve o default, que nao existe -> sem erro.
+    // Without `baseDir` (optional base): resolves the default, which does not exist -> no error.
     expect(mergeLayers({ projFile: proj }).errors).toEqual([]);
-    // Declarada e inexistente: erro nomeando o caminho.
+    // Declared and nonexistent: error naming the path.
     const errs = mergeLayers({ baseDir: path.join(root, "nao-existe"), projFile: proj }).errors;
     expect(errs).toHaveLength(1);
     expect(errs[0]).toMatch(/camada 'base' declarada e ausente/);
@@ -518,15 +518,15 @@ describe("TARS-MEM-2 — duas camadas (base + projeto)", () => {
     fs.mkdirSync(path.join(root, ".ai"), { recursive: true });
     fs.writeFileSync(path.join(root, ".ai", "memory.config.json"), JSON.stringify({ base: "vendor/tars-memory" }));
     expect(resolveBaseDir(root)).toBe(path.join(root, "vendor/tars-memory"));
-    // `--base` (override) ganha da config.
+    // `--base` (override) beats the config.
     expect(resolveBaseDir(root, "outro/dir")).toBe(path.join(root, "outro/dir"));
   });
 });
 
-// TARS-TAGS-1 (F1): vocabulario CONTROLADO de tags (`tags.toml`). A tag livre ja'
-// produziu 373 vocabulos para 192 incidentes; o gate passa a reprovar o que esta'
-// fora da lista e a SUGERIR o id (R4). A migracao das entradas antigas e' a F3:
-// aqui a entrada SEM tag continua valida.
+// TARS-TAGS-1 (F1): CONTROLLED tag vocabulary (`tags.toml`). Free tags already
+// produced 373 words for 192 incidents; the gate now fails what is
+// outside the list and SUGGESTS the id (R4). The migration of the old entries is F3:
+// here an entry WITHOUT tags stays valid.
 describe("tags controladas (TARS-TAGS-1)", () => {
   const cat = loadTags();
   const baseInc = { id: "inc-x", date: "2026-10-03", title: "job travou no retry", what: "o job parou", cause: "sem backoff", fix: "adicionar backoff", recurrence: 1, source: ["tools/framework/ai-memory.mjs"], tags: ["banco"] };
@@ -583,26 +583,26 @@ describe("tags controladas (TARS-TAGS-1)", () => {
   });
 });
 
-// Incident: dist/tars procura `.ai/` na raiz `/` (familia E do import.meta.url).
-// No `bun build --compile` TODO modulo embutido responde o MESMO `import.meta.url` do
-// entrypoint; o guard de auto-run `process.argv[1] === import.meta.url` do ai-memory.mjs
-// ficava verdadeiro quando o `tars.mjs` so' o IMPORTAVA, e o main do ai-memory rodava lendo
-// `FILE` (o `.ai/` ao lado do modulo, que no binario vira `/$bunfs` -> raiz `/`). O teste
-// REPRODUZ a compilacao real (`bun build --compile tars.mjs`) e roda um comando que NAO e'
-// do ai-memory: sem o guard, o main dele dispara no import e a leitura de FILE explode.
+// Incident: dist/tars looks for `.ai/` in the `/` root (family E of import.meta.url).
+// Under `bun build --compile` EVERY embedded module answers the SAME `import.meta.url` as the
+// entrypoint; ai-memory.mjs's auto-run guard `process.argv[1] === import.meta.url`
+// became true when `tars.mjs` merely IMPORTED it, and the ai-memory main ran reading
+// `FILE` (the `.ai/` next to the module, which in the binary becomes `/$bunfs` -> `/` root). The test
+// REPRODUCES the real compilation (`bun build --compile tars.mjs`) and runs a command that is NOT
+// ai-memory's: without the guard, its main fires on import and the FILE read blows up.
 describe("ai-memory como BIBLIOTECA (nao roda o main no import)", () => {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const bun = join(process.env.HOME ?? "/root", ".bun", "bin", "bun");
   const temBun = fs.existsSync(bun);
 
   it("binario compilado (tars.mjs) nao dispara o gate do ai-memory no import", () => {
-    if (!temBun) return; // sem bun nao ha' como compilar (o binario e' o objeto do defeito)
+    if (!temBun) return; // without bun there is no way to compile (the binary is the defect's subject)
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ai-memory-bin-"));
     const bin = join(dir, "tars");
     const build = spawnSync(bun, ["build", "--compile", join(here, "tars.mjs"), "--outfile", bin], { encoding: "utf8" });
     expect(build.status).toBe(0);
-    // `--help` NAO toca a memoria: se o main do ai-memory rodar no import, ele le FILE e morre
-    // com ENOENT da raiz `/` antes de a ajuda responder.
+    // `--help` does NOT touch the memory: if the ai-memory main runs on import, it reads FILE and dies
+    // with ENOENT from the `/` root before the help answers.
     const r = spawnSync(bin, ["--help"], { encoding: "utf8", cwd: dir, env: { PATH: "/usr/bin:/bin", HOME: process.env.HOME } });
     expect(r.stderr).not.toMatch(/ENOENT|operational-memory\.jsonl/);
     expect(r.status).toBe(0);
