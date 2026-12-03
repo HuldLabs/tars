@@ -1138,6 +1138,12 @@ export function hookBody(hook) {
     '# Os gates vem de `[gates]` do .ai/tars.toml (catalogo em .ai/base/gates/, locais do projeto).\n' +
     'set -e\n' +
     'root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"\n' +
+    // The commit is judged at THIS worktree's top level (TARS-BUG: kerr, 08/11): TARS_PROJECT
+    // inherited from the shell, or exported to point at another checkout, made the gates read
+    // that checkout's (empty) index and judge a tree the commit does not touch. The assignment
+    // is one-shot (not exported), so the pre-commit body's `exec tars ...` sees it as a command
+    // variable and hands it to the engine, and it dies with this hook.
+    'TARS_PROJECT="$root"\n' +
     // O default mora numa variavel porque a mensagem de erro cita o caminho PROCURADO:
     // com `$TARS_HOME` cru ela sairia vazia justo quando a variavel nao existe.
     'tars_home="${TARS_HOME:-/projects/tars}"\n' +
