@@ -37,7 +37,7 @@ const fail = (detail) => ({ ok: false, detail })
 const all = (...results) => results.find((r) => !r.ok) ?? pass(results.map((r) => r.detail).join(' · '))
 const gatesOf = (manifest, hook) => manifest?.gates?.[hook] ?? []
 
-/** A tars command that must end in 0. */
+/** Um comando tars que deve terminar em 0. */
 function mustExitZero(c, ...cmd) {
   const r = c.run(cmd)
   const last = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim().split(/\r?\n/).at(-1) ?? ''
@@ -45,13 +45,13 @@ function mustExitZero(c, ...cmd) {
   return r.status === 0 ? pass(detail) : fail(detail)
 }
 
-/** Items of `tars adopt` that must be ok, or a warning whose reason is written. */
+/** Itens do `tars adopt` que devem estar ok, ou um aviso cujo motivo esta escrito. */
 function adoptItems(c, ...ids) {
   const open = c.adopt.itens.filter((i) => ids.includes(i.id) && i.estado !== 'ok' && !i.decidido)
   return open.length ? fail(open.map((i) => `${i.id}: ${i.detalhe} -> ${i.comando}`).join('; ')) : pass(ids.join(', '))
 }
 
-/** Feeds a base gate with a violation: it must reject, and a crash does not count as rejecting. */
+/** Alimenta um gate da base com uma violacao: ele deve reprovar, e um crash nao conta como reprovar. */
 function gateRejects(c, gate, args, input) {
   const dir = join(c.root, '.ai/base/gates', gate)
   if (!existsSync(dir)) return fail(`${gate}: missing in .ai/base/gates`)
@@ -66,7 +66,7 @@ function gateRejects(c, gate, args, input) {
   return r.status === 0 ? fail(`${gate}: accepted the violation`) : pass(`${gate}: rejected the violation (exit ${r.status})`)
 }
 
-/** A decision about the repo: a reason and an evidence file that exists (bound by hash in the lock). */
+/** Uma decisao sobre o repo: um motivo e um arquivo de evidencia que existe (amarrado por hash no lock). */
 function decided(c, id) {
   const d = c.decisions[`adopt/${id}`]
   if (String(d?.because ?? '').trim().length < MIN_REASON) return fail(`missing "adopt/${id}" with \`because\` in ${DECISIONS}`)
@@ -75,7 +75,7 @@ function decided(c, id) {
 }
 const evidenceOf = (c, id) => c.decisions[`adopt/${id}`]?.evidence
 
-/** The commit-msg hook of this repo must refuse a message outside the standard. */
+/** O hook commit-msg deste repo deve recusar uma mensagem fora do padrao. */
 function hooksReject(c) {
   const base = adoptItems(c, 'hooks')
   if (!gatesOf(c.manifest, 'commit-msg').includes('commit-msg')) return all(base, fail('gate commit-msg not declared'))
@@ -90,7 +90,7 @@ function hooksReject(c) {
   }
 }
 
-/** With the placement gate, the repo also says what each kind of file is (taxonomy); without it, why not. */
+/** Com o gate de colocacao, o repo tambem diz o que e' cada tipo de arquivo (taxonomia); sem ele, por que nao. */
 function placement(c) {
   const why = decided(c, 'placement')
   if (!gatesOf(c.manifest, 'pre-commit').includes('colocacao-arquivo')) return why
@@ -98,7 +98,7 @@ function placement(c) {
   return all(why, gateRejects(c, 'colocacao-arquivo', ['--matriz', matrix, '--arquivos', 'no-family-here/x.xyz']))
 }
 
-/** Without a vault section the tree must have no vault reference at all. */
+/** Sem secao de cofre a arvore nao pode ter nenhuma referencia a cofre. */
 function vault(c) {
   if (c.manifest?.secrets) return mustExitZero(c, 'secrets', 'check')
   const exclude = [':!.ai/base', ':!*.md', ':!.claude', ':!.agents', ':!.opencode']
@@ -108,7 +108,7 @@ function vault(c) {
   return adoptItems(c, 'secrets')
 }
 
-/** Declared agent gates must be wired in the harness and must bite. */
+/** Gates de agente declarados devem estar cabeados no harness e devem morder. */
 function agentGates(c) {
   const gates = c.manifest?.tars?.agent_gates ?? []
   if (!gates.length) return decided(c, 'agent-gates')
@@ -126,14 +126,14 @@ function agentGates(c) {
   return r.status === 2 ? pass('no-add-all blocked `git add -A`') : fail(`no-add-all did not block \`git add -A\` (exit ${r.status})`)
 }
 
-/** Files of the product: tracked and not documentation, Tars, harness or repo configuration. */
+/** Arquivos do produto: rastreados e que nao sao documentacao, Tars, harness ou configuracao do repo. */
 function productFile(root) {
   const r = spawnSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' })
   if (r.status !== 0) throw new Error(`git ls-files did not run: ${r.stderr}`)
   return r.stdout.split('\n').find((f) => f.includes('/') && !/^(\.|docs\/|config\/)/.test(f) && !f.endsWith('.md'))
 }
 
-/** Why the deferral of a step does not hold (null when it holds). */
+/** Por que o adiamento de um passo nao vale (nulo quando vale). */
 function deferralProblem(root, step, defer, now) {
   if (!step.defer) return 'this step is always possible and cannot be deferred'
   if (String(defer.because ?? '').trim().length < MIN_REASON) return `defer without \`because\` (${MIN_REASON}+ characters)`
@@ -150,14 +150,14 @@ function deferralProblem(root, step, defer, now) {
   return null
 }
 
-/** Part of the manifest or of the decisions as an input: an unrelated edit of the file does not make the proof stale. */
+/** Parte do manifesto ou das decisoes como entrada: uma edicao nao relacionada do arquivo nao torna a prova obsoleta. */
 const part = (label, value) => ({ label, value: JSON.stringify(value ?? null) })
 const manifestPart = (c, ...path) => part(`${TOML} [${path.join('.')}]`, path.reduce((v, k) => v?.[k], c.manifest))
 const decisionPart = (c, ...ids) => ids.map((id) => part(`${DECISIONS} adopt/${id}`, c.decisions[`adopt/${id}`]))
 const catalogDecisions = (c) => part(`${DECISIONS} (catalog)`, Object.entries(c.decisions).filter(([k]) => !k.startsWith('adopt/')))
 const labelOf = (i) => i.label ?? i
 
-/** Steps of docs/adocao.md §3 and docs/avaliar-catalogo.md, in order. Every one is required. */
+/** Passos de docs/adocao.md §3 e docs/avaliar-catalogo.md, na ordem. Todos sao obrigatorios. */
 export const STEPS = [
   { id: 'manifest', inputs: () => [TOML], probe: (c) => adoptItems(c, 'manifesto') },
   { id: 'catalog', inputs: (c) => [manifestPart(c), LOCK, catalogDecisions(c)], probe: (c) => mustExitZero(c, 'catalog') },
@@ -216,7 +216,7 @@ function hashPath(h, root, rel) {
   else h.update(`${rel}\0`).update(readFileSync(p)).update('\0')
 }
 
-/** Context of a run. `run` executes a tars command in this repo. */
+/** Contexto de uma execucao. `run` executa um comando tars neste repo. */
 export const context = (root, run) => ({
   root,
   run,
@@ -239,7 +239,7 @@ function readLock(root) {
   return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null
 }
 
-/** `tars check`: what is open (fails) and what is validly deferred (warns). Cheap, runs no probe. */
+/** `tars check`: o que esta aberto (falha) e o que esta adiado validamente (avisa). Barato, nao roda sonda. */
 export function proofStatus(root, now = Date.now()) {
   let lock
   try {
@@ -267,7 +267,7 @@ export function proofStatus(root, now = Date.now()) {
   return { open, deferred }
 }
 
-/** Runs every probe. Writes the lock only with `write` and only when every step passes or is validly deferred. */
+/** Roda toda sonda. Escreve o lock so' com `write` e so' quando todo passo passa ou esta adiado validamente. */
 export function prove({ root, run, write = true, log = console.log, now = () => new Date().toISOString() }) {
   const c = context(root, run)
   const previous = readLock(root)?.steps ?? {}
