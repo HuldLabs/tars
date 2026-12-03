@@ -16,6 +16,7 @@
 
 | # | item | estado | detalhe |
 |---|---|---|---|
+| API-STD-1 | **Doutrina de API, de banco e lacunas gerais de standards** (contrib kerr, 02/12/2026) | proposed | `api-standards.md` (com code-as-doc no OpenAPI e idioma §10–11), `data-standards.md` (das PoCs do SELD; particionamento não medido) e §7 de lacunas em `engineering-standards.md`. Falta: gate `api-contract` (snapshot, Spectral, oasdiff, Schemathesis); alinhar a tabela de idioma do boot (commit e comentário em inglês, decisão do dono 20–21/11 e 02/12); ADRs dos consumidores apontarem para cá; CHANGELOG na release |
 | END-SYNC-1 | **`tars sync` liga hooks indevidos no `PreToolUse` do Bash** | fixed | corrigido na dev.26; conferido na dev.27 por seo-brain e Tomo (PreToolUse do Bash só com block-destructive-commands e block-secret-dump) |
 | END-SYNC-2 | **`tars sync` não apaga guards removidos de `.ai/base`** | fixed (dev.19, fa4a693; conferido 14/10: teste "sync e' SIMETRICO") | o guard sai da fonte e fica vivo no consumidor; reportado pelo coord Endurance (14/10) |
 | END-SYNC-3 | **`.githooks` só é gerado se a pasta existir — e o `init` não avisa** | fixed (dev.19, db15075; conferido 14/10: "declarar gate de hook git BASTA" e "init AVISA") | consumidor novo fica sem hook e não sabe; reportado pelo coord Endurance (14/10) |
@@ -24,6 +25,8 @@
 | SYNC-PRE-TOOL | **`tars sync` sobrescreve `hooks.PreToolUse` e derruba hook posto à mão** | fixed (dev.28) | achado 14/10 ao rodar o sync do próprio catálogo: o `prod-guard` está no PreToolUse do `.claude/settings.json` (não é `[tars].guards`), e o sync reescreve o evento só com os guards declarados — o hook do gate some calado. Não é desta fatia (pré-existente no HEAD); reprodução: `tars sync --tars . --project .` → `git diff .claude/settings.json` mostra o prod-guard removido. Correção provável: preservar entradas de PreToolUse cujo comando o sync não gerencia (posse por `OWNED`/caminho). |
 | TEST-MUTA-REPO | **A suíte completa (`vitest run`) reescreve o `.claude/settings.json` do próprio repo** | fixed (dev.28) | achado 14/10 no ensaio da dev.27: depois do `vitest run` o PreToolUse perde o `prod-guard` (mesma causa do SYNC-PRE-TOOL); teste não pode mexer na árvore real |
 | TARS-SELF-1 | **`tars sync --upgrade` do binário, no repo do Tars, não detecta o modo `self`** | fixed (dev.28) | achado 14/10 ao fazer o Tars receber a dev.27 primeiro: criou `.ai/base/` e `.ai/tars.lock`, tratou o repo como consumidor e tirou o `prod-guard` do PreToolUse (revertido à mão). Enquanto não corrigir, o passo "o repo primeiro" de `release.md` §6 é **só o `self-update`** no Tars |
+| BOOT-GIT-METHOD | **O boot não traz o método do git e a matriz lê "push em produção: pergunta"** | fixed (branch `contrib/ai-asset-studio/boot-git-method`) | reportado pelo ai-asset-studio (02/12/2026). Reprodução: o `CLAUDE.md` gerado só cita push na matriz ("push em produção") e no `prod-guard` (`git push --force`); `git.md` e `segredos-e-identidade` §9 (push na hora, como Daneel) não entram no boot. O agente tratou push como ação que pede ordem e acumulou 448 commits locais por três dias. Correção: seção "Git" em `.ai/rules/principles.md` e a matriz passa a dizer "deploy em produção, force-push" |
+| POST-COMMIT-PUSH | **O hook `post-commit` que o §9 de `segredos-e-identidade` cita como gate não existe no catálogo** | nao-refinado | reportado pelo ai-asset-studio (02/12/2026). Reprodução: `ls .githooks` em ai-asset-studio, nutrelu e kerr → só `commit-msg`, `pre-commit`, `prepare-commit-msg`. O §9 diz "Gate: Hook `post-commit` (só ator agente)". Contorno no ai-asset-studio (`fcd3f8f`): `.githooks/post-commit` chama `tools/daneel-push.sh` (POP da skill `daneel`). Proposta: o catálogo entrega esse par e o `tars doctor` reprova commit local sem push |
 | AVISO-SALTO | **Modelo do aviso: nota de salto** | nao-refinado | mudança no próprio self-update (ex.: token opcional da dev.27) só vale depois de instalada; o aviso precisa de um campo "só neste salto" |
 | SEG-SELF | **segtools é tratado como o próprio catálogo no wiring** | fixed (dev.28) | o hook do consumidor aponta sempre para `.ai/base/guards/`; o coord SegTools confirmou (14/10) que as cópias de `.ai/guards/` ficaram para trás e liberou a mudança. Chega lá quando o dono liberar o `sync --upgrade` do segtools (pausado) |
 | STOP-WIRING | **O sync não gera o hook de `Stop`** | fixed (main, lote dev.29) | segtools (14/10, dev.28): `stop-unfinished-work` sai do PreToolUse (`FORA_DO_PRETOOL`) mas nenhum ponto o liga no `Stop`; o `Stop` à mão do consumidor fica apontando para `.ai/guards/`. Lote dev.29; contorno no segtools (cópias idênticas à base) |
@@ -93,6 +96,29 @@ cobram o que cada um enxerga. Nada obriga a ler o roteiro inteiro, e nada reprov
 pesquisa em `tomo/docs/PESQUISA-ROTEADOR-SKILLS.md`. O roteador obriga a ler a skill da área antes de editar; a
 INIT-SKILL é a primeira rota dele, a da adoção. Desenhar os dois juntos, para não nascerem dois mecanismos.
 
+### INIT-SKILL, insumo do SELD (03/12/2026, nao-refinado)
+
+Falhas medidas na adoção do SELD, em três tentativas (`17afc5a`, HuldLabs/seld#79, HuldLabs/seld#80), e o que cada uma pede:
+
+| Falha | Por que passou | O que pede |
+|---|---|---|
+| Adoção declarada com hooks desligados (11/10 a 03/12) | nada liga a afirmação à prova | `tars adopt --prove` grava um recibo (passo, comando, exit, hash do manifesto); `check` reprova recibo velho ou ausente |
+| Item decidido sem ler a ficha inteira | `catalogo-decisoes.json` aceita qualquer texto e o adotado não exige motivo | decisão com `porque`, `evidencia` (arquivo do repo) e o hash da ficha; ficha mudou, a decisão volta a pendente |
+| Recusa errada (`segtools-content`) e adoção errada (skills da loja Fabber) | ficha sem aplicabilidade | `serve_quando` e `nao_serve_quando` no frontmatter, e nome sem produto em skill genérica |
+| Checkout além da tag com a mesma versão | versão sozinha no lock | lock com origem e commit; canal `next` explícito, para adotar antes da release sem o `check` reprovar |
+| `rules`, `memory` e `contracts` sem avaliação | `AREAS` do catalog tem 4 de 7 | já pedido (CATALOG-AREAS) |
+| Matriz que só espelhava a árvore | o gate passa com qualquer matriz | `adopt` exige doc de taxonomia e caso negativo por família; família de raiz inteira avisa |
+| Régua de outro repo usada neste | a definição de módulo não tem dono por repo | modelo `TAXONOMY.tpl.md` obrigatório e citado no boot |
+| `.cache/` fora do `.gitignore` | `adopt` não olha | item novo do `adopt` |
+| Aviso tratado como decidido | `adopt` sai 0 com aviso sem motivo | aviso sem motivo escrito reprova |
+| Comando inexistente no roteiro (`memory tags --check`) | doc sem teste | teste que roda todo comando citado nos docs |
+| Como operar o Tars e o devcontainer | `adocao.md` fala de instalar; não diz container, usuário, identidade nem worktree | bloco `[runtime]` no manifesto (container, usuário, caminho, identidade, push); o digest o imprime e um guard nega fora dele |
+| Boot longo e igual para tudo | 19,7 KB de `rules` em toda sessão; roteiro não entra | roteador por área (`PESQUISA-ROTEADOR-SKILLS.md` do tomo): núcleo curto mais leitura exigida por caminho, com hook que nega a edição sem leitura |
+| Digest não diz o estado da adoção | só branch e BACKLOG | digest com versão, recibo, pendentes e avisos |
+
+Vizinhos ainda fora da main: `wip/2026-11-13` (HuldLabs/tars#93, B1, B3, B5, B10) repete parte; `boot-git-method` cobre o push;
+HuldLabs/tars#92 traz padrões de API e dados sem gate. Os três conflitam ou esperam o dono.
+
 ## Mudança de doutrina pedida pelo dono (20/11)
 
 - [ ] **Idioma do sistema: tudo em inglês** (dono, 20/11/2026, vale para todos os projetos). Código, rotas de API,
@@ -129,6 +155,20 @@ A doutrina `release` (`.ai/governance/release.md`) é a primeira. Faltam, no mes
   Fonte: SELD ADR-0002 §7.4.
 
 ## Bugs reportados por consumidores
+
+### Reportados 03/12 (seld)
+- **[BUG] `gates baseline` grava a linha de sucesso do gate local como dívida** — repo: `seld`; data: 03/12/2026; versão:
+  dev.30 e main `b036e467`; reprodução: `tars gates baseline` com `local = ["tools/gates/deps-audit.sh"]`, que sai 0 e
+  imprime `deps-audit: ok`; o `.ai/gates-baseline.json` ganha 1 achado desse gate. Esperado: gate com exit 0 não gera achado.
+- **[BUG] checkout depois da tag mantém a mesma versão** — repo: `seld`; data: 03/12/2026; reprodução: motor do checkout
+  (`257fb726`, "dev.30") aceita `design-review` e `tars check` sai 0; o binário publicado dev.30 sai 1 com "falta no tars".
+  Esperado: o lock distingue o catálogo da tag do da main. Já atinge o nutrelu (4 itens).
+- **[BUG] `tars` do checkout limpo quebra sem `tars-embedded.mjs`** — repo: `seld`; data: 03/12/2026; reprodução: worktree
+  nova da main, `node tools/framework/tars.mjs --version` → `ERR_MODULE_NOT_FOUND`; contorno: `tars-embed-catalog.mjs` antes.
+- **[DOC] INIT-SKILL cita `tars memory tags --check`, que não existe** — repo: `seld`; data: 03/12/2026; o comando responde
+  "use `tars memory audit`", exit 1.
+- **[GATE] adoção afirmada sem prova** — repo: `seld`; data: 03/12/2026; o commit `17afc5a` (11/10) declarou adoção com os
+  hooks desligados. Proposta: entra no INIT-SKILL.
 
 ### Reportados 27/11 (kerr)
 - **[BUG] guarda de produção barra o compose de dev local e até um `grep` do texto** — repo: `kerr` (e `seld`);
@@ -199,6 +239,23 @@ A doutrina `release` (`.ai/governance/release.md`) é a primeira. Faltam, no mes
   mestra que diz, por área do sistema, o que ler e qual skill usar, com prova. Pesquisa: `tomo/docs/PESQUISA-ROTEADOR-SKILLS.md`
   (tabela `.ai/routes.toml`, digest lista as rotas, `PreToolUse` Edit/Write confere no transcript e nega, falha
   fechada; PoC de 2 casos antes de generalizar).
+### Reportados 13/11 (Tomo, adoção da dev.30)
+Detalhe com prova e arquivo:linha em `HuldLabs/tomo` `docs/ADOCAO-TARS.md` (tabela de bugs).
+- **[BUG] B1 gate local não roda no `pre-push`** — `tars-hooks.mjs:60-66` descarta item com `/` fora de
+  `pre-commit`/`local`; nenhum gate do catálogo barra push na `main`, mas o `doctor` aprova as doutrinas
+  `git/branch-name`/`git/tag-semver` com `onde="pre-push"` (PHANTOM disfarçado). O Tomo escreveu
+  `.githooks/pre-push` à mão. Fazer: aceitar gate local no `pre-push` ou gate `protected-branch` no catálogo.
+- **[BUG] B2** `git/tag-semver` aponta para `git.md:18-26` (seção Integração); o `doctor` dá OK em vez de DRIFT.
+- **[BUG] B3** `tars catalog` não lista `rules` nem fatias de `memory`.
+- **[BUG] B4** guards sem descrição em `docs/catalogo.md` (está na linha 2 de cada `.sh`).
+- **[BUG] B5** `adopt`/`check` mandam `tars sync` com lock ≠ motor; deveria sugerir `tars sync --upgrade`.
+- **[BUG] B6** `self-update` troca o binário dentro da pasta do mise; um `mise install` desfaz calado.
+- **[BUG] B7** push após cada commit (`git.md:22`) sem parâmetro para fluxo de PR diário.
+- **[BUG] B8** `doctor` lista doutrinas `segtools/*`/`org/*` como PROJETO em todo consumidor.
+- **[BUG] B9** HANDOFF do Tars diz Tomo na dev.27; o lock dizia dev.25 (agora dev.30).
+- **[GAP] B10** sem gate de testes afetados nem template de CI que chame os gates.
+- **[BUG] B11** `doctor` reprova a tag `v0.0.1-dev.6-rc.5` por não ter seção no CHANGELOG, mas o ADR-0004 do
+  consumidor recusa seção por candidato (o próprio Tars faz rc por tag). Fazer: tag `-rc.N` não exige seção.
 
 ### Reportados 08/11 (kerr)
 - **[GUARD] comando longo em primeiro plano** — repo: `kerr`; data: 08/11/2026; reprodução: a regra
@@ -213,6 +270,14 @@ A doutrina `release` (`.ai/governance/release.md`) é a primeira. Faltam, no mes
   gate → vermelho NOVO falso (3x) e o ambiente do checkout rebaixado (certifi/otel). Fazer: o gate roda com
   `UV_NO_SYNC=1` (ou `--no-sync`) e falha alto se o `.venv` não bate com o lock da árvore commitada.
 - [ ] **no-foreign-runtime barra prosa antiga em arquivo tocado** (segtools/kerr, 28/11/2026). Reprodução: editar qualquer linha de `.ai/skills/security-testing/CHANGELOG.md` e commitar; o gate aponta a palavra `php` da 12ª rodada (nome do alvo auditado) e o `uv run pytest` de exemplo em `modules/ci-gates.md`, que já estavam na main. Contorno temporário: marcadores `tars:runtime-ok` nas três linhas (dívida nomeada). Correção esperada: o gate ignorar prosa e blocos de exemplo em `.md` de skill, ou olhar só as linhas do diff.
+### Reportado pelo Kerr (03/12/2026)
+- **[BUG] `gate_on_index` roda a suíte com `GIT_DIR`/`GIT_INDEX_FILE` do hook** (Kerr, kerr#35, 03/12). Reprodução: um
+  teste que faz `git init/add/commit/update-ref` num `tmp_path` passa fora do hook; dentro do pre-commit, o git usa o
+  `GIT_DIR` herdado e o teste commita na branch real, troca o índice, move `refs/remotes/origin/main` e grava
+  `core.bare=true` na config comum (todos os worktrees param). Contorno local (dívida nomeada):
+  `monkeypatch.delenv("GIT_*")` no teste (`kerr tests/test_poc_load_markdown.py`). Correção: o próprio gate limpa
+  `GIT_DIR`, `GIT_INDEX_FILE`, `GIT_WORK_TREE`, `GIT_OBJECT_DIRECTORY` e `GIT_COMMON_DIR` antes de chamar a suíte.
+
 ### Fila da dev.23 (14/10)
 - **[BUG] CHANGELOG com data no título engole seções** (Endurance): `## 0.0.1-dev.2 — 13/10/2026` não é reconhecido como cabeçalho, e o `release-notes` junta a dev.2 e a dev.1 dentro da dev.3, sem avisar (fere a R4). Fazer: aceitar sufixo após a versão **e** falhar alto se uma linha `## ` não for parseável.
 - **`release-notes` para imagem/artefato OCI** (Endurance): a verificação diz "binário provado na sua libc" (o endurance troca com `sed`, frágil) e o `--image` diz "binário em /<bin>", que não serve para imagem base. Fazer: `--kind bin|image` (ou `--verify`/`--image-note`) com o texto de cada caso.
@@ -235,8 +300,8 @@ Regra do dono (11/10, `.ai/rules/principles.md`): bug do Tars reportado por um c
 |---|---|---|---|---|
 | TARS-BUG-29 | Kerr (coord) | 2026-11-04 | **lacuna (método)**  Nada no pré-compactação nem no fechamento prova que o que o dono pediu e o que o agente concluiu saiu da conversa para o repo: o `precompact-persist-state` só barra HANDOFF/BACKLOG/DELIVERED sem commit. No Kerr (03–04/11) o agente deu a pesquisa de modelos como perdida três vezes; estava no repo. Proposta: guard/skill que, antes de compactar e ao fechar o dia, extrai as mensagens do dono da transcrição (`~/.claude/projects/<proj>/<sessão>.jsonl`) e aponta as respostas do agente com números medidos ausentes de bench/docs/BACKLOG/HANDOFF. Protótipo local, temporário (dívida nomeada): `kerr/tools/coord/session_audit.py` (931 mensagens, 2 respostas fora do repo). |
 | TARS-BUG-30 | seo-brain (coord) | 2026-11-04 | **lacuna (gate local no commit-msg)**  `tars-hooks.mjs` `planGates` (l. 60-66) só aceita gate local (item com `/`) no `pre-commit`; no `commit-msg` ele é filtrado, e o `pre-commit` roda antes de a mensagem existir. Reprodução: `[gates] commit-msg = ["commit-msg", "tools/read_gate.py"]` no `.ai/tars.toml` do seo-brain → o gate local não roda. Caso de uso: exigir `Read: <docs>` na mensagem de commit que cria tela/módulo/rota/migração (dono, 04/11). Proposta: `commit-msg` aceitar item com `/` e passar o caminho do arquivo da mensagem, como o `commit-msg` do catálogo. | aberto |
-| TARS-BUG-31 | kerr-crawler (coord Kuant) | 2026-11-07 | **`tars secrets exec` e o `git-credential` só respondem numa pasta com `.ai/tars.toml`, e não procuram nas pastas acima.** Reprodução (devcontainer do kerr-crawler): `cd /workspace/.cache/x && tars secrets exec -- true` → `tars secrets: [secrets] source e' OBRIGATORIO (use automation \| owner; nao ha' fallback entre as fontes)`. O mesmo vale para o helper `!tars secrets git-credential` de `/etc/gitconfig` quando o git roda fora do repo, por exemplo um `cargo fetch` de dependência git privada (o cargo busca em `~/.cargo/git`): `fatal: could not read Username`. A mensagem não diz de que pasta o tars leu nem qual arquivo faltou (fere a R4). Proposta: (1) subir até o `.git` mais próximo procurando `.ai/tars.toml`; (2) uma fonte de máquina (`key_scope = "machine"` já existe) para o helper fora de repo; (3) a mensagem nomear a pasta e o arquivo procurados. Contorno local, temporário (dívida nomeada): `kerr-crawler/tools/coord/kuant-fetch.sh` roda o exec na raiz do repo e passa o token por `GIT_CONFIG_*` só no ambiente do processo. | aberto |
-| TARS-BUG-32 | hullb | 2026-11-27 | **TARS-RED-1 não reconhece teste inline de Rust.** `validate-commit.mjs` (`TEST_RE`/`TEST_FILE_RE`, l. 40-42) só aceita arquivo de teste por nome; em Rust o teste mora no mesmo arquivo (`#[cfg(test)] mod tests`), então todo `fix` de crate Rust exige `No-Test`, mesmo quando o commit acrescenta o teste. Reprodução: no hullb, `git commit` de um `🐛 fix(...)` tocando só `worker/src/still_image.rs` com um `#[test]` novo → "fix/bug/hotfix sem TESTE no commit (TARS-RED-1)"; contorno usado: `No-Test:` citando o teste inline (`a45c21b`). Proposta: arquivo `.rs` cujo diff staged acrescenta `#[test]` ou `#[tokio::test]` conta como teste, assim como `tests/` de crate, que já conta. Dívida nomeada no hullb até a release. | aberto |
+| TARS-BUG-31 | kerr-crawler (coord Kuant) | 2026-11-07 | **`tars secrets exec` e o `git-credential` só respondem numa pasta com `.ai/tars.toml`, e não procuram nas pastas acima.** Reprodução (devcontainer do kerr-crawler): `cd /workspace/.cache/x && tars secrets exec -- true` → `tars secrets: [secrets] source e' OBRIGATORIO (use automation \| owner; nao ha' fallback entre as fontes)`. O mesmo vale para o helper `!tars secrets git-credential` de `/etc/gitconfig` quando o git roda fora do repo, por exemplo um `cargo fetch` de dependência git privada (o cargo busca em `~/.cargo/git`): `fatal: could not read Username`. A mensagem não diz de que pasta o tars leu nem qual arquivo faltou (fere a R4). Proposta: (1) subir até o `.git` mais próximo procurando `.ai/tars.toml`; (2) uma fonte de máquina (`key_scope = "machine"` já existe) para o helper fora de repo; (3) a mensagem nomear a pasta e o arquivo procurados. Contorno local, temporário (dívida nomeada): `kerr-crawler/tools/coord/kuant-fetch.sh` roda o exec na raiz do repo e passa o token por `GIT_CONFIG_*` só no ambiente do processo.  **Caso 2 (maromba, 2026-11-20):** clone de OUTRO repo do ecossistema em `.cache/contrib/<repo>` (para PR upstream). O tars acha o `.ai/tars.toml` DO CLONE (Endurance e Tars têm um, sem `[secrets]`) e falha com a mesma mensagem; o do projeto (`key_scope = "machine"`) nunca é lido. Reprodução: `cd /workspace/.cache/contrib/endurance && git push` com o helper de `/etc/gitconfig`. Consequência para a proposta: (1) sozinha NÃO resolve (o `.git` mais próximo é o do clone); precisa de (2), ou de (1) pulando manifesto sem `[secrets]` até achar um com. Contorno local: `GH_TOKEN="$GITHUB_PAT_DANEEL"` + `credential.helper=!gh auth git-credential`, num script dentro de `tars secrets exec` na raiz. | aberto |
+| TARS-BUG-32 | Kerr (coord) | 2026-12-02 | `lint-swallow` trata commit de **merge** cuja resolução é igual ao HEAD (nada staged) como MODO PROVA e julga a árvore rastreada inteira, reprovando por erros antigos que o merge não toca (`.ai/base/gates/lint-swallow/gate.mjs:51`, `staged.length === 0`). Reprodução (Kerr, devcontainer): na `security/huldlabs-audit-2026-11-28` (c4df73c8), `git merge --no-ff origin/docs/ai-visibility-bench`, resolver os 3 conflitos com `git checkout --ours` e `git add`, `git commit --no-edit` → `gate lint-swallow: nada staged — julgando a ARVORE RASTREADA (modo prova)` e `FALHOU (exit 1)` listando ~28 arquivos fora do merge (`core/ingest.py:40`, `lazz/core/api/src/lib.rs:289`...). Fazer: no hook de commit (há `MERGE_HEAD`), julgar o diff contra os pais e passar quando vazio; modo prova só quando invocado como prova. Contorno no Kerr: o merge não foi feito (conteúdo idêntico por `git cherry`) | aberto |
 | TARS-BUG-1 | segtools | 2026-10-11 | `node tools/framework/tars-doctrines.mjs` acusa PHANTOM em `fail/erro-nao-se-engole`: a prova escreve o fixture em `/tmp`, mas o gate lê os arquivos **staged** — então a prova nunca dispara e a doutrina passa por PHANTOM | a-confirmar (prova não exercita o gate; fatia irmã) |
 | TARS-BUG-2 | Endurance (coord) | 2026-10-14 | `tars sync` grava hook de catálogo no `PreToolUse` do **Bash** do consumidor — o hook só deveria valer para as ferramentas que o catálogo declara. Reprodução: consumidor novo + `tars sync` → `hooks.jsonc` do consumidor lista o hook em `PreToolUse:Bash` | fixed = END-SYNC-1 (dev.26) |
 | TARS-BUG-3 | Endurance (coord) | 2026-10-14 | `tars sync` **não remove** do consumidor um guard que saiu de `.ai/base` (só acrescenta) — o consumidor fica com guard fantasma que o catálogo não tem mais | fixed = END-SYNC-2 (dev.19) |
@@ -268,8 +333,8 @@ Regra do dono (11/10, `.ai/rules/principles.md`): bug do Tars reportado por um c
 | TARS-BUG-22 | Kerr (coord) | 2026-11-01 | **fixed (lote dev.29)**  `tars secrets token set` e `refresh` escondem o stderr do `op`: "op whoami recusou" era `mkdir ~/.config/op: permission denied`, e "referencia nao resolveu" não nomeia a referência nem o erro. Devem repassar a causa, sem valor. |
 | TARS-BUG-21 | Kerr (dono) | 2026-11-01 | **fixed (lote dev.29)**  `block-secret-dump` barra comando que cita template de referências (`*.tpl`), que por contrato só tem `op://`, sem valor: deve distinguir template de refs de arquivo de segredo. |
 | TARS-BUG-20 | Kerr (coord) | 2026-11-01 | **fixed (lote dev.29)**  `tars identity provision` grava a chave com CRLF (como vem do cofre) e sem normalizar: `ssh-keygen -y` falha com `error in libcrypto` e `sign-setup` aponta para `.pub` inexistente, sem falhar alto. `verify` acusa só "cofre indisponivel?". Sem campo no `sign-setup` para `user.name`/`user.email`, e ele escreve `user.signingkey` no `.git/config`, que o bind compartilha com host e outros containers. |
-| TARS-BUG-32 | Kerr (coord) | 2026-12-02 | `lint-swallow` trata commit de **merge** cuja resolução é igual ao HEAD (nada staged) como MODO PROVA e julga a árvore rastreada inteira, reprovando por erros antigos que o merge não toca (`.ai/base/gates/lint-swallow/gate.mjs:51`, `staged.length === 0`). Reprodução (Kerr, devcontainer): na `security/huldlabs-audit-2026-11-28` (c4df73c8), `git merge --no-ff origin/docs/ai-visibility-bench`, resolver os 3 conflitos com `git checkout --ours` e `git add`, `git commit --no-edit` → `gate lint-swallow: nada staged — julgando a ARVORE RASTREADA (modo prova)` e `FALHOU (exit 1)` listando ~28 arquivos fora do merge (`core/ingest.py:40`, `lazz/core/api/src/lib.rs:289`...). Fazer: no hook de commit (há `MERGE_HEAD`), julgar o diff contra os pais e passar quando vazio; modo prova só quando invocado como prova. Contorno no Kerr: o merge não foi feito (conteúdo idêntico por `git cherry`) | aberto |
 | TARS-BUG-33 | Kerr (coord) | 2026-12-02 | O texto de boot gerado (CLAUDE.md/AGENTS.md do consumidor) cita `.ai/governance/onde-mora-o-conhecimento.md` e outros 6 caminhos `.ai/...` que no consumidor só existem em `.ai/base/...`. Reprodução (kerr, worktree de origin/main): `ls .ai/governance/onde-mora-o-conhecimento.md` → `No such file or directory`; `ls .ai/base/governance/onde-mora-o-conhecimento.md` → existe. O arquivo existe no Tars (main@7b01098e; `git log --all --diff-filter=D` vazio: nunca foi apagado nem renomeado) e o `tars sync` o entrega em `.ai/base/governance/`. Caminhos afetados no CLAUDE.md do kerr: `governance/{onde-mora-o-conhecimento,incidente-vira-prevencao,estado-exige-datadir,versionamento-de-extracao,perdas-por-alvo}.md`, `gates/prod-guard/GATE.md`, `skills/root-cause-debugging/`. Fazer: o adaptador reescreve o prefixo `.ai/` para `.ai/base/` no boot do consumidor (ou o texto fonte usa um token de prefixo) e um teste reprova caminho citado no boot gerado que não exista no consumidor | aberto |
+| TARS-BUG-34 | hullb | 2026-11-27 | **TARS-RED-1 não reconhece teste inline de Rust.** `validate-commit.mjs` (`TEST_RE`/`TEST_FILE_RE`, l. 40-42) só aceita arquivo de teste por nome; em Rust o teste mora no mesmo arquivo (`#[cfg(test)] mod tests`), então todo `fix` de crate Rust exige `No-Test`, mesmo quando o commit acrescenta o teste. Reprodução: no hullb, `git commit` de um `🐛 fix(...)` tocando só `worker/src/still_image.rs` com um `#[test]` novo → "fix/bug/hotfix sem TESTE no commit (TARS-RED-1)"; contorno usado: `No-Test:` citando o teste inline (`a45c21b`). Proposta: arquivo `.rs` cujo diff staged acrescenta `#[test]` ou `#[tokio::test]` conta como teste, assim como `tests/` de crate, que já conta. Dívida nomeada no hullb até a release. | aberto |
 
 ## Pendências da auditoria de 48 h (03/12/2026)
 

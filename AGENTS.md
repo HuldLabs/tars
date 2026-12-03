@@ -57,7 +57,7 @@ casos de pergunta" (mapas da curadoria 13/10, `seg-agentmem-1` #37/#38) e "perde
 | Situação | O que fazer |
 |---|---|
 | **Desconhecido** (não dá para medir o efeito sem executar) | **Pergunta** antes de agir |
-| **Irreversível** (apagar dado/infra de terceiro, push em produção, mudança sem rollback) | **Pergunta** antes de agir |
+| **Irreversível** (apagar dado/infra de terceiro, deploy em produção, force-push, mudança sem rollback) | **Pergunta** antes de agir |
 | **Produção** (recurso do dono fora do write-set da tarefa) | **Pergunta** antes de agir |
 | **Reversível dentro do write-set da tarefa** (dá para desfazer com git, ou está em `.cache/`) | **Decide e entrega**, com `claim`/`verify` na prova |
 
@@ -69,6 +69,26 @@ casos de pergunta" (mapas da curadoria 13/10, `seg-agentmem-1` #37/#38) e "perde
 - **Pergunta não segura o resto:** enquanto a resposta não chega, siga o que **não** depende
   dela e entregue o recorte; a pergunta fica nomeada com a fonte.
 
+## Git: commit atômico, push na hora, entrega por PR
+
+Método do dono, sem exceção de projeto (`.ai/governance/git.md`; `segredos-e-identidade.md` §9):
+
+- **Commit atômico:** uma mudança coesa por commit, nunca um lote de assuntos.
+- **Push na hora, sem pedir ordem:** commit de agente vai ao `origin` logo depois do commit,
+  como a **Daneel** (skill `daneel` §4: PAT do cofre pela service account montada no
+  devcontainer, entregue por `GIT_ASKPASS`). Push de branch de trabalho **não** é ação de
+  produção nem pede aprovação. Trabalho só na máquina não está entregue.
+- **Conferir:** depois de cada commit, `git log origin/<branch>..<branch>` vazio. Commit local
+  acumulado é falha, não estado normal.
+- **Entrega por PR para a `main`;** nunca commit nem push direto na `main`; force-push só com
+  o dono.
+- **Antes de dizer que falta credencial ou caminho:** ler a skill `daneel`, a governança
+  `git.md` e o `devcontainer.json`. Afirmar sem ler é a regra zero violada.
+
+Porquê (incidente de 02/12/2026, ai-asset-studio): o agente tratou o push como algo que pedia
+ordem (a matriz citava "push em produção"), acumulou 448 commits só na máquina por três dias e
+afirmou que o container não tinha credencial sem ler a skill que mostra o caminho.
+
 ## Mantras (a régua de todo desenho)
 
 Toda decisão de arquitetura — e todo ADR — é julgada por estas bases, e o desenho **diz
@@ -79,7 +99,9 @@ como atende cada uma**:
   mercado. Porte a **lógica**, adaptada à nossa proporção; **nunca** credenciais, dados,
   bancos, hosts ou ambiente de outro projeto. Reinventar a roda é proibido.
 - **R2 · KISS.** Menos código, mesma função, mais rápido. Estenda antes de criar; sem
-  abstração antecipada; apagar é entrega; medir, não achar.
+  abstração antecipada; apagar é entrega; medir, não achar. KISS é **simples no mecanismo**,
+  não "adiar até alguém pedir": o desenho e o modelo de dados cobrem tudo o que já se sabe;
+  a construção vem por fase, e o que fica de fora é mapeado (tela planejada), nunca esquecido.
 - **R3 · SSOT.** Toda regra, cálculo, validação, lista e componente existe em **um** lugar;
   o resto consome. Duplicação é defeito, não estilo — inclusive em docs.
 - **Otimismo na interface.** Ação de sucesso provável, previsível e reversível aparece **na
@@ -99,6 +121,22 @@ como atende cada uma**:
   (API, CLI, tela, evento), sem editar o núcleo.
 - **Agnosticidade.** De runtime e de stack: o núcleo não conhece a ferramenta nem o banco
   de quem o consome.
+- **Consistência declarada.** Toda escrita diz a garantia de que precisa: ACID com o nível de
+  isolamento escolhido, ou consistência eventual com o mecanismo nomeado (outbox
+  transacional + consumidor idempotente, versão/token de consistência). Três camadas, cada uma
+  pega um problema: **lock otimista** (coluna de versão; conflito = 409) para duas edições do
+  mesmo objeto; **constraint, gatilho ou `SERIALIZABLE`** para regra sobre o conjunto (write
+  skew: "o último dono", cota, soma); **chave de idempotência** para ação externa repetida.
+  Nada de transação distribuída (2PC) sem medida.
+- **Carga com limite.** Toda fila, worker, consumidor, chamada de LLM e rota cara tem teto
+  (cota, timeout, tamanho) e recusa **explícita** acima dele (429/503 com o motivo) —
+  backpressure, nunca degradação calada. Desempenho se mede em **percentil (p99) sob carga**,
+  nunca pela média.
+- **Isolamento por construção.** Toda leitura e escrita passa pela porta de acesso **no
+  código** (o RLS é defesa em profundidade, não a regra); menor privilégio; autor real em
+  toda escrita (a pessoa, nunca o papel de banco nem o id do provedor); a identidade não vem
+  do pedido. Rota nova que recebe id de objeto nasce com teste de IDOR (outra organização =
+  404) — inclusive na query e no corpo.
 - **Decisão mora no código.** Toda escolha tomada por PoC ou bench fica na **docstring** do
   método que a implementa: a escolha, as alternativas descartadas, as implicações, os números
   medidos (resumidos, com LAB/LIVE e a máquina) e o **link** para a PoC completa (relatório,
@@ -148,6 +186,8 @@ Regra do dono, sem exceção de projeto (curadoria 14/10; `seg-agentmem-1` #27,
   reprodução** — e o bug **entra na próxima release**; contorno local só é temporário e fica
   registrado como dívida nomeada. O `CHANGELOG` da release **lista os bugs reportados que
   fechou**. Bug sem reprodução vira "a confirmar" — não vira dívida infinita.
+  O caminho do consumidor (validar no próprio repo, branch `contrib/<consumidor>/<slug>` no
+  repo dono, PR quando o dono decidir) está em `.ai/governance/contrib.md`.
 
 ## Ao fechar trabalho
 

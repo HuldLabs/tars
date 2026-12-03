@@ -1,0 +1,660 @@
+<title>Mapa {{PRODUCT}}</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: an instrument panel. One wide matrix (features × products) with a sticky feature column; own columns sit on a faint
+   "accretion" tint, rivals on plain ground; roadmap stage and scope are chips beside each feature. */
+:root {
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --ink: #15171d;
+  --muted: #5d6373;
+  --line: #dfe2e8;
+  --accent: #b8640f;
+  --kerr-tint: #fbf3e8;
+  /* one hue per meaning: stage colors are used ONLY for the roadmap stage; coverage cells are neutral ink (shape tells
+     tem / parcial / não); orange = differential (brand); teal = market pain; pitch = neutral outline */
+  --st-proved: #1f7a4d;
+  --st-doing: #2463c7;
+  --st-planned: #6b4fbf;
+  --st-idea: #6b7181;
+  --st-dropped: #a3302f;
+  --cell: #3a3f4b;
+  --cell-none: #b3b8c4;
+  /* coverage traffic light (owner, 21/10): reads fastest; the shape still carries the meaning */
+  --cov-yes: #1f8a4c;
+  --cov-part: #c08a00;
+  --cov-no: #c23b3b;
+  --pain: #0e7c80;
+  --gold: #a8780a;
+  --f-display: "Archivo", "Arial Narrow", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1116; --surface: #161922; --ink: #e9ebf0; --muted: #9aa1b1; --line: #2a2f3b;
+    --accent: #f0a04b; --kerr-tint: #221c14; --st-proved: #4fc58a; --st-doing: #6ea8ff; --st-planned: #a58bf0; --st-idea: #9aa1b1; --st-dropped: #ef7d7d; --cell: #d6d9e0; --cell-none: #4a5060; --cov-yes: #4fc58a; --cov-part: #f0b429; --cov-no: #ef6b6b; --pain: #3cc4c9; --gold: #f2c14e;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1116; --surface: #161922; --ink: #e9ebf0; --muted: #9aa1b1; --line: #2a2f3b;
+  --accent: #f0a04b; --kerr-tint: #221c14; --st-proved: #4fc58a; --st-doing: #6ea8ff; --st-planned: #a58bf0; --st-idea: #9aa1b1; --st-dropped: #ef7d7d; --cell: #d6d9e0; --cell-none: #4a5060; --cov-yes: #4fc58a; --cov-part: #f0b429; --cov-no: #ef6b6b; --pain: #3cc4c9; --gold: #f2c14e;
+  color-scheme: dark;
+}
+body { background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 14px; line-height: 1.5; }
+.shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; }
+.side { position: sticky; top: env(safe-area-inset-top, 0px); align-self: start; height: 100vh; overflow-y: auto; border-right: 1px solid var(--line); background: var(--surface); padding-block: 24px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: 16px; display: grid; align-content: start; gap: 18px; }
+.brand { font-family: var(--f-display); font-stretch: 75%; font-weight: 800; font-size: 26px; line-height: 1; }
+.brand small { display: block; font-family: var(--f-mono); font-weight: 400; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin-top: 6px; }
+.side nav { display: grid; gap: 2px; }
+.side nav a { display: grid; gap: 1px; text-decoration: none; color: var(--ink); padding: 8px 10px; border-radius: 6px; border-left: 3px solid transparent; }
+.side nav a span { font-size: 12px; color: var(--muted); line-height: 1.35; }
+.side nav a:hover { background: var(--bg); }
+.side nav a[aria-current="page"] { background: var(--kerr-tint); border-left-color: var(--accent); }
+.side nav a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.side .stamp { font-size: 12px; color: var(--muted); }
+.main { min-width: 0; padding-left: max(16px, 2vw); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 32px 48px; }
+.wrap { display: grid; gap: 24px; }
+.doc { max-width: 1280px; display: block; }
+.doc .src { font-family: var(--f-mono); font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+.doc h1 { margin-bottom: 16px; }
+.doc h2 { font-family: var(--f-display); font-stretch: 80%; font-weight: 700; font-size: 22px; margin: 32px 0 10px; text-wrap: balance; }
+.doc h3 { font-size: 16px; margin: 22px 0 8px; }
+.doc p, .doc li { max-width: 1280px; }
+.doc li { margin-block: 4px; }
+.doc code { font-family: var(--f-mono); font-size: 12.5px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; overflow-wrap: anywhere; }
+.doc table { min-width: 0; width: 100%; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; margin-block: 12px; display: block; overflow-x: auto; }
+.doc th, .doc td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+.doc thead th { position: static; border-bottom: 2px solid var(--ink); background: var(--surface); }
+.doc a { color: var(--accent); }
+@media (max-width: 860px) {
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .side { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  .side nav { grid-auto-flow: column; grid-auto-columns: max-content; overflow-x: auto; }
+  .side nav a span { display: none; }
+}
+/* hero: container 1280 px (market standard), title uses it, running text stays ~90 characters for reading comfort */
+header { display: grid; gap: 10px; max-width: 1280px; }
+header .lede { max-width: 1280px; }
+header h1, .doc h1 { text-wrap: pretty; max-width: 1280px; }
+.eyebrow { font-family: var(--f-mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+h1 { font-family: var(--f-display); font-stretch: 75%; font-weight: 800; font-size: clamp(30px, 5vw, 46px); line-height: 1.02; margin: 0; text-wrap: balance; letter-spacing: -.01em; }
+.lede { color: var(--muted); margin: 0; font-size: 15px; }
+.panel { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: flex-start; }
+.summary { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.summary li { display: flex; }
+.stagefilter { display: flex; align-items: center; gap: 8px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; cursor: pointer; font: 500 13px var(--f-body); }
+.stagefilter:hover { border-color: var(--muted); }
+.stagefilter[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.stagefilter:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.summary b { font-family: var(--f-mono); font-variant-numeric: tabular-nums; font-size: 16px; }
+.s-diff { display: inline-flex; align-items: center; font-size: 12px; font-weight: 500; border-radius: 4px; padding: 1px 7px; color: var(--gold); background: color-mix(in srgb, var(--gold) 14%, transparent); }
+.ic { width: 1.15em; height: 1.15em; flex: none; vertical-align: -0.2em; margin-right: 4px; }
+.ic.star { stroke-width: 1.4; }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.filters span { font-family: var(--f-mono); font-size: 12px; color: var(--muted); margin-right: 4px; }
+.filters button { font: 500 13px var(--f-body); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+.filters button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.filters button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 20px; color: var(--muted); font-size: 13px; }
+.legend > div { display: flex; align-items: center; gap: 6px; }
+/* the PAGE scrolls (owner, 21/10): no inner scroll, so the sticky header floats at the top of the window. Only a screen too
+   narrow for the matrix gets a horizontal scroll box (and there the header cannot float). */
+.scroller { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+table { border-collapse: separate; border-spacing: 0; width: 100%; }
+@media (max-width: 1180px) { .scroller { overflow-x: auto; } table { min-width: 1100px; } }
+thead th { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 2; background: var(--surface); border-bottom: 2px solid var(--ink); vertical-align: bottom; text-align: left; padding: 12px 10px; }
+thead th.kh { background: var(--kerr-tint); }
+.colh .cn { display: block; font-family: var(--f-display); font-stretch: 85%; font-weight: 700; font-size: 15px; line-height: 1.15; }
+.colh .cd { display: block; font-size: 11.5px; color: var(--muted); line-height: 1.3; margin-top: 2px; }
+.rh .cn { color: var(--muted); }
+thead th.fcol { left: 0; z-index: 3; min-width: 300px; }
+.fcol .cn, .acol .cn, .icol .cn { font-family: var(--f-mono); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; font-weight: 500; }
+td.analysis { font-size: 12px; color: var(--muted); line-height: 1.45; text-align: center; border-right: 1px solid var(--line); }
+/* default widths live on the headers only, so dragging a header handle resizes the whole column */
+thead th.acol { width: 18%; min-width: 180px; }
+thead th.acol, thead th.icol, td.st { text-align: center; }
+thead th.fcol { width: 30%; min-width: 300px; }
+.stagebox { display: grid; gap: 6px; }
+.stagetitle { font-family: var(--f-mono); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+tbody th, tbody td { border-bottom: 1px solid var(--line); padding: 10px; vertical-align: middle; }
+tbody th.feat { position: sticky; left: 0; background: var(--surface); z-index: 1; text-align: left; font-weight: 500; border-right: 1px solid var(--line); }
+.fname { line-height: 1.35; }
+.note { font-size: 12px; color: var(--muted); font-weight: 400; margin-top: 4px; line-height: 1.4; }
+.diff { display: inline-flex; align-items: center; color: var(--gold); margin-left: 4px; vertical-align: -1px; }
+.diff .ic { margin: 0; width: 1.05em; height: 1.05em; }
+.legend .star-item { color: var(--muted); }
+.legend .star-item .ic { color: var(--gold); margin: 0; }
+tr.grp th { position: sticky; left: 0; text-align: left; background: var(--bg); font-family: var(--f-display); font-stretch: 80%; font-weight: 700; font-size: 17px; padding: 18px 10px 8px; border-bottom: 1px solid var(--ink); }
+.scope, .st { white-space: nowrap; }
+.sc-comum, .sc-mod, .s-med-live, .s-med, .s-poc, .s-des, .s-prop, .s-drop { display: inline-flex; align-items: center; font-size: 12px; font-weight: 500; border-radius: 4px; padding: 1px 7px; }
+.sc-comum { background: var(--ink); color: var(--bg); }
+.sc-mod { border: 1px solid var(--ink); }
+.s-med { background: color-mix(in srgb, var(--st-proved) 16%, transparent); color: var(--st-proved); }
+/* proved in LIVE = the strongest proof: solid green; proved in LAB = light green (cláusula pétrea LAB × LIVE) */
+.s-med-live { display: inline-flex; align-items: center; font-size: 12px; font-weight: 600; border-radius: 4px; padding: 1px 7px; background: var(--st-proved); color: var(--surface); }
+a.featb.s-med-live .ic { color: var(--st-proved); }
+.env { display: inline-block; font-size: 11px; font-weight: 600; border-radius: 4px; padding: 0 6px; }
+.env-live { background: var(--st-proved); color: var(--surface); }
+.env-lab { background: color-mix(in srgb, var(--st-proved) 16%, transparent); color: var(--st-proved); }
+.s-poc { background: color-mix(in srgb, var(--st-doing) 16%, transparent); color: var(--st-doing); }
+.s-des { background: color-mix(in srgb, var(--st-planned) 14%, transparent); color: var(--st-planned); }
+.s-prop { border: 1px dashed var(--st-idea); color: var(--st-idea); }
+.s-drop { background: color-mix(in srgb, var(--st-dropped) 14%, transparent); color: var(--st-dropped); text-decoration: line-through; text-decoration-thickness: 1px; }
+td.c { text-align: center; white-space: nowrap; }
+td.c.kerr { background: color-mix(in srgb, var(--kerr-tint) 70%, transparent); }
+td.c .lb { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
+.mk { display: inline-block; width: 14px; height: 14px; border-radius: 50%; vertical-align: middle; }
+.tem .mk { background: var(--cov-yes); }
+.parc .mk { background: linear-gradient(90deg, var(--cov-part) 50%, transparent 50%); border: 2px solid var(--cov-part); }
+.nao .mk { border: 2px solid var(--cov-no); }
+.conf .mk { border-radius: 3px; border: 2px dashed var(--cell); }
+.na .mk { border: 1.5px solid var(--cell-none); }
+.na .lb { color: var(--cell-none); }
+.foot { color: var(--muted); font-size: 13px; display: grid; gap: 6px; max-width: 90ch; }
+.foot b { color: var(--ink); }
+.pains { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.painb, .pitchb { display: inline-flex; align-items: center; }
+.painb { font-size: 11px; line-height: 1.3; color: var(--pain); background: color-mix(in srgb, var(--pain) 9%, transparent); border: 1px solid color-mix(in srgb, var(--pain) 35%, transparent); border-radius: 999px; padding: 1px 8px; text-decoration: none; font-weight: 400; }
+.painb:hover, .painb:focus-visible { background: color-mix(in srgb, var(--pain) 18%, transparent); outline: none; }
+.pitchb { font-size: 11px; line-height: 1.3; color: var(--ink); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; text-decoration: none; }
+.pitchb:hover, .pitchb:focus-visible { background: var(--bg); outline: none; }
+.doc.wide { max-width: none; }
+.gaps { border: 1px solid var(--st-dropped); border-radius: 8px; padding: 4px 16px 12px; margin-block: 16px; background: color-mix(in srgb, var(--st-dropped) 6%, transparent); }
+.gaps h2 { margin-top: 12px; color: var(--st-dropped); }
+.paintable td.num { text-align: center; font-variant-numeric: tabular-nums; }
+.paintable .answers { margin: 0; padding-left: 18px; }
+.paintable .answers li { margin: 2px 0; max-width: none; }
+tr.flash td, tr.flash th { background: color-mix(in srgb, var(--accent) 22%, transparent); transition: background .6s; }
+.gap { text-decoration: none; }
+.colh { text-align: center; }
+.colh .cn, .colh .cd { text-align: center; }
+.proofb, .featb { display: inline-flex; align-items: center; font-size: 11px; line-height: 1.3; border-radius: 999px; padding: 1px 8px; text-decoration: none; }
+.proofb { color: var(--ink); border: 1px dashed var(--line); }
+.proofb:hover, .proofb:focus-visible { background: var(--bg); outline: none; }
+/* feature badge: neutral; only the icon carries the implementation-status color (same as the matrix chip) */
+.doc a.featb, a.featb { color: var(--ink); border: 1px solid var(--line); background: var(--surface); }
+a.featb:hover, a.featb:focus-visible { border-color: var(--muted); outline: none; }
+a.featb.s-med .ic { color: var(--st-proved); } a.featb.s-poc .ic { color: var(--st-doing); } a.featb.s-des .ic { color: var(--st-planned); }
+a.featb.s-prop .ic { color: var(--st-idea); } a.featb.s-drop .ic { color: var(--st-dropped); }
+a.featb.s-med, a.featb.s-poc, a.featb.s-des, a.featb.s-prop, a.featb.s-drop { text-decoration: none; }
+/* badges keep their own colors inside prose pages too (the prose link color must not override them) */
+.doc a.painb { color: var(--pain); } .doc a.proofb, .doc a.pitchb { color: var(--ink); }
+/* pitch state: neutral, told apart by border style and icon */
+.pitch-ready, .pitch-waiting { display: inline-flex; align-items: center; font-size: 12px; font-weight: 500; border-radius: 4px; padding: 1px 7px; color: var(--ink); }
+.pitch-ready { border: 1px solid var(--ink); }
+.pitch-waiting { border: 1px dashed var(--muted); color: var(--muted); }
+.searchbar, .finder { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.searchbar label, .finder label { font-family: var(--f-mono); font-size: 12px; color: var(--muted); }
+.searchbar input, .finder input, .finder select { font: 14px var(--f-body); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; min-width: 0; }
+.searchbar input, .finder input[type="search"] { width: min(420px, 100%); }
+.finder select { max-width: 320px; }
+.searchbar input:focus, .finder input:focus, .finder select:focus { border-color: var(--accent); outline: none; }
+.finder .toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); font-family: var(--f-body); }
+.count { font-family: var(--f-mono); font-size: 12px; color: var(--muted); }
+.srcbtn { display: inline-flex; align-items: center; margin-top: 6px; font: 500 12px var(--f-body); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 3px 9px; cursor: pointer; }
+.srcbtn:hover, .srcbtn:focus-visible { border-color: var(--accent); outline: none; }
+dialog.sources { width: min(860px, calc(100vw - 32px)); max-height: min(80vh, 900px); border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); padding: 0; }
+dialog.sources::backdrop { background: rgb(0 0 0 / .45); }
+dialog.sources header { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 16px 18px 10px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--surface); }
+dialog.sources h2 { margin: 0; font-family: var(--f-display); font-stretch: 80%; font-size: 20px; text-wrap: balance; }
+dialog.sources ol { margin: 0; padding: 12px 18px 18px 38px; display: grid; gap: 12px; }
+dialog.sources li { max-width: none; }
+dialog.sources .meta { font-size: 12px; color: var(--muted); }
+dialog.sources a { color: var(--accent); overflow-wrap: anywhere; }
+dialog.sources .close { font: 500 13px var(--f-body); background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.warnings { border: 1px solid var(--st-doing); border-radius: 8px; padding: 10px 16px; background: color-mix(in srgb, var(--st-doing) 7%, transparent); font-size: 13px; }
+.warnings ul { margin: 6px 0 0; padding-left: 18px; }
+.combo { position: relative; display: inline-block; min-width: 0; }
+.combo select { display: none; }
+.combo-btn { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; width: min(320px, 70vw); font: 14px var(--f-body); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; cursor: pointer; text-align: left; }
+.combo-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.combo-btn::after { content: ""; flex: none; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg) translateY(-2px); }
+.combo-btn:focus-visible, .combo.open .combo-btn { border-color: var(--accent); outline: none; }
+.combo-panel { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; width: min(460px, 90vw); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 30px rgb(0 0 0 / .25); padding: 6px; }
+.combo-panel input { width: 100%; box-sizing: border-box; font: 14px var(--f-body); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+.combo-panel input:focus { border-color: var(--accent); outline: none; }
+.combo-list { list-style: none; margin: 6px 0 0; padding: 0; max-height: 320px; overflow-y: auto; }
+.combo-list li { padding: 6px 8px; border-radius: 5px; cursor: pointer; font-size: 13px; line-height: 1.35; max-width: none; }
+.combo-list li[aria-selected="true"] { font-weight: 600; }
+.combo-list li.active { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.combo-empty { padding: 6px 8px; font-size: 13px; color: var(--muted); }
+th.resizable { position: sticky; }
+.col-handle { position: absolute; top: 0; right: -4px; width: 9px; height: 100%; cursor: col-resize; z-index: 4; background: transparent; border: 0; padding: 0; }
+.col-handle::after { content: ""; position: absolute; top: 20%; bottom: 20%; left: 4px; width: 1px; background: var(--line); }
+.col-handle:hover::after, .col-handle:focus-visible::after, .col-handle.dragging::after { background: var(--accent); width: 2px; }
+.col-handle:focus-visible { outline: none; }
+body.resizing { cursor: col-resize; user-select: none; }
+.phrase { display: flex; gap: 6px; align-items: flex-start; font-size: 13px; margin: 2px 0 6px; }
+.phrase .note { display: block; }
+.gaplist { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; }
+.gaplist li { margin: 0; }
+.factline { display: block; font-size: 12px; margin-bottom: 4px; }
+.src-cell { font-size: 12px; overflow-wrap: anywhere; max-width: 220px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); margin-block: 16px 20px; }
+.tab { font: 500 14px var(--f-body); color: var(--muted); background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 12px; cursor: pointer; }
+.tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; }
+.facts dt { font-family: var(--f-mono); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding-top: 3px; }
+.facts dd { margin: 0; }
+.facts dd p { margin: 0; }
+.refb, .checkb { display: inline-flex; align-items: center; font-size: 11px; line-height: 1.3; border-radius: 999px; padding: 1px 8px; text-decoration: none; color: var(--ink); }
+.doc a.refb, a.refb { color: var(--ink); border: 1px solid var(--line); background: var(--bg); }
+.doc a.checkb, a.checkb { color: var(--ink); border: 1px solid var(--muted); }
+a.refb:hover, a.checkb:hover, a.refb:focus-visible, a.checkb:focus-visible { border-color: var(--ink); outline: none; }
+.lcol .cn { font-family: var(--f-mono); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; font-weight: 500; }
+thead th.lcol { min-width: 170px; text-align: center; }
+td.links { min-width: 170px; max-width: 260px; }
+td.links .pains { margin-top: 0; justify-content: center; }
+td.links .note { display: block; text-align: center; }
+.pcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); gap: 16px; }
+.pcard { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 16px 18px; display: grid; gap: 10px; align-content: start; }
+.pcard header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pcard h3 { margin: 0; font-family: var(--f-display); font-stretch: 80%; font-size: 20px; }
+.colchip { font-size: 11px; font-family: var(--f-mono); color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.colchip.off { border-style: dashed; }
+.psum { margin: 0; font-size: 15px; }
+.pblock h4 { margin: 0 0 4px; font-family: var(--f-mono); font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.pblock ul { margin: 0; padding-left: 18px; }
+.pblock li { margin: 3px 0; max-width: none; }
+.pblock p { margin: 0; }
+.tabpanel > .pcard { max-width: 920px; }
+.prev .mk { border: 2px solid var(--cov-yes); background: transparent; }
+.checksbox { border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; background: var(--surface); }
+.checksbox summary { cursor: pointer; font-weight: 600; }
+.checksbox table { margin-top: 10px; }
+[hidden] { display: none !important; }
+@media (max-width: 640px) { .lede { font-size: 14px; } tbody th.feat, thead th.fcol { min-width: 210px; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
+</style>
+
+<div class="shell">
+<aside class="side" aria-label="Navegação">
+  <div class="brand">{{PRODUCT}}<small>mapa do produto</small></div>
+  <nav>
+{{NAV}}
+  </nav>
+  <div class="stamp">Gerado de <code>.ai/skills/mapa-produto/tools/build_map.mjs</code>. Atualizar pela skill <code>mapa-produto</code>.</div>
+</aside>
+<main class="main">
+<section class="page wrap" id="funcionalidades">
+  <header>
+    <div class="eyebrow">{{PRODUCT}} · roadmap e diferenciais · {{UPDATED}}</div>
+    <h1>O que cada módulo do {{PRODUCT}} faz, o que já está provado e onde ganhamos dos concorrentes</h1>
+    <p class="lede">Uma linha por funcionalidade. A coluna "Análise" explica o porquê de cada célula, o chip diz o status de implementação no {{PRODUCT}}, as colunas mostram o que cada módulo do {{PRODUCT}} e cada concorrente cobre, as colunas Dores, Provas e Referências ligam cada funcionalidade ao que ela resolve, ao que a prova e à orientação oficial, e a estrela dourada marca o diferencial (o pitch fica na página Diferenciais e pitch). Nada do {{PRODUCT}} é produto pronto ainda: "provado em LIVE" quer dizer medido em ambiente real; "provado em LAB", no laboratório (às vezes sobre dados coletados ao vivo). A condição de cada prova está na página de provas.</p>
+  </header>
+
+  {{WARNINGS}}
+  <div class="panel">
+    <div class="stagebox"><div class="stagetitle">Status de implementação no {{PRODUCT}}</div>
+    <ul class="summary" aria-label="Funcionalidades por status de implementação no {{PRODUCT}}">{{SUMMARY}}</ul></div>
+  </div>
+
+  {{CHECKS_BLOCK}}
+
+  <div class="finder" role="search" aria-label="Buscar e filtrar funcionalidades">
+    <label for="f-search">Buscar</label>
+    <input id="f-search" type="search" placeholder="palavra: nome, análise, dor, prova" autocomplete="off">
+    <label for="f-group">Grupo</label>
+    <span class="combo"><select id="f-group"><option value="">Todos</option>{{GROUP_OPTIONS}}</select></span>
+    <label for="f-pain">Dor</label>
+    <span class="combo"><select id="f-pain"><option value="">Todas</option>{{PAIN_OPTIONS}}</select></span>
+    <label for="f-cover">Produto</label>
+    <span class="combo"><select id="f-cover"><option value="">Todos</option>{{PRODUCT_OPTIONS}}</select></span>
+    <span class="toggle"><input id="f-proof" type="checkbox"><label for="f-proof">com prova</label></span>
+    <span class="count" id="f-count"></span>
+  </div>
+
+  <div class="legend" aria-label="Legenda">
+    <div class="tem"><span class="mk"></span>Tem (no {{PRODUCT}}: só quando provado)</div>
+    <div class="prev"><span class="mk"></span>Previsto no {{PRODUCT}} (ainda não provado)</div>
+    <div class="parc"><span class="mk"></span>Parcial</div>
+    <div class="nao"><span class="mk"></span>Não tem (lacuna)</div>
+    <div class="conf"><span class="mk"></span>A conferir na fonte antes de usar</div>
+    <div class="na"><span class="mk"></span>Não se aplica (não faz sentido nesse produto)</div>
+    <div class="star-item">{{STAR}}Diferencial (nenhum concorrente tem)</div>
+  </div>
+
+  <div class="scroller">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col" class="fcol resizable" data-resize="feature"><span class="cn">Funcionalidade</span></th>
+          <th scope="col" class="acol resizable" data-resize="analysis"><span class="cn">Análise</span></th>
+          <th scope="col" class="lcol"><span class="cn">Dores</span></th>
+          <th scope="col" class="lcol"><span class="cn">Provas</span></th>
+          <th scope="col" class="lcol"><span class="cn">Referências</span></th>
+          <th scope="col" class="icol"><span class="cn">Implementação no {{PRODUCT}}</span></th>
+          {{HEAD}}
+        </tr>
+      </thead>
+      <tbody>
+{{ROWS}}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="foot">
+    <div><b>Como ler as colunas do {{PRODUCT}}:</b> mostram onde a funcionalidade vai existir quando estiver pronta. O estágio real está no chip de roadmap.</div>
+    <div><b>Concorrentes:</b> só o que foi conferido em fonte pública (posts e FAQ oficiais, comparativos). O resto está como "a conferir". Comparação direta com marca de terceiros em material público só com aval jurídico e teste na mesma máquina.</div>
+    <div><b>Fonte única:</b> <code>docs/mapa/dados/*.toml</code>. Esta página, <code>docs/FUNCIONALIDADES.md</code> e <code>docs/pitch/benchmarks-e-dores.md</code> são gerados a partir deles.</div>
+  </div>
+</section>
+{{SECTIONS}}
+</main>
+<dialog class="sources" id="sources-dialog" aria-labelledby="sources-title">
+  <header><h2 id="sources-title"></h2><button type="button" class="close" id="sources-close">Fechar</button></header>
+  <ol id="sources-list"></ol>
+</dialog>
+<script type="application/json" id="sources-data">{{SOURCES_JSON}}</script>
+</div>
+
+<script>
+// Column resize: only the first two matrix columns (owner, 21/10). Drag the handle, arrows on the focused handle, double click
+// resets. The chosen width is a per-viewer convenience kept in localStorage (the page works the same without it).
+(() => {
+  const storageKey = 'kerr-mapa-col-widths';
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(storageKey) || '{}'); } catch (error) { saved = {}; }
+  const persist = () => { try { localStorage.setItem(storageKey, JSON.stringify(saved)); } catch (error) { /* storage may be blocked */ } };
+  document.querySelectorAll('th[data-resize]').forEach((header) => {
+    const key = header.dataset.resize;
+    const apply = (width) => { header.style.width = width + 'px'; header.style.minWidth = width + 'px'; header.style.maxWidth = width + 'px'; };
+    const clear = () => { header.style.width = ''; header.style.minWidth = ''; header.style.maxWidth = ''; };
+    if (saved[key]) apply(saved[key]);
+    const handle = document.createElement('button');
+    handle.type = 'button'; handle.className = 'col-handle';
+    handle.setAttribute('aria-label', 'Redimensionar a coluna ' + header.textContent.trim() + ' (setas ajustam, duplo clique volta ao padrão)');
+    header.append(handle);
+    const setWidth = (width) => { const clamped = Math.max(160, Math.min(900, Math.round(width))); apply(clamped); saved[key] = clamped; persist(); };
+    handle.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      const startX = event.clientX, startWidth = header.getBoundingClientRect().width;
+      handle.setPointerCapture(event.pointerId); handle.classList.add('dragging'); document.body.classList.add('resizing');
+      const move = (moveEvent) => setWidth(startWidth + moveEvent.clientX - startX);
+      const stop = () => {
+        handle.classList.remove('dragging'); document.body.classList.remove('resizing');
+        handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', stop); handle.removeEventListener('pointercancel', stop);
+      };
+      handle.addEventListener('pointermove', move); handle.addEventListener('pointerup', stop); handle.addEventListener('pointercancel', stop);
+    });
+    handle.addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      setWidth(header.getBoundingClientRect().width + (event.key === 'ArrowRight' ? 24 : -24));
+    });
+    handle.addEventListener('dblclick', () => { clear(); delete saved[key]; persist(); });
+  });
+})();
+
+// Searchable dropdown, one component for every dropdown on the page. The hidden <select> stays the source of the options and
+// of the value (it fires 'input' on change), so any code that reads the select keeps working.
+(() => {
+  const normalize = (text) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  document.querySelectorAll('.combo').forEach((combo, comboIndex) => {
+    const select = combo.querySelector('select');
+    const label = document.querySelector('label[for="' + select.id + '"]');
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'combo-btn'; button.id = 'combo-btn-' + comboIndex;
+    button.setAttribute('aria-haspopup', 'listbox'); button.setAttribute('aria-expanded', 'false');
+    if (label) label.htmlFor = button.id;
+    const buttonText = document.createElement('span'); button.append(buttonText);
+    const panel = document.createElement('div'); panel.className = 'combo-panel'; panel.hidden = true;
+    const search = document.createElement('input'); search.type = 'search'; search.autocomplete = 'off';
+    search.placeholder = 'Buscar…'; search.setAttribute('role', 'combobox'); search.setAttribute('aria-expanded', 'true');
+    const list = document.createElement('ul'); list.className = 'combo-list'; list.setAttribute('role', 'listbox');
+    list.id = 'combo-list-' + comboIndex; search.setAttribute('aria-controls', list.id);
+    const empty = document.createElement('div'); empty.className = 'combo-empty'; empty.textContent = 'Nada encontrado'; empty.hidden = true;
+    panel.append(search, list, empty);
+    combo.append(button, panel);
+    const options = [...select.options].map((option, index) => {
+      const item = document.createElement('li');
+      item.setAttribute('role', 'option'); item.id = list.id + '-' + index; item.textContent = option.textContent;
+      item.dataset.value = option.value; item.dataset.search = normalize(option.textContent);
+      list.append(item);
+      return item;
+    });
+    let active = -1;
+    const visible = () => options.filter((item) => !item.hidden);
+    function syncButton() {
+      buttonText.textContent = select.options[select.selectedIndex].textContent;
+      options.forEach((item) => item.setAttribute('aria-selected', String(item.dataset.value === select.value)));
+    }
+    function setActive(index) {
+      const shown = visible();
+      options.forEach((item) => item.classList.remove('active'));
+      active = Math.max(0, Math.min(index, shown.length - 1));
+      if (shown[active]) {
+        shown[active].classList.add('active');
+        shown[active].scrollIntoView({ block: 'nearest' });
+        search.setAttribute('aria-activedescendant', shown[active].id);
+      }
+    }
+    function filterOptions() {
+      const words = normalize(search.value).split(/\s+/).filter(Boolean);
+      options.forEach((item) => { item.hidden = !words.every((word) => item.dataset.search.includes(word)); });
+      empty.hidden = visible().length > 0;
+      setActive(0);
+    }
+    function open() {
+      panel.hidden = false; combo.classList.add('open'); button.setAttribute('aria-expanded', 'true');
+      search.value = ''; filterOptions();
+      const selectedIndex = visible().findIndex((item) => item.dataset.value === select.value);
+      setActive(selectedIndex < 0 ? 0 : selectedIndex);
+      search.focus();
+    }
+    function close(returnFocus) {
+      panel.hidden = true; combo.classList.remove('open'); button.setAttribute('aria-expanded', 'false');
+      if (returnFocus) button.focus();
+    }
+    function choose(item) {
+      select.value = item.dataset.value; syncButton(); close(true);
+      select.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    button.addEventListener('click', () => (panel.hidden ? open() : close(true)));
+    search.addEventListener('input', filterOptions);
+    search.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowDown') { event.preventDefault(); setActive(active + 1); }
+      else if (event.key === 'ArrowUp') { event.preventDefault(); setActive(active - 1); }
+      else if (event.key === 'Enter') { event.preventDefault(); const item = visible()[active]; if (item) choose(item); }
+      else if (event.key === 'Escape') { event.preventDefault(); close(true); }
+    });
+    list.addEventListener('click', (event) => { const item = event.target.closest('li'); if (item) choose(item); });
+    document.addEventListener('click', (event) => { if (!combo.contains(event.target) && !panel.hidden) close(false); });
+    select.addEventListener('combo-sync', syncButton);
+    syncButton();
+  });
+})();
+
+(() => {
+  // matrix filters: stage chips + text + group + pain + toggles, all combined (AND), live, no reload
+  const buttons = [...document.querySelectorAll('[data-stage-filter]')];
+  const rows = [...document.querySelectorAll('#funcionalidades tbody tr:not(.grp)')];
+  const groups = [...document.querySelectorAll('#funcionalidades tbody tr.grp')];
+  const field = (id) => document.getElementById(id);
+  const filter = { stage: '' };
+  const normalize = (text) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  function applyMatrix() {
+    const words = normalize(field('f-search').value).split(/\s+/).filter(Boolean);
+    const group = field('f-group').value, pain = field('f-pain').value, cover = field('f-cover').value;
+    const needProof = field('f-proof').checked;
+    let shown = 0;
+    rows.forEach((row) => {
+      const data = row.dataset;
+      const text = normalize(data.search || '');
+      const ok = (!filter.stage || (filter.stage === 'diff' ? data.diff === '1' : data.stage === filter.stage))
+        && (!group || data.group === group)
+        && (!pain || (' ' + data.pains + ' ').includes(' ' + pain + ' '))
+        && (!cover || (' ' + data.cover + ' ').includes(' ' + cover + ' '))
+        && (!needProof || data.proof === '1')
+        && words.every((word) => text.includes(word));
+      row.hidden = !ok;
+      if (ok) shown += 1;
+    });
+    groups.forEach((groupRow) => {
+      let next = groupRow.nextElementSibling, anyVisible = false;
+      while (next && !next.classList.contains('grp')) { if (!next.hidden) anyVisible = true; next = next.nextElementSibling; }
+      groupRow.hidden = !anyVisible;
+    });
+    buttons.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.stageFilter === filter.stage)));
+    field('f-count').textContent = shown + ' de ' + rows.length;
+  }
+  buttons.forEach((button) => button.addEventListener('click', () => { filter.stage = button.dataset.stageFilter; applyMatrix(); }));
+  ['f-search', 'f-group', 'f-pain', 'f-cover', 'f-proof'].forEach((id) => field(id).addEventListener('input', applyMatrix));
+  applyMatrix();
+
+  // checks page: search + area + origin + feature, combined
+  const checkRows = [...document.querySelectorAll('#checks tbody tr[data-area]')];
+  const checkGroups = [...document.querySelectorAll('#checks tbody tr.grp')];
+  function applyChecks() {
+    const words = normalize(field('c-search').value).split(/\s+/).filter(Boolean);
+    const area = field('c-area').value, origin = field('c-origin').value, feature = field('c-feature').value;
+    let shown = 0;
+    checkRows.forEach((row) => {
+      const ok = (!area || row.dataset.area === area) && (!origin || row.dataset.origin === origin) && (!feature || row.dataset.feature === feature)
+        && words.every((w) => normalize(row.dataset.search || '').includes(w));
+      row.hidden = !ok; if (ok) shown += 1;
+    });
+    checkGroups.forEach((groupRow) => {
+      let next = groupRow.nextElementSibling, anyVisible = false;
+      while (next && !next.classList.contains('grp')) { if (!next.hidden) anyVisible = true; next = next.nextElementSibling; }
+      groupRow.hidden = !anyVisible;
+    });
+    field('c-count').textContent = shown + ' de ' + checkRows.length;
+  }
+  ['c-search', 'c-area', 'c-origin', 'c-feature'].forEach((id) => field(id).addEventListener('input', applyChecks));
+  applyChecks();
+
+  // pains table search
+  const painRows = [...document.querySelectorAll('#paintable tbody tr')];
+  function applyPains() {
+    const words = normalize(field('pain-search').value).split(/\s+/).filter(Boolean);
+    let shown = 0;
+    painRows.forEach((row) => { const ok = words.every((w) => normalize(row.dataset.search || '').includes(w)); row.hidden = !ok; if (ok) shown += 1; });
+    field('pain-count').textContent = shown + ' de ' + painRows.length;
+  }
+  field('pain-search').addEventListener('input', applyPains);
+  // differentials table search
+  const diffRows = [...document.querySelectorAll('#difftable tbody tr')];
+  function applyDiffs() {
+    const words = normalize(field('diff-search').value).split(/\s+/).filter(Boolean);
+    let shown = 0;
+    diffRows.forEach((row) => { const ok = words.every((w) => normalize(row.dataset.search || '').includes(w)); row.hidden = !ok; if (ok) shown += 1; });
+    field('diff-count').textContent = shown + ' de ' + diffRows.length;
+  }
+  if (field('diff-search')) { field('diff-search').addEventListener('input', applyDiffs); applyDiffs(); }
+  applyPains();
+
+  // "Ver fontes": every report of the pain, with its exact link
+  const sources = JSON.parse(field('sources-data').textContent);
+  const dialog = field('sources-dialog');
+  document.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-sources]');
+    if (!button) return;
+    const pain = sources[button.dataset.sources];
+    field('sources-title').textContent = pain.dor + ' — ' + pain.relatos.length + ' relatos';
+    const list = field('sources-list');
+    list.replaceChildren(...pain.relatos.map((r) => {
+      const item = document.createElement('li');
+      const quote = document.createElement('div'); quote.textContent = r.evidencia;
+      const meta = document.createElement('div'); meta.className = 'meta';
+      meta.textContent = [r.fonte_tipo, r.data, r.perfil, r.tamanho_site, 'severidade ' + r.severidade].filter(Boolean).join(' · ');
+      const link = document.createElement('a'); link.href = r.fonte_url; link.target = '_blank'; link.rel = 'noopener'; link.textContent = r.fonte_url;
+      item.append(quote, meta, link);
+      return item;
+    }));
+    if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '');
+  });
+  field('sources-close').addEventListener('click', () => dialog.close ? dialog.close() : dialog.removeAttribute('open'));
+  dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+
+  // one page visible at a time; the page token lives in the hash so each page has its own link
+  const pages = [...document.querySelectorAll('.page')];
+  const links = [...document.querySelectorAll('.side nav a')];
+  function show(token) {
+    const target = pages.find((page) => page.id === token) || pages[0];
+    pages.forEach((page) => { page.hidden = page !== target; });
+    links.forEach((link) => link.toggleAttribute('aria-current', link.dataset.page === target.id));
+    links.forEach((link) => { if (link.dataset.page === target.id) link.setAttribute('aria-current', 'page'); });
+  }
+  links.forEach((link) => link.addEventListener('click', (event) => {
+    event.preventDefault();
+    show(link.dataset.page);
+    try { history.replaceState(null, '', '#' + link.dataset.page); } catch (error) { /* the viewer may refuse; the page still switches */ }
+    window.scrollTo(0, 0);
+  }));
+  document.addEventListener('click', (event) => {
+    const link = event.target.closest('[data-page-link]');
+    if (!link) return;
+    event.preventDefault();
+    show(link.dataset.pageLink);
+    window.scrollTo(0, 0);
+  });
+  // products tabs
+  document.querySelectorAll('.tabs').forEach((tablist) => {
+    const buttons = [...tablist.querySelectorAll('[data-tab]')];
+    const panels = [...tablist.parentElement.querySelectorAll('[data-panel]')];
+    const select = (id) => {
+      buttons.forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === id)));
+      panels.forEach((p) => { p.hidden = p.dataset.panel !== id; });
+    };
+    buttons.forEach((b) => b.addEventListener('click', () => select(b.dataset.tab)));
+  });
+  // "ver na matriz": open the matrix filtered by that product's column
+  document.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-matrix-cover]');
+    if (!button) return;
+    filter.stage = ''; ['f-search', 'f-group', 'f-pain'].forEach((id) => { field(id).value = ''; field(id).dispatchEvent(new Event('combo-sync')); });
+    field('f-cover').value = button.dataset.matrixCover; field('f-cover').dispatchEvent(new Event('combo-sync'));
+    applyMatrix(); show('funcionalidades'); window.scrollTo(0, 0);
+  });
+  // data-goto="page#anchor": open a page at an exact row (proofs, pitch lines, rival facts)
+  document.addEventListener('click', (event) => {
+    const link = event.target.closest('[data-goto]');
+    if (!link) return;
+    event.preventDefault();
+    const [pageId, anchor] = link.dataset.goto.split('#');
+    show(pageId);
+    const row = document.getElementById(anchor);
+    if (row) {
+      row.scrollIntoView({ block: 'center' });
+      row.classList.add('flash');
+      setTimeout(() => row.classList.remove('flash'), 1600);
+    }
+  });
+  // a feature badge opens the matrix at that feature (filters cleared so the row is visible)
+  document.addEventListener('click', (event) => {
+    const badge = event.target.closest('[data-feature]');
+    if (!badge) return;
+    event.preventDefault();
+    filter.stage = ''; ['f-search', 'f-group', 'f-pain', 'f-cover'].forEach((id) => { field(id).value = ''; field(id).dispatchEvent(new Event('combo-sync')); });
+    field('f-proof').checked = false; applyMatrix();
+    show('funcionalidades');
+    const row = document.getElementById('f-' + badge.dataset.feature);
+    if (row) {
+      row.scrollIntoView({ block: 'center' });
+      row.classList.add('flash');
+      setTimeout(() => row.classList.remove('flash'), 1600);
+    }
+  });
+  // a pain badge (or a gap link) opens the pains page at that pain
+  document.addEventListener('click', (event) => {
+    const badge = event.target.closest('[data-pain]');
+    if (!badge) return;
+    event.preventDefault();
+    show('dores');
+    const row = document.getElementById('dor-' + badge.dataset.pain);
+    if (row) {
+      row.scrollIntoView({ block: 'center' });
+      row.classList.add('flash');
+      setTimeout(() => row.classList.remove('flash'), 1600);
+    }
+  });
+  show((location.hash || '').slice(1));
+})();
+</script>

@@ -325,6 +325,19 @@ export async function listFiles(dir, base = dir) {
   return out.sort((a, b) => a.localeCompare(b))
 }
 
+/** Content hash of what the catalog offers (the areas the sync copies). */
+export async function catalogHash(tars) {
+  const h = createHash('sha256')
+  for (const area of AREAS) {
+    const dir = join(tars, '.ai', area === 'memory' ? 'memory/agent' : area)
+    for (const rel of (await listFiles(dir)).filter((f) => !/\.test\.mjs$/.test(f))) {
+      h.update(`${area}/${rel}\0`)
+      h.update(await readFile(join(dir, rel)))
+    }
+  }
+  return h.digest('hex').slice(0, 16)
+}
+
 export const sha256 = (buf) => createHash('sha256').update(buf).digest('hex')
 
 export async function hashSource(dest) {
@@ -602,6 +615,10 @@ export async function sync({ tars = findTars(), project = process.cwd(), check =
   const { orphan, foreign } = prunePlan(project, manifest, lock)
 
   if (check) {
+    const travado = lock?.tars?.catalogo
+    if (!self && travado && !divergente && travado !== (await catalogHash(tars))) {
+      log(`AVISO: mesmo numero de versao (${doMotor}), catalogo diferente do que o lock travou: um dos dois nao e' a release`)
+    }
     if (missing.length) for (const e of missing) log(`falta no tars: ${e.area}/${e.item}`)
     if (stale.length) for (const e of stale) log(`drift: ${e.area}/${e.item} (${e.got} != lock ${e.want})`)
     if (absent.length) for (const e of absent) log(`nao copiado: ${e.area}/${e.item}`)
@@ -657,6 +674,8 @@ export async function sync({ tars = findTars(), project = process.cwd(), check =
     tars: {
       version: readVersion(tars),
       commit: tarsCommit(tars),
+      // Same version string, different content (a checkout past the tag): the hash tells them apart.
+      catalogo: await catalogHash(tars),
       // De onde veio a ultima troca de versao: o `upgrade-notes` depois do `--upgrade` le daqui
       // (sem isto o lock ja' estava na versao nova e a origem se perdia; Endurance, 01/11).
       ...(lock?.tars?.version && lock.tars.version !== readVersion(tars)

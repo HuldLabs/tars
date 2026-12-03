@@ -128,6 +128,13 @@ describe("tars adopt — roteiro de adocao (dev.19)", () => {
     fs.writeFileSync(path.join(dir, ".ai", "doctrines.toml"), "# vazio\n");
     fs.writeFileSync(path.join(dir, "BACKLOG.md"), "# B\n");
     fs.writeFileSync(path.join(dir, "HANDOFF.md"), "# H\n");
+    fs.writeFileSync(path.join(dir, ".gitignore"), ".cache/\n");
+    // A warning without a written reason is not a decision: it keeps the roadmap red.
+    expect(adopt({ project: dir }).ok).toBe(false);
+    const porque = "reason written by the test fixture";
+    const ids = ["gates-locais", "baseline", "secrets", "memoria", "boot", "runtime", "doutrinas"];
+    const decisions = Object.fromEntries(ids.map((id) => [`adopt/${id}`, { porque }]));
+    fs.writeFileSync(path.join(dir, ".ai", "catalogo-decisoes.json"), JSON.stringify(decisions));
     const r = adopt({ project: dir });
     expect(r.falta).toEqual([]);
     expect(r.ok).toBe(true);
