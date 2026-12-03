@@ -167,6 +167,16 @@ describe("tars-hooks — local", () => {
     expect(r.rodados).toEqual(["tools/gates/meu.sh"]);
   });
 
+  it("gate local .py roda por `uv run --no-project python` (nunca o python3 do host)", async () => {
+    const body = MANIFEST.replace('local      = ["tools/gates/meu.sh"]', 'local      = ["tools/gates/meu.py"]');
+    const { project, manifest } = await projeto({ body, locais: { "tools/gates/meu.py": "print('ok')\n" } });
+    const chamados = [];
+    const r = runHooks({ hook: "local", manifest, project, ...silencio, spawn: (c, a) => { chamados.push([c, ...a]); return { status: 0 }; } });
+    expect(r.ok).toBe(true);
+    expect(chamados[0].slice(0, 4)).toEqual(["uv", "run", "--no-project", "python"]);
+    expect(chamados[0][4]).toMatch(/tools\/gates\/meu\.py$/);
+  });
+
   it("gate local com caminho errado reprova com o caminho no erro", async () => {
     const { project, manifest } = await projeto({ locais: { "outro/caminho.sh": "exit 0\n" } });
     const erros = [];

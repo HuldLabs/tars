@@ -110,6 +110,8 @@ export function command(dir, hook, runtime) {
   }
   if (dir.endsWith('.mjs')) return js(dir)
   if (dir.endsWith('.sh')) return ['sh', dir]
+  // Python always runs through `uv` (never the host python3); without `uv` the spawn fails and the gate fails LOUD.
+  if (dir.endsWith('.py')) return ['uv', 'run', '--no-project', 'python', dir]
   return null
 }
 
@@ -159,7 +161,7 @@ export function runHooks({ hook, manifest, project, args = [], log = console.log
     }
     const cmd = command(dir, hook, runtime)
     if (!cmd) {
-      err(`gate ${item.nome}: nao sei executar ${dir} (esperado pasta com gate.mjs, ou arquivo .mjs/.sh).`)
+      err(`gate ${item.nome}: nao sei executar ${dir} (esperado pasta com gate.mjs, ou arquivo .mjs/.sh/.py).`)
       return { ok: false, rodados, falhou: { nome: item.nome, motivo: 'sem-exec' } }
     }
     const params = manifest.gates?.params?.[item.nome] ?? {}

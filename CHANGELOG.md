@@ -44,6 +44,8 @@ versao: o comando imprime SO' as notas entre a versao do `.ai/tars.lock` e a atu
 - **Metodologias:** deploy, rollback, hotfix, incidente em produção, dependências, descontinuar; `TAXONOMY.tpl.md`;
   `templates/ci-gates.yml`; bloco "só neste salto" no aviso.
 - **Comentários do motor, gates e guards em inglês.** Teste que confere todo comando `tars` citado nos docs.
+- **Gate local em Python:** `[gates].local` aceita arquivo `.py`, executado por `uv run --no-project python`
+  (nunca o `python3` do host). Antes, o `tars hooks` recusava com "nao sei executar" (reportado pelo SELD, 03/12).
 
 ### Por que
 Bugs reportados que esta versão fecha (repo, data):
