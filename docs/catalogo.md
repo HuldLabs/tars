@@ -6,11 +6,14 @@ Gerado por `tars catalog --md`; não edite à mão.
 
 | Item | O que é |
 |---|---|
+| `affected-tests` | só os testes afetados pelo que o commit leva. Lê os caminhos **staged** |
+| `api-contract` | o contrato de API é versionado e só muda de propósito. Duas perguntas, nesta |
 | `backup-coverage` | backup so' e' real **com prova de restore**, e a cobertura e' **teste |
 | `colocacao-arquivo` | o **LOCAL** onde o arquivo nasce, pela **MATRIZ** (`familia -> allowed`): |
 | `commit-msg` | a MENSAGEM do commit no padrao `<emoji> <type>(<scope>): <descricao>` (INV-GIT-2), com o |
 | `daneel-acoes` | as 3 CONDIÇÕES DE PARADA da Daneel que exigem ordem expressa do dono |
 | `data-layout` | nenhum arquivo staged em `var/` nem em `data/` fora de `runtime/`, `dev/`, `poc/` |
+| `docs-adr` | no staged: (a) ADR em `docs/adr/` ou `docs/engineering/adr/` com |
 | `fail-closed` | a AUSENCIA de trava nao pode virar APROVACAO silenciosa. Le' os arquivos |
 | `gitleaks` | nenhum segredo no que vai ser commitado: roda o `gitleaks` (`protect --staged`, ou |
 | `healthcheck` | `--version` **nao e' healthcheck**. O gate le' os arquivos de operacao |
@@ -77,20 +80,20 @@ Gerado por `tars catalog --md`; não edite à mão.
 
 | Item | O que é |
 |---|---|
+| `EVOLUTION` | > Companion to `security-testing/SKILL.md` + `RUNBOOK.md` and `app-extraction/SKILL.md`. |
 | `api-standards` | > Toda peça é headless: o produto é a **API + o contrato OpenAPI**. Tela, CLI, MCP, worker e agente são |
 | `colocacao-de-arquivo` | O lugar errado de um arquivo não é estilo: é o defeito que **só aparece depois**. O |
 | `contrib` | Regra do dono (20/11/2026, nutrelu; 02/12/2026, ai-asset-studio): quando falta algo ou há um bug numa peça do |
 | `dados-do-projeto` | Dado perene mora em `data/`, separado por finalidade: `runtime/`, `dev/`, `poc/`, `bench/`. |
 | `data-standards` | > Mesma régua do `engineering-standards.md` (norma, convenção, enforcement) e do `api-standards.md` (estados |
-| `dependencias` | Declarar, fixar e conferir dependência: manifesto do repo, lockfile, pin exato, Action por SHA, peça embutida com versão |
-| `deploy` | Pôr versão no ar: build separado do deploy, sempre por digest ou Release, promoção entre ambientes, produção só com ordem do dono |
-| `descontinuar` | Retirar peça, comando ou repo: sai em versão, com substituto, prazo e remoção depois de citação zerada |
+| `dependencias` | Metodologia do ecossistema para **declarar, fixar e conferir dependência** de qualquer peça (Tars, Kipp, |
+| `deploy` | Metodologia do ecossistema para **pôr uma versão no ar**. Formato do `release.md`. O modelo medido é o |
+| `descontinuar` | Metodologia do ecossistema para **retirar de circulação** uma peça, um comando, uma regra ou um repo. Formato |
 | `engineering-standards` | > Regra sem comando que a prove é intenção. Cada padrão daqui tem três camadas: **especificação** (a norma |
 | `estado-exige-datadir` | Servico com estado (banco, fila, cache persistente, indice) **nao sobe** quando o volume |
-| `EVOLUTION` | > Companion to `security-testing/SKILL.md` + `RUNBOOK.md` and `app-extraction/SKILL.md`. |
 | `git` | Fonte: hook do segtools (`.githooks/pre-push`) e a conversa do dono de 07/10. |
-| `hotfix` | Correção urgente: mesmo teste e gate do fix; urgência nomeada pelo que destrava; corte imediato |
-| `incidente-em-producao` | Produção errada agora: conter com rollback/hotfix, evidência preservada, ordem do dono, registro em incidente-vira-prevencao |
+| `hotfix` | Metodologia do ecossistema para **corrigir o que está errado no ar sem esperar o lote da versão**. Formato |
+| `incidente-em-producao` | Metodologia do ecossistema para **quando produção está errada agora**. O incidente é tratado pela skill |
 | `incidente-vira-prevencao` | Toda falha de agente é uma **classe**, não um episódio. Corrigir a ocorrência sem |
 | `licoes-plataforma` | Pitfalls that are not a bug of any one project: they come from the platform and come back in every |
 | `novo-repo` | Todo repo/app novo do ecossistema **nasce por este método** — não por improviso. É a |
@@ -99,7 +102,7 @@ Gerado por `tars catalog --md`; não edite à mão.
 | `perdas-por-alvo` | Fonte: `.ai/` (ADR-019 rev. 2). O `rulesync` traduz para cada ferramenta; nem todo |
 | `poc-referencias` | > As regras dos standards do Tars (`engineering-standards.md`, `api-standards.md`, `data-standards.md`) nascem de |
 | `release` | Metodologia **única** para publicar versão em qualquer repo da HuldLabs (Tars, Kipp, Tomo, |
-| `rollback` | Voltar é re-deployar o artefato já gravado, nunca reconstruir; código e lock juntos; produção só com ordem do dono |
+| `rollback` | Metodologia do ecossistema para **desfazer uma mudança que já está no ar**. Mesmo formato do |
 | `segredos-e-identidade` | Cada item abaixo nasce de um incidente real (08/10/2026, o dia em que o `op` ecoou a |
 | `skills-README` | Local canônico dos bundles **genéricos**, reutilizados em qualquer auditoria de segurança ou |
 | `source-of-truth` | A camada de IA tem **4 camadas** (ADR-019 rev. 2). Este arquivo é a **camada 1 |

@@ -20,6 +20,7 @@ const write = (dir, rel, text) => {
 const reason = "reason written by the test fixture";
 const TOML = `[tars]
 version = "${VERSION}"
+skills = ["tars-adoption"]
 agent_gates = ["no-add-all"]
 [gates]
 pre-commit = ["gitleaks"]
@@ -176,4 +177,10 @@ describe("adoption lock", () => {
     expect(check.status).toBe(1);
     expect(cli("check", "--no-proof").stderr).not.toMatch(/adoption step/);
   });
+});
+
+it("the manifest step fails without the skill that carries the script", () => {
+  const dir = adoptedRepo();
+  write(dir, ".ai/tars.toml", TOML.replace('skills = ["tars-adoption"]\n', ""));
+  expect(JSON.stringify(go(dir))).toContain('"missing":["manifest"]');
 });
