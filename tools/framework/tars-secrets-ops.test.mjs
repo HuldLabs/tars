@@ -1,13 +1,13 @@
 import { redator as redatorDoExec } from "./tars-secrets-ops.mjs";
 import { filtraMapa } from "./tars-secrets.mjs";
-// `tars secrets` (S2b) — o contrato da manipulacao de segredo: UM parser de endereco, compare
-// em tempo constante que so' diz `igual`/`diferente`, destino `env:`/`cache:` RECUSADO, `move`
-// que nunca apaga a origem sem confirmacao, `rm` que ARQUIVA o item e tira a LINHA certa do
-// rc, `scan` que reporta `arquivo:linha` sem o valor, `import` que so' toca o cofre, redacao
-// que sobrevive a um valor PARTIDO entre dois pedacos, e auditoria sem nenhum valor.
+// `tars secrets` (S2b) — the secret manipulation contract: ONE address parser, compare
+// in constant time that only says `igual`/`diferente`, `env:`/`cache:` destination REFUSED, `move`
+// that never deletes the source without confirmation, `rm` that ARCHIVES the item and removes the right LINE
+// from the rc, `scan` that reports `arquivo:linha` without the value, `import` that only touches the vault, redaction
+// that survives a value SPLIT between two pieces, and an audit without any value.
 //
-// O `op` e' SEMPRE stub; `sops`/`age-keygen` sao REAIS quando existem no PATH (sem eles os
-// casos de ponta a ponta sao `skip` explicito, nunca um verde falso).
+// `op` is ALWAYS a stub; `sops`/`age-keygen` are REAL when they exist on PATH (without them the
+// end-to-end cases are an explicit `skip`, never a false green).
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -32,7 +32,7 @@ const TEM_SOPS = tem('sops')
 const TEM_AGE = tem('age-keygen')
 const TEM_GITLEAKS = tem('gitleaks')
 
-/** Uma chave age REAL (o `sops` so' cifra para um recipient de verdade). */
+/** A REAL age key (`sops` only encrypts to a real recipient). */
 function chaveReal() {
   const f = path.join(tmp('tars-key-'), 'age.key')
   if (spawnSync('age-keygen', ['-o', f], { encoding: 'utf8' }).status !== 0) throw new Error('age-keygen falhou')
@@ -41,11 +41,11 @@ function chaveReal() {
 }
 
 /**
- * O stub do `op`. O estado vive num JSON (`TARS_STUB_JSON`) que os proprios comandos ATUALIZAM
- * — e' o unico jeito de um `set` conferir a releitura: o `item edit` grava, o `read` de volta
- * le' o que foi gravado. `TARS_STUB_EDIT_IGNORA` faz o `item edit` responder OK sem gravar (e'
- * como se prova um destino que NAO confirma). O argv inteiro vai para um log: e' ali que se
- * prova que o valor nunca passou por ele, e que o `rm` usou `--archive`.
+ * The `op` stub. The state lives in a JSON (`TARS_STUB_JSON`) that the commands themselves UPDATE
+ * — it is the only way for a `set` to check the re-read: `item edit` writes, the `read` back
+ * reads what was written. `TARS_STUB_EDIT_IGNORA` makes `item edit` answer OK without writing (this is
+ * how a destination that does NOT confirm is proven). The whole argv goes to a log: it is there that one
+ * proves the value never went through it, and that `rm` used `--archive`.
  */
 function stubOp({ chave = null, item, refs = {}, editIgnora = false } = {}) {
   const dir = tmp('tars-op-')
@@ -117,16 +117,16 @@ function stubOp({ chave = null, item, refs = {}, editIgnora = false } = {}) {
 }
 
 /**
- * Config resolvida no tmpfs do teste — nada toca `~/.config` de verdade. A ref da chave age
- * vem por PADRAO: `key_scope=project` a exige, e o que cada caso varia e' o resto.
+ * Config resolved on the test tmpfs — nothing touches the real `~/.config`. The age key ref
+ * comes BY DEFAULT: `key_scope=project` requires it, and what each case varies is the rest.
  */
 const cfgDe = (secrets, dir) =>
   lerConfig({ age_key_ref: 'op://tars/age-key/ref', ...secrets }, { project: dir, env: { ...process.env, TARS_SECRETS_DIR: path.dirname(dir) } })
 
 /**
- * O `env` de DONO. `TARS_ACTOR=human` e `CLAUDECODE` fora sao o que faz o teste representar a
- * mao do dono: com o marcador de agente, `source=owner` recusaria abrir o cofre (por desenho).
- * O `stub.env` entra PRIMEIRO e o resto por cima, senao ele traria o `CLAUDECODE` de volta.
+ * The OWNER `env`. `TARS_ACTOR=human` and `CLAUDECODE` out are what makes the test represent the
+ * owner's hand: with the agent marker, `source=owner` would refuse to open the vault (by design).
+ * `stub.env` goes in FIRST and the rest on top, otherwise it would bring `CLAUDECODE` back.
  */
 const envDono = (stub) => ({ ...(stub?.env ?? process.env), TARS_ACTOR: 'human', CLAUDECODE: undefined })
 
@@ -169,7 +169,7 @@ describe('compare: so` `igual`/`diferente`, em tempo constante', () => {
   it('mesmo valor; prefixo igual mudando no fim; e o comprimento entra no veredito', () => {
     expect(comparaValores('segredo-a', 'segredo-a')).toBe(true)
     expect(comparaValores('segredo-a', 'segredo-b')).toBe(false)
-    // `ab` nao e' `ab\0`: o comprimento e' um bit A MAIS no resultado, nunca um atalho antes.
+    // `ab` is not `ab\0`: the length is ONE MORE bit in the result, never a shortcut before it.
     expect(comparaValores('ab', 'ab\0')).toBe(false)
     expect(comparaValores('', '')).toBe(true)
   })
@@ -288,7 +288,7 @@ describe('escrita no cofre (op stub)', () => {
   it('`rm op://cofre/item/campo` RECUSA: arquivar e` do item inteiro, e a mensagem diz o endereco certo', () => {
     const { stub, ctx } = cenario()
     expect(() => run({ sub: 'rm', rest: ['op://tars/conta/ref'], ...ctx })).toThrow(/arquiva o item INTEIRO.*op:\/\/cofre\/item/)
-    // Nada foi tocado: o `op` nem foi chamado.
+    // Nothing was touched: `op` was not even called.
     expect(fs.readFileSync(stub.log, 'utf8')).not.toContain('delete')
   })
 
@@ -316,8 +316,8 @@ describe('copy/move: o destino CONFIRMA antes de qualquer coisa', () => {
     const dir = tmp()
     const origem = path.join(dir, 'origem')
     fs.writeFileSync(origem, 'valor-unico-na-origem', { mode: 0o600 })
-    // O cofre que aceita o `item edit` sem gravar: o `read` de volta devolve o valor VELHO, o
-    // compare reprova e o `move` nao chega a apagar nada.
+    // The vault that accepts `item edit` without writing: the `read` back returns the OLD value, the
+    // compare rejects and `move` does not get to delete anything.
     const stub = stubOp({ item: { id: 'op://tars/conta', fields: [{ id: 'ref', label: 'ref', value: 'antigo' }] }, editIgnora: true })
     const cfg = cfgDe({ source: 'owner', age_key_ref: 'op://tars/age-key/ref' }, dir)
     expect(() => run({ sub: 'move', rest: [`file:${origem}`, 'op://tars/conta/ref'], ...ctxDe(cfg, { env: envDono(stub) }) })).toThrow(/nao confirma/)
@@ -400,7 +400,7 @@ describe.skipIf(!TEM_AGE || !TEM_SOPS)('scan, import, redacao e auditoria (sops/
   const VALOR = 'valor-plantado-do-cache-1234'
   const AWS_FALSO = ['AKIA', 'IOSFODNN7EXAMPLE'].join('')
 
-  /** O cofre stub + o cache CIFRADO de verdade, com um valor conhecido dentro. */
+  /** The stub vault + the REAL encrypted cache, with a known value inside. */
   const comCache = ({ item, valores = { TOKEN: VALOR } } = {}) => {
     const dir = tmp()
     fs.writeFileSync(path.join(dir, 'secrets.tpl'), 'TOKEN=op://v/i/f\n')
@@ -411,8 +411,8 @@ describe.skipIf(!TEM_AGE || !TEM_SOPS)('scan, import, redacao e auditoria (sops/
   }
 
   /**
-   * O `env` do scan: o MINIMO. A varredura acusa `AMBIENTE_ACUSADO` no ambiente de quem
-   * chama, entao herdar o do runner faria o resultado depender da maquina — nao do codigo.
+   * The scan `env`: the MINIMUM. The sweep flags `AMBIENTE_ACUSADO` in the caller's environment,
+   * so inheriting the runner's would make the result depend on the machine — not on the code.
    */
   const envScan = () => ({ PATH: process.env.PATH, APPDATA: process.env.APPDATA, HOME: process.env.HOME })
 
@@ -422,8 +422,8 @@ describe.skipIf(!TEM_AGE || !TEM_SOPS)('scan, import, redacao e auditoria (sops/
     const jsonl = path.join(home, '.claude', 'projects', 'p', 'sessao.jsonl')
     fs.mkdirSync(path.dirname(jsonl), { recursive: true })
     fs.writeFileSync(jsonl, `{"role":"user"}\n{"text":"a chave e' ${VALOR} aqui"}\n`)
-    // Montado em runtime de proposito: um `AKIA...` literal no FONTE seria barrado pelo
-    // proprio guard de conteudo do pre-commit (o padrao que este teste exercita).
+    // Assembled at runtime on purpose: a literal `AKIA...` in the SOURCE would be blocked by
+    // the pre-commit's own content guard (the pattern this test exercises).
     fs.writeFileSync(path.join(home, '.bashrc'), `# perfil\nAWS_ACCESS_KEY_ID=${AWS_FALSO}\n`)
     fs.writeFileSync(path.join(dir, 'x.tpl'), '# op://v/i/f em comentario\n')
 
@@ -477,8 +477,8 @@ describe.skipIf(!TEM_AGE || !TEM_SOPS)('scan, import, redacao e auditoria (sops/
   })
 
   it('o redator segura o rabo e devolve tudo no fim', () => {
-    // O piso e' o tamanho do MAIOR valor: enquanto o buffer nao passa disso nada sai, porque
-    // qualquer pedaco curto pode ser o comeco de um valor que ainda vai chegar.
+    // The floor is the size of the LARGEST value: while the buffer does not exceed it nothing leaves, because
+    // any short piece may be the start of a value that is still coming.
     const r = redator(['segredo-completo'])
     expect(r.empurra('antes ')).toBe('')
     const texto = [r.empurra('segredo-'), r.empurra('completo e depois'), r.fim()].join('')
@@ -500,9 +500,9 @@ describe.skipIf(!TEM_AGE || !TEM_SOPS)('scan, import, redacao e auditoria (sops/
 })
 
 /**
- * O scan de `git` nao tem stub: ou o gitleaks de verdade roda, ou o caso e' `skip` explicito.
- * O valor plantado entra montado em runtime pelo mesmo motivo do teste la' de cima (o guard de
- * conteudo do pre-commit barraria um `AKIA...` literal no proprio fonte).
+ * The `git` scan has no stub: either the real gitleaks runs, or the case is an explicit `skip`.
+ * The planted value comes in assembled at runtime for the same reason as the test above (the pre-commit's
+ * content guard would block a literal `AKIA...` in the source itself).
  */
 const AWS_PLANTADO = ['AKIA', 'IOSFODNN7EXAMPLX'].join('')
 
@@ -525,8 +525,8 @@ describe('scan --onde git: relatorio redigido e passo PULADO nunca silencioso', 
   })
 
   it('sem gitleaks: PULADO visivel (nunca silencio) — e `--onde git` explicito reprova', async () => {
-    // PATH sem nada: o `gitleaks` nao existe para o processo-filho, e e' esse o caso de um
-    // scanner que nao pode rodar. Um `catch {}` mudo faria o scan sair "limpo" mentindo.
+    // Empty PATH: `gitleaks` does not exist for the child process, and that is the case of a
+    // scanner that cannot run. A mute `catch {}` would make the scan exit "clean" while lying.
     const cfg = cfgDe({ source: 'owner' }, tmp())
     const ctx = ctxScan(cfg, cfg.projeto, { PATH: '' })
     const padrao = await run({ sub: 'scan', rest: [], ...ctx })
@@ -542,7 +542,7 @@ describe('scan --onde git: relatorio redigido e passo PULADO nunca silencioso', 
 describe('auditoria: o ator vem do AMBIENTE de quem chama', () => {
   const logDe = (cfg) => JSON.parse(fs.readFileSync(path.join(cfg.dir, 'audit.log'), 'utf8').trim().split('\n').pop())
 
-  /** `compare` de dois enderecos de ambiente nao abre o cofre: exercita a trilha sozinha. */
+  /** `compare` of two environment addresses does not open the vault: exercises the trail alone. */
   const audita = (env) => {
     const dir = tmp()
     const cfg = cfgDe({ source: 'owner' }, dir)

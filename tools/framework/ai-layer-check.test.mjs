@@ -5,9 +5,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { numberedItems, validate, validateBootBudget, validateDrift, validateStructure } from "./ai-layer-check.mjs";
 
-// SEG-844 (SOF-4): prova as duas frentes do gate — a ESTRUTURA do ADR-019 rev.2
-// e o DRIFT (saída gerada editada à mão reprova). A fixture VÁLIDA passa; a
-// QUEBRADA reprova nomeando o que falta; a raiz real do repo tem de passar.
+// SEG-844 (SOF-4): proves both fronts of the gate — the ADR-019 rev.2 STRUCTURE
+// and the DRIFT (a generated output edited by hand fails). The VALID fixture passes; the
+// BROKEN one fails naming what is missing; the repo's real root must pass.
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "../..");
 const fixtures = path.join(here, "ai-layer-fixtures");
@@ -35,7 +35,7 @@ describe("ai-layer-check — drift das saidas geradas", () => {
   });
 
   it("saida gerada editada a mao reprova nomeando o arquivo", () => {
-    // CLAUDE.md e' uma saida gerada; editar a mao tem de reprovar o gate.
+    // CLAUDE.md is a generated output; editing it by hand must fail the gate.
     const claude = path.join(repo, "CLAUDE.md");
     const before = fs.readFileSync(claude, "utf8");
     try {
@@ -56,7 +56,7 @@ describe("numberedItems", () => {
 });
 
 describe("ai-layer-check — boot budget (SEG-869)", () => {
-  // Fixture isolada: dois arquivos, um grande e um pequeno, e um teto entre os dois.
+  // Isolated fixture: two files, one large and one small, and a ceiling between the two.
   const mk = (teto) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "boot-budget-"));
     fs.writeFileSync(path.join(dir, "grande.md"), "x".repeat(4000)); // ~1000 tok

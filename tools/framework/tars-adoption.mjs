@@ -37,21 +37,23 @@ const fail = (detail) => ({ ok: false, detail })
 const all = (...results) => results.find((r) => !r.ok) ?? pass(results.map((r) => r.detail).join(' · '))
 const gatesOf = (manifest, hook) => manifest?.gates?.[hook] ?? []
 
-/** Um comando tars que deve terminar em 0. */
+/** A tars command that must end in 0. */
 function mustExitZero(c, ...cmd) {
   const r = c.run(cmd)
-  const last = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim().split(/\r?\n/).at(-1) ?? ''
+  // On failure, the line that says why, not whatever came last.
+  const lines = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim().split(/\r?\n/)
+  const last = (r.status && lines.findLast((l) => /FALHA|MISSING|DRIFT|pending:/.test(l))) || (lines.at(-1) ?? '')
   const detail = `tars ${cmd.join(' ')}: exit ${r.status} · ${last}`
   return r.status === 0 ? pass(detail) : fail(detail)
 }
 
-/** Itens do `tars adopt` que devem estar ok, ou um aviso cujo motivo esta escrito. */
+/** Items of `tars adopt` that must be ok, or a warning whose reason is written. */
 function adoptItems(c, ...ids) {
   const open = c.adopt.itens.filter((i) => ids.includes(i.id) && i.estado !== 'ok' && !i.decidido)
   return open.length ? fail(open.map((i) => `${i.id}: ${i.detalhe} -> ${i.comando}`).join('; ')) : pass(ids.join(', '))
 }
 
-/** Alimenta um gate da base com uma violacao: ele deve reprovar, e um crash nao conta como reprovar. */
+/** Feeds a base gate with a violation: it must reject, and a crash does not count as rejecting. */
 function gateRejects(c, gate, args, input) {
   const dir = join(c.root, '.ai/base/gates', gate)
   if (!existsSync(dir)) return fail(`${gate}: missing in .ai/base/gates`)
@@ -66,7 +68,7 @@ function gateRejects(c, gate, args, input) {
   return r.status === 0 ? fail(`${gate}: accepted the violation`) : pass(`${gate}: rejected the violation (exit ${r.status})`)
 }
 
-/** Uma decisao sobre o repo: um motivo e um arquivo de evidencia que existe (amarrado por hash no lock). */
+/** A decision about the repo: a reason and an evidence file that exists (bound by hash in the lock). */
 function decided(c, id) {
   const d = c.decisions[`adopt/${id}`]
   if (String(d?.because ?? '').trim().length < MIN_REASON) return fail(`missing "adopt/${id}" with \`because\` in ${DECISIONS}`)
@@ -75,7 +77,11 @@ function decided(c, id) {
 }
 const evidenceOf = (c, id) => c.decisions[`adopt/${id}`]?.evidence
 
-/** O hook commit-msg deste repo deve recusar uma mensagem fora do padrao. */
+/** The script of the adoption itself must reach the agent of this repo. */
+const hasSkill = (c) =>
+  (c.manifest?.tars?.skills ?? []).includes('tars-adoption') ? pass('skill tars-adoption declared') : fail('declare "tars-adoption" in [tars].skills: it is the script of every adoption and upgrade')
+
+/** The commit-msg hook of this repo must refuse a message outside the standard. */
 function hooksReject(c) {
   const base = adoptItems(c, 'hooks')
   if (!gatesOf(c.manifest, 'commit-msg').includes('commit-msg')) return all(base, fail('gate commit-msg not declared'))
@@ -90,7 +96,7 @@ function hooksReject(c) {
   }
 }
 
-/** Com o gate de colocacao, o repo tambem diz o que e' cada tipo de arquivo (taxonomia); sem ele, por que nao. */
+/** With the placement gate, the repo also says what each kind of file is (taxonomy); without it, why not. */
 function placement(c) {
   const why = decided(c, 'placement')
   if (!gatesOf(c.manifest, 'pre-commit').includes('colocacao-arquivo')) return why
@@ -98,7 +104,7 @@ function placement(c) {
   return all(why, gateRejects(c, 'colocacao-arquivo', ['--matriz', matrix, '--arquivos', 'no-family-here/x.xyz']))
 }
 
-/** Sem secao de cofre a arvore nao pode ter nenhuma referencia a cofre. */
+/** Without a vault section the tree must have no vault reference at all. */
 function vault(c) {
   if (c.manifest?.secrets) return mustExitZero(c, 'secrets', 'check')
   const exclude = [':!.ai/base', ':!*.md', ':!.claude', ':!.agents', ':!.opencode']
@@ -108,7 +114,7 @@ function vault(c) {
   return adoptItems(c, 'secrets')
 }
 
-/** Gates de agente declarados devem estar cabeados no harness e devem morder. */
+/** Declared agent gates must be wired in the harness and must bite. */
 function agentGates(c) {
   const gates = c.manifest?.tars?.agent_gates ?? []
   if (!gates.length) return decided(c, 'agent-gates')
@@ -126,14 +132,14 @@ function agentGates(c) {
   return r.status === 2 ? pass('no-add-all blocked `git add -A`') : fail(`no-add-all did not block \`git add -A\` (exit ${r.status})`)
 }
 
-/** Arquivos do produto: rastreados e que nao sao documentacao, Tars, harness ou configuracao do repo. */
+/** Files of the product: tracked and not documentation, Tars, harness or repo configuration. */
 function productFile(root) {
   const r = spawnSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' })
   if (r.status !== 0) throw new Error(`git ls-files did not run: ${r.stderr}`)
   return r.stdout.split('\n').find((f) => f.includes('/') && !/^(\.|docs\/|config\/)/.test(f) && !f.endsWith('.md'))
 }
 
-/** Por que o adiamento de um passo nao vale (nulo quando vale). */
+/** Why the deferral of a step does not hold (null when it holds). */
 function deferralProblem(root, step, defer, now) {
   if (!step.defer) return 'this step is always possible and cannot be deferred'
   if (String(defer.because ?? '').trim().length < MIN_REASON) return `defer without \`because\` (${MIN_REASON}+ characters)`
@@ -150,16 +156,16 @@ function deferralProblem(root, step, defer, now) {
   return null
 }
 
-/** Parte do manifesto ou das decisoes como entrada: uma edicao nao relacionada do arquivo nao torna a prova obsoleta. */
+/** Part of the manifest or of the decisions as an input: an unrelated edit of the file does not make the proof stale. */
 const part = (label, value) => ({ label, value: JSON.stringify(value ?? null) })
 const manifestPart = (c, ...path) => part(`${TOML} [${path.join('.')}]`, path.reduce((v, k) => v?.[k], c.manifest))
 const decisionPart = (c, ...ids) => ids.map((id) => part(`${DECISIONS} adopt/${id}`, c.decisions[`adopt/${id}`]))
 const catalogDecisions = (c) => part(`${DECISIONS} (catalog)`, Object.entries(c.decisions).filter(([k]) => !k.startsWith('adopt/')))
 const labelOf = (i) => i.label ?? i
 
-/** Passos de docs/adocao.md §3 e docs/avaliar-catalogo.md, na ordem. Todos sao obrigatorios. */
+/** Steps of docs/adocao.md §3 and docs/avaliar-catalogo.md, in order. Every one is required. */
 export const STEPS = [
-  { id: 'manifest', inputs: () => [TOML], probe: (c) => adoptItems(c, 'manifesto') },
+  { id: 'manifest', inputs: () => [TOML], probe: (c) => all(adoptItems(c, 'manifesto'), hasSkill(c)) },
   { id: 'catalog', inputs: (c) => [manifestPart(c), LOCK, catalogDecisions(c)], probe: (c) => mustExitZero(c, 'catalog') },
   { id: 'base', inputs: () => [TOML, LOCK], probe: (c) => all(adoptItems(c, 'base'), mustExitZero(c, 'check', '--no-proof')) },
   {
@@ -216,7 +222,7 @@ function hashPath(h, root, rel) {
   else h.update(`${rel}\0`).update(readFileSync(p)).update('\0')
 }
 
-/** Contexto de uma execucao. `run` executa um comando tars neste repo. */
+/** Context of a run. `run` executes a tars command in this repo. */
 export const context = (root, run) => ({
   root,
   run,
@@ -239,7 +245,7 @@ function readLock(root) {
   return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null
 }
 
-/** `tars check`: o que esta aberto (falha) e o que esta adiado validamente (avisa). Barato, nao roda sonda. */
+/** `tars check`: what is open (fails) and what is validly deferred (warns). Cheap, runs no probe. */
 export function proofStatus(root, now = Date.now()) {
   let lock
   try {
@@ -267,7 +273,7 @@ export function proofStatus(root, now = Date.now()) {
   return { open, deferred }
 }
 
-/** Roda toda sonda. Escreve o lock so' com `write` e so' quando todo passo passa ou esta adiado validamente. */
+/** Runs every probe. Writes the lock only with `write` and only when every step passes or is validly deferred. */
 export function prove({ root, run, write = true, log = console.log, now = () => new Date().toISOString() }) {
   const c = context(root, run)
   const previous = readLock(root)?.steps ?? {}

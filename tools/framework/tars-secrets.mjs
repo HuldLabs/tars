@@ -1,38 +1,38 @@
 #!/usr/bin/env node
-// `tars secrets` — o cofre do PROJETO: refresh | exec | check (porte do `secrets.mjs` do
-// segtools, adaptado: la' o caminho era fixo, aqui tudo vem da tabela `[secrets]` do
-// `.ai/tars.toml` — o Tars e' o catalogo, quem declara e' o consumidor).
+// `tars secrets` — the PROJECT vault: refresh | exec | check (port of segtools'
+// `secrets.mjs`, adapted: there the path was fixed, here everything comes from the `[secrets]` table of
+// `.ai/tars.toml` — Tars is the catalog, the consumer is who declares).
 //
-// PORQUE EXISTE: hoje cada projeto consumidor reinventa o proprio cofre (caminho fixo,
-// variavel de ambiente, token no `.env`). A regra e' a mesma em todo lugar — 1Password e' a
-// fonte CANONICA, o dia a dia le um CACHE LOCAL CIFRADO (sops+age) FORA do repo — entao ela
-// mora aqui, uma vez (R3), e o consumidor so' DECLARA.
+// WHY IT EXISTS: today each consumer project reinvents its own vault (fixed path,
+// environment variable, token in `.env`). The rule is the same everywhere — 1Password is the
+// CANONICAL source, day to day reads a LOCAL ENCRYPTED CACHE (sops+age) OUTSIDE the repo — so it
+// lives here, once (R3), and the consumer only DECLARES.
 //
-// AS TRES PARTES (e o que cada uma NAO faz):
-//   refresh  — o UNICO comando que abre o cofre (1Password). Grava a chave age e regrava o
-//              cache cifrado a partir do template.
-//   exec --  — decifra o cache EM MEMORIA e roda o filho com os segredos no env SO dele
-//              (argv de verdade, sem shell: metacaractere e' DADO, nunca sintaxe).
-//   check    — NAO abre o cofre: julga chave (0600) x recipient do cache x .sops versionado,
-//              o template, se o cache decifra e se o ambiente de quem chama ja' esta' sujo.
+// THE THREE PARTS (and what each one does NOT do):
+//   refresh  — the ONLY command that opens the vault (1Password). Writes the age key and rewrites the
+//              encrypted cache from the template.
+//   exec --  — decrypts the cache IN MEMORY and runs the child with the secrets in its OWN env
+//              (real argv, no shell: a metacharacter is DATA, never syntax).
+//   check    — does NOT open the vault: judges key (0600) x cache recipient x versioned .sops,
+//              the template, whether the cache decrypts and whether the caller's environment is already dirty.
 //
-// TRES CAMADAS, merge CAMPO A CAMPO num lugar so' (`resolve`): (1) EMBUTIDO no Tars — so'
-// estrutura, nomes de campo e caminhos LOCAIS (`~/.config/tars/<projeto>/`, Windows
-// `%APPDATA%\tars\<projeto>\`); NENHUMA ref `op://` e nenhuma identidade, porque identidade
-// nao viaja no catalogo. (2) PERFIL do usuario, FORA de repo (`~/.config/tars/profile.toml`,
-// Windows `%APPDATA%\tars\profile.toml`) — e' onde as refs pessoais moram. (3) PROJETO
-// (`.ai/tars.toml [secrets]`), que sobrescreve o perfil campo a campo. Comando que precisa de
-// uma ref que nenhuma camada declarou FALHA ALTA nomeando o campo (nada de fallback mudo).
+// THREE LAYERS, merged FIELD BY FIELD in a single place (`resolve`): (1) EMBEDDED in Tars — only
+// structure, field names and LOCAL paths (`~/.config/tars/<projeto>/`, Windows
+// `%APPDATA%\tars\<projeto>\`); NO `op://` ref and no identity, because identity
+// does not travel in the catalog. (2) The user PROFILE, OUTSIDE the repo (`~/.config/tars/profile.toml`,
+// Windows `%APPDATA%\tars\profile.toml`) — that is where the personal refs live. (3) PROJECT
+// (`.ai/tars.toml [secrets]`), which overrides the profile field by field. A command that needs
+// a ref that no layer declared FAILS LOUDLY naming the field (no mute fallback).
 //
-// DEFAULTS NEUTROS: nada de "pablo" nem "dotfiles" — o nome do projeto vem do diretorio.
+// NEUTRAL DEFAULTS: no "pablo" nor "dotfiles" — the project name comes from the directory.
 //
-// NUNCA imprime valor de segredo — nem em erro, nem em log, nem em teste. O que sai e' o
-// NOME da chave e o CAMINHO do arquivo.
+// NEVER prints a secret value — not in an error, not in a log, not in a test. What comes out is the
+// key NAME and the file PATH.
 //
-// Uso:
-//   tars secrets refresh               # regenera a chave e o cache pelo 1Password
-//   tars secrets exec -- <cmd...>      # roda <cmd> com o cache decifrado no env
-//   tars secrets check                 # julga o estado (nao abre o cofre)
+// Usage:
+//   tars secrets refresh               # regenerates the key and the cache via 1Password
+//   tars secrets exec -- <cmd...>      # runs <cmd> with the decrypted cache in the env
+//   tars secrets check                 # judges the state (does not open the vault)
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -41,54 +41,54 @@ import { fileURLToPath } from 'node:url'
 import { actor } from './tars-actor.mjs'
 import { isCompiledBun } from './tars-runtime.mjs'
 import { parseToml } from './tars-sync.mjs'
-// O scan RAPIDO do doctor (so' env e rc) reusa os MESMOS padroes do `secrets scan` — um lugar
-// so' decide o que e' segredo (R3).
+// The doctor's FAST scan (only env and rc) reuses the SAME patterns as `secrets scan` — a single place
+// decides what is a secret (R3).
 import { findSecretsIds } from './secrets-patterns.mjs'
 
 /**
- * O helper que materializa o env RESOLVIDO pelo `op run` como JSON (porte do
- * `secrets-inject.mjs` do segtools). NAO e' ponto de entrada: quem o roda e' o `op run`.
+ * The helper that materializes the env RESOLVED by `op run` as JSON (port of segtools'
+ * `secrets-inject.mjs`). NOT an entry point: whoever runs it is `op run`.
  */
 const INJECT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'tars-secrets-inject.mjs')
 /**
- * Como reexecutar o helper. No binario, `process.execPath` e' o proprio `tars` e o `.mjs` so'
- * existe no `/$bunfs/` embutido: rodar `<tars> <INJECT>` falhava sempre (BUG-23, Kerr).
+ * How to re-execute the helper. In the binary, `process.execPath` is `tars` itself and the `.mjs` only
+ * exists in the embedded `/$bunfs/`: running `<tars> <INJECT>` always failed (BUG-23, Kerr).
  */
 export const comandoInject = (compiled = isCompiledBun()) =>
   compiled ? [process.execPath, '__secrets-inject'] : [process.execPath, INJECT]
 
-/** Os dois escopos da chave age: a do projeto (vem do cofre) ou a da MAQUINA (gerada aqui). */
+/** The two age key scopes: the project's (comes from the vault) or the MACHINE's (generated here). */
 export const ESCOPOS = ['project', 'machine']
 /**
- * O binario do `op`. `TARS_SECRETS_OP` e' o SEAM de teste (mesmo espirito do
- * `SEGTOOLS_OP_BIN` do segtools): trocar o PATH nao basta no Windows — o libuv acha o
- * `op.exe` de verdade antes de qualquer `.cmd` do stub, e o teste abriria o cofre real.
+ * The `op` binary. `TARS_SECRETS_OP` is the test SEAM (same spirit as segtools'
+ * `SEGTOOLS_OP_BIN`): changing PATH is not enough on Windows — libuv finds the
+ * real `op.exe` before any stub `.cmd`, and the test would open the real vault.
  */
 const opBin = () => process.env.TARS_SECRETS_OP || 'op'
 
-/** De ONDE sai o segredo — sem fallback entre as duas: declarar e' obrigatorio. */
+/** WHERE the secret comes from — no fallback between the two: declaring is mandatory. */
 export const FONTES = ['automation', 'owner']
-/** Arquivos de env que NUNCA chegam ao filho (nem o caminho da identidade age). */
+/** Env vars that NEVER reach the child (nor the age identity path). */
 export const ENV_PROIBIDO = ['OP_SERVICE_ACCOUNT_TOKEN', 'OP_CONNECT_HOST', 'OP_CONNECT_TOKEN', 'SOPS_AGE_KEY']
 
-/** Erro de CONFIGURACAO/ambiente: falha alta (exit != 0), nunca "modo degradado". */
+/** CONFIGURATION/environment error: loud failure (exit != 0), never "degraded mode". */
 export class ErroConfig extends Error {}
 
-// --- REDIGE: o erro do `op`/`sops` APARECE, o valor NUNCA ------------------------------
-// Enquanto o processo roda, alguns valores de segredo estao em memoria (o token da service
-// account, os valores decifrados do cache, a identidade no ambiente). Eles entram aqui para
-// uma unica coisa: se um deles reaparecer no stderr de uma ferramenta, sai `***`. NAO e'
-// lista de leitura nem de log — nada e' impresso A PARTIR dela.
+// --- REDACT: the `op`/`sops` error APPEARS, the value NEVER ------------------------------
+// While the process runs, some secret values are in memory (the service account token,
+// the decrypted cache values, the identity in the environment). They enter here for
+// one thing only: if one of them reappears in a tool's stderr, it comes out as `***`. It is NOT a
+// read or log list — nothing is printed FROM it.
 const conhecidos = new Set()
 /**
- * Registra um valor para redacao. O piso de 4 caracteres nao e' estetica: abaixo disso o
- * valor nao tem entropia (um `x`, um `1`) e trocar toda ocorrencia mutilaria a mensagem
- * sem esconder segredo nenhum.
+ * Registers a value for redaction. The 4-character floor is not aesthetics: below that the
+ * value has no entropy (an `x`, a `1`) and replacing every occurrence would mutilate the message
+ * without hiding any secret.
  */
 export function registra(v) {
   if (typeof v === 'string' && v.length >= 4) conhecidos.add(v)
 }
-/** Troca todo valor de segredo conhecido por `***`. Usado em stderr e em mensagem de erro. */
+/** Replaces every known secret value with `***`. Used in stderr and in error messages. */
 export function redige(texto = '') {
   let out = String(texto)
   for (const s of conhecidos) out = out.split(s).join('***')
@@ -96,9 +96,9 @@ export function redige(texto = '') {
 }
 
 /**
- * Toda referencia que vai para o `op` tem de ser `op://...` e e' conferida AQUI, antes do
- * spawn. Referencia invalida NAO e' ecoada: o argumento pode ser o segredo no lugar errado,
- * e a mensagem de erro nao pode virar o vazamento que ela denuncia.
+ * Every reference that goes to `op` must be `op://...` and is checked HERE, before the
+ * spawn. An invalid reference is NOT echoed: the argument may be the secret in the wrong place,
+ * and the error message cannot become the leak it denounces.
  */
 export function validaRef(ref) {
   if (!/^op:\/\/\S+$/.test(String(ref ?? ''))) {
@@ -108,14 +108,14 @@ export function validaRef(ref) {
 }
 
 /**
- * O UNICO caminho para o `op` e o `sops` (e o `age-keygen`). Tres coisas que nao podem ficar
- * espalhadas por call site (R3):
- *   1) toda ref `op://` do argv e' validada ANTES de chamar;
- *   2) o STDERR volta REDIGIDO — o erro aparece, o valor vira `***`. Nunca `>/dev/null`, que
- *      esconderia a causa junto com o valor. O stdout NAO e' redigido de proposito: e' por
- *      ele que passa o material cifrado do `sops --encrypt` e a saida de `age-keygen -y`;
- *      redigir ali corromperia o dado (e nenhum segredo em claro passa por stdout por desenho);
- *   3) sem shell: argv de verdade, nada reinterpretado.
+ * The ONLY path to `op` and `sops` (and `age-keygen`). Three things that cannot be
+ * scattered across call sites (R3):
+ *   1) every `op://` ref in argv is validated BEFORE calling;
+ *   2) STDERR comes back REDACTED — the error appears, the value becomes `***`. Never `>/dev/null`, which
+ *      would hide the cause along with the value. stdout is NOT redacted on purpose: it is through
+ *      it that the encrypted material of `sops --encrypt` and the output of `age-keygen -y` pass;
+ *      redacting there would corrupt the data (and no clear-text secret goes through stdout by design);
+ *   3) no shell: real argv, nothing reinterpreted.
  */
 export function roda(bin, args, { env = process.env, cwd } = {}) {
   for (const a of args) {
@@ -123,17 +123,17 @@ export function roda(bin, args, { env = process.env, cwd } = {}) {
   }
   registra(env.OP_SERVICE_ACCOUNT_TOKEN)
   registra(env.SOPS_AGE_KEY)
-  // `cwd` existe por um caso so': o `sops updatekeys` descobre o `.sops.yaml` subindo a partir
-  // do diretorio de trabalho (nao do arquivo), e a recifra precisa achar o manifesto do projeto.
+  // `cwd` exists for one case only: `sops updatekeys` finds `.sops.yaml` by walking up from
+  // the working directory (not the file's), and the re-encryption needs to find the project manifest.
   const r = spawnSync(bin, args, { env, encoding: 'utf8', ...(cwd ? { cwd } : {}) })
   if (r.stderr) r.stderr = redige(r.stderr)
   return r
 }
 
 /**
- * Chama o `op`. No Windows um `.cmd`/`.bat` (shim, comum quando o `op` vem por npm) NAO e'
- * executavel por CreateProcess: precisa do `cmd.exe`. O binario de verdade roda direto — so'
- * o shim paga o shell.
+ * Calls `op`. On Windows a `.cmd`/`.bat` (shim, common when `op` comes via npm) is NOT
+ * executable by CreateProcess: it needs `cmd.exe`. The real binary runs directly — only
+ * the shim pays for the shell.
  */
 export function spawnOp(args, env) {
   const bin = opBin()
@@ -142,39 +142,39 @@ export function spawnOp(args, env) {
 }
 
 /**
- * Os campos da config, com a UNICA coisa que os distingue: `ref: true` = guarda uma REFERENCIA
- * `op://` (identidade — nenhuma camada embutida a declara); `padrao(dir)` = caminho LOCAL
- * embutido. A tabela e' a SSOT do merge: acrescentar campo e' acrescentar linha aqui (R3).
+ * The config fields, with the ONLY thing that distinguishes them: `ref: true` = holds an `op://`
+ * REFERENCE (identity — no embedded layer declares it); `padrao(dir)` = embedded LOCAL
+ * path. The table is the SSOT of the merge: adding a field is adding a line here (R3).
  */
 export const CAMPOS = {
-  age_key_ref: { ref: true }, // a chave age do projeto no cofre
-  bot: { ref: true }, // a identidade de automacao no cofre
-  allowed_signers: { ref: true }, // o allowed_signers da assinatura de commit no cofre
+  age_key_ref: { ref: true }, // the project's age key in the vault
+  bot: { ref: true }, // the automation identity in the vault
+  allowed_signers: { ref: true }, // the commit signing allowed_signers in the vault
   age_key_file: { padrao: (dir) => path.join(dir, 'age.key') },
   cache_file: { padrao: (dir) => path.join(dir, 'secrets.sops.json') },
   template: { padrao: (dir) => path.join(dir, 'secrets.tpl') },
   token_file: { padrao: (dir) => path.join(dir, 'op-token') },
-  // A data de vencimento do token (`AAAA-MM-DD`): nem ref nem caminho — um FATO do token, que
-  // ganha o merge campo a campo de graca por estar nesta tabela. Ausente = `sem data` no check.
+  // The token expiry date (`AAAA-MM-DD`): neither ref nor path — a FACT of the token, which
+  // gets the field-by-field merge for free by being in this table. Missing = `sem data` in check.
   token_expires: {},
-  // COMO a identidade entra no cofre (`ESTRATEGIAS_COFRE`): nem ref nem caminho — a escolha da
-  // estrategia de escrita. Ausente = `template`, o caminho de hoje.
+  // HOW the identity enters the vault (`ESTRATEGIAS_COFRE`): neither ref nor path — the choice of the
+  // write strategy. Missing = `template`, today's path.
   age_key_write: {},
-  // Quantos dias o cache pode envelhecer antes do `doctor` avisar (S3/dev.9). Ausente = 30:
-  // um cache que ninguem recifra ha' um mes carrega a chave que o cofre ja' pode ter trocado.
+  // How many days the cache can age before `doctor` warns (S3/dev.9). Missing = 30:
+  // a cache nobody re-encrypts for a month carries the key the vault may already have swapped.
   cache_max_dias: {},
-  // `git_credential` (dev.19): o NOME da chave do cache que guarda o PAT, e a LISTA de HOSTS
-  // (separados por virgula) para os quais o helper a ENTREGA. Sem a lista declarada o helper
-  // nao entrega para host NENHUM — a negacao e' o default, e um host a mais so' entra por
-  // declaracao explicita do dono. Ver `respostaCredential`.
+  // `git_credential` (dev.19): the NAME of the cache key that holds the PAT, and the LIST of HOSTS
+  // (comma separated) to which the helper DELIVERS it. Without the list declared the helper
+  // delivers to NO host — denial is the default, and one more host only enters by
+  // the owner's explicit declaration. See `respostaCredential`.
   git_credential: {},
   git_hosts: {},
 }
 
-/** As camadas, da mais fraca para a mais forte. A ordem E' o merge (campo a campo). */
+/** The layers, from weakest to strongest. The order IS the merge (field by field). */
 export const CAMADAS = ['embutido', 'perfil', 'projeto']
 
-/** A BASE da config do usuario: `TARS_SECRETS_DIR` troca tudo (o teste aponta para um tmpfs). */
+/** The user config BASE: `TARS_SECRETS_DIR` overrides everything (the test points to a tmpfs). */
 export function baseConfig({ env = process.env, platform = process.platform } = {}) {
   return (
     env.TARS_SECRETS_DIR ||
@@ -185,26 +185,26 @@ export function baseConfig({ env = process.env, platform = process.platform } = 
 }
 
 /**
- * Onde moram chave, cache, template e token quando o projeto nao declara caminho. Um lugar
- * so' (R3): o nome do projeto e' o diretorio — nada de constante com nome de pessoa.
+ * Where the key, cache, template and token live when the project does not declare a path. A single
+ * place (R3): the project name is the directory — no constant with a person's name.
  */
 export function configDir({ project = process.cwd(), env = process.env, nome = nomeDoProjeto(project) } = {}) {
   const base = baseConfig({ env })
   const novo = path.join(base, nome)
   if (fs.existsSync(novo)) return novo
-  // Quem ja' tinha o cache pela pasta (ex.: `/workspace` no container) continua achando-o, e a
-  // worktree acha o do checkout PRINCIPAL (Kerr, 01/11: cada um resolvia um diretorio).
+  // Whoever already had the cache by the folder (e.g. `/workspace` in the container) keeps finding it, and the
+  // worktree finds the MAIN checkout's one (Kerr, 01/11: each resolved a directory).
   const pastas = [path.resolve(project), raizPrincipal(project)].filter(Boolean)
   const legado = pastas.map((p) => path.join(base, path.basename(p))).find((d) => fs.existsSync(d))
   return legado ?? novo
 }
 
 /**
- * O nome do projeto e' o do REPO, nao o da pasta: worktree e container (`/workspace`) apontavam
- * para outro diretorio de segredos (Kerr, 01/11). Ordem: remote `origin`, raiz do checkout
- * principal (worktree), pasta.
+ * The project name is the REPO's, not the folder's: worktree and container (`/workspace`) pointed
+ * to another secrets directory (Kerr, 01/11). Order: `origin` remote, main checkout
+ * root (worktree), folder.
  */
-/** Raiz do checkout principal (numa worktree, o repo de onde ela saiu); null fora de git. */
+/** Root of the main checkout (in a worktree, the repo it came from); null outside git. */
 export function raizPrincipal(project, { spawn = spawnSync } = {}) {
   const r = spawn('git', ['-C', project, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' })
   return r.status === 0 && String(r.stdout).trim() ? path.dirname(String(r.stdout).trim()) : null
@@ -222,15 +222,15 @@ export function nomeDoProjeto(project, { spawn = spawnSync } = {}) {
   return path.basename(path.resolve(project))
 }
 
-/** O PERFIL do usuario: FORA de repo (o projeto nunca o versiona), um por maquina. */
+/** The user PROFILE: OUTSIDE the repo (the project never versions it), one per machine. */
 export function perfilFile({ env = process.env, platform = process.platform } = {}) {
   return path.join(baseConfig({ env, platform }), 'profile.toml')
 }
 
 /**
- * Le o perfil do usuario. Ausente = `{}` (nao e' erro: quem exige uma ref e' o comando que
- * precisa dela). A tabela mora em `[secrets]`, igual a do projeto — assim o perfil pode
- * crescer para outras secoes sem colidir.
+ * Reads the user profile. Missing = `{}` (not an error: whoever requires a ref is the command that
+ * needs it). The table lives in `[secrets]`, like the project's — so the profile can
+ * grow into other sections without colliding.
  */
 export function lerPerfil({ env = process.env, fs: fsm = fs } = {}) {
   const f = perfilFile({ env })
@@ -243,10 +243,10 @@ export function lerPerfil({ env = process.env, fs: fsm = fs } = {}) {
 }
 
 /**
- * Um PADRAO de ref por PROJETO (`<campo>_pattern`): o unico placeholder e' `{projeto}`,
- * resolvido pelo nome do diretorio do projeto. Sem o placeholder o padrao nao distingue
- * projeto nenhum — todos dividiriam a MESMA chave, e o erro so' apareceria longe (uma
- * chave compartilhada que ninguem percebe). Por isso aqui e' falha ALTA (R4).
+ * A ref PATTERN per PROJECT (`<campo>_pattern`): the only placeholder is `{projeto}`,
+ * resolved by the project directory name. Without the placeholder the pattern does not distinguish
+ * any project — all would share the SAME key, and the error would only appear far away (a
+ * shared key nobody notices). That is why here it is a LOUD failure (R4).
  */
 export function expandePadrao(campo, padrao, nomeProjeto) {
   if (!String(padrao).includes('{projeto}')) {
@@ -258,19 +258,19 @@ export function expandePadrao(campo, padrao, nomeProjeto) {
 }
 
 /**
- * O MERGE, campo a campo, num lugar so'. Para cada campo vale a camada mais forte que o
- * declara (projeto > perfil > embutido) e fica gravada a ORIGEM (`_origem`) — e' o que o
- * `check` mostra e o que permite a mensagem de ref ausente nomear as tres camadas.
+ * THE MERGE, field by field, in a single place. For each field the strongest layer that
+ * declares it wins (projeto > perfil > embutido) and the ORIGIN (`_origem`) is recorded — it is what
+ * `check` shows and what lets the missing-ref message name the three layers.
  *
- * Um campo de REF que nenhuma camada declara PRONTO pode vir de um padrao por projeto
- * (`<campo>_pattern`, tipicamente no perfil): a ref e' gerada com o `{projeto}` do `dir`, e
- * a origem gravada e' `perfil(padrao)` (ou `projeto(padrao)`). A ref pronta SEMPRE vence o
- * padrao; o projeto SEMPRE vence o perfil.
+ * A REF field that no layer declares READY can come from a per-project pattern
+ * (`<campo>_pattern`, typically in the profile): the ref is generated with the `dir`'s `{projeto}`, and
+ * the recorded origin is `perfil(padrao)` (or `projeto(padrao)`). A ready ref ALWAYS beats the
+ * pattern; the project ALWAYS beats the profile.
  *
- * EXCECAO: `key_scope=machine` IGNORA o padrao de `age_key_ref` (de QUALQUER camada). A chave
- * da maquina e' GERADA aqui — nao ha' ref a expandir, e um padrao que so' existe para nomear
- * uma ref no cofre nao pode virar "declaracao" que o proprio `check` reprova depois. So' uma
- * ref PRONTA (projeto ou perfil) e' declaracao em machine — e o `lerConfig` a recusa.
+ * EXCEPTION: `key_scope=machine` IGNORES the `age_key_ref` pattern (from ANY layer). The machine's
+ * key is GENERATED here — there is no ref to expand, and a pattern that only exists to name
+ * a vault ref cannot become a "declaration" that `check` itself rejects later. Only a
+ * READY ref (project or profile) is a declaration in machine — and `lerConfig` rejects it.
  */
 function resolve(projeto, perfil, dir, nomeProjeto, key_scope) {
   const cfg = { _origem: {} }
@@ -304,7 +304,7 @@ function resolve(projeto, perfil, dir, nomeProjeto, key_scope) {
   return cfg
 }
 
-/** A ref `op://` do campo, vinda de QUALQUER camada — ausente GRITA nomeando o campo. */
+/** The field's `op://` ref, from ANY layer — missing SHOUTS naming the field. */
 function exigeRef(cfg, campo, env = process.env) {
   if (!cfg[campo]) {
     throw new ErroConfig(
@@ -315,9 +315,9 @@ function exigeRef(cfg, campo, env = process.env) {
 }
 
 /**
- * Valida a tabela `[secrets]` e resolve os caminhos. TODA regra do desenho mora aqui (uma
- * so'), e cada violacao GRITA nomeando o que faltou (R4) — um `source` ausente nao pode
- * virar "usa o que der".
+ * Validates the `[secrets]` table and resolves the paths. EVERY design rule lives here (a single
+ * one), and each violation SHOUTS naming what is missing (R4) — a missing `source` cannot
+ * become "use whatever works".
  */
 export function lerConfig(secrets = {}, { project = process.cwd(), env = process.env, perfil, identityBot = null } = {}) {
   const dir = configDir({ project, env })
@@ -326,8 +326,8 @@ export function lerConfig(secrets = {}, { project = process.cwd(), env = process
   if (!ESCOPOS.includes(key_scope)) {
     throw new ErroConfig(`[secrets] key_scope invalido: '${key_scope}' (use ${ESCOPOS.join(' | ')})`)
   }
-  // `source` NAO tem default: escolher por conta propria seria decidir se o cofre abre de
-  // forma NAO INTERATIVA (automation) ou com a mao do dono (owner) — e' decisao, nao default.
+  // `source` has NO default: choosing on our own would decide whether the vault opens
+  // NON-INTERACTIVELY (automation) or with the owner's hand (owner) — a decision, not a default.
   if (!secrets.source) {
     throw new ErroConfig(`[secrets] source e' OBRIGATORIO (use ${FONTES.join(' | ')}; nao ha' fallback entre as fontes)`)
   }
@@ -336,45 +336,45 @@ export function lerConfig(secrets = {}, { project = process.cwd(), env = process
   }
   const cfg = resolve(secrets, emPerfil, dir, path.basename(dir), key_scope)
   const sops_config = secrets.sops_config ?? null
-  // A ref da chave vem de QUALQUER camada (ref pronta OU padrao por projeto), mas nunca do
-  // template (ver `confereTemplate`).
+  // The key ref comes from ANY layer (ready ref OR per-project pattern), but never from the
+  // template (see `confereTemplate`).
   if (key_scope === 'project') exigeRef(cfg, 'age_key_ref', env)
-  // Em machine o PADRAO e' ignorado no merge (ver `resolve`): o que sobra aqui e' declaracao
-  // EXPLICITA de ref (projeto ou perfil) — essa sim e' erro, porque a chave e' gerada na maquina.
+  // In machine the PATTERN is ignored in the merge (see `resolve`): what remains here is an
+  // EXPLICIT ref declaration (project or profile) — that one is an error, because the key is generated on the machine.
   if (key_scope === 'machine' && cfg.age_key_ref) {
     throw new ErroConfig('[secrets] key_scope=machine PROIBE age_key_ref: a chave e\' gerada NA MAQUINA, nunca lida do cofre')
   }
-  // Um `.sops.yaml` VERSIONADO com escopo de maquina seria uma segunda fonte de verdade: a
-  // receita de cifra viajaria no git e a chave local nao a explicaria. Recusa alta.
+  // A VERSIONED `.sops.yaml` with machine scope would be a second source of truth: the
+  // encryption recipe would travel in git and the local key would not explain it. Loud refusal.
   if (key_scope === 'machine' && sops_config) {
     throw new ErroConfig('[secrets] key_scope=machine PROIBE sops_config versionado (a receita mora so\' na chave gerada aqui)')
   }
   for (const campo of Object.keys(CAMPOS)) {
     if (CAMPOS[campo].ref && cfg[campo]) validaRef(cfg[campo])
   }
-  // A estrategia de escrita no cofre e' escolha DECLARADA: um nome fora da lista falharia longe,
-  // no meio da rotacao, ja' com o cofre aberto — entao a lista e' conferida aqui (R4).
+  // The vault write strategy is a DECLARED choice: a name outside the list would fail far away,
+  // midway through the rotation, with the vault already open — so the list is checked here (R4).
   if (cfg.age_key_write && !Object.keys(ESTRATEGIAS_COFRE).includes(cfg.age_key_write)) {
     throw new ErroConfig(
       `[secrets] age_key_write invalido: '${cfg.age_key_write}' (use ${Object.keys(ESTRATEGIAS_COFRE).join(' | ')})`,
     )
   }
-  // `sops_files` e' a LISTA de arquivos versionados a recifrar na rotacao (glob, relativo ao
-  // PROJETO). Nao e' ref nem caminho local: ganha tratamento proprio, como o `sops_config`.
+  // `sops_files` is the LIST of versioned files to re-encrypt in the rotation (glob, relative to the
+  // PROJECT). It is neither ref nor local path: it gets its own treatment, like `sops_config`.
   const sops_files = secrets.sops_files ?? null
   const projetoAbs = path.resolve(project)
-  // O bloco `[secrets]` que o `init` escreve carrega a PROCEDENCIA: e' ela que deixa o `init`
-  // ver o que ELE ja' montou, em vez de comparar com a config resolvida (que mistura perfil e
-  // padroes). Nao e' campo de comportamento: nenhum caminho de execucao a le'.
+  // The `[secrets]` block that `init` writes carries the PROVENANCE: it is what lets `init`
+  // see what IT already assembled, instead of comparing with the resolved config (which mixes profile and
+  // patterns). It is not a behavior field: no execution path reads it.
   const gerado = secrets.gerado ?? null
-  // O `template` e' o unico campo que a tabela DO PROJETO declara com caminho proprio e relativo
-  // (o resto dos caminhos so' nasce do padrao embutido, que ja' devolve absoluto): sem isto, um
-  // `template = "config/secrets.tpl"` dependeria do diretorio de trabalho — funcionaria da raiz
-  // e falharia de um subdiretorio, longe da causa (R4). Absoluto e `~` passam intactos.
+  // `template` is the only field that the PROJECT table declares with its own relative path
+  // (the rest of the paths only come from the embedded default, which already returns absolute): without this, a
+  // `template = "config/secrets.tpl"` would depend on the working directory — it would work from the root
+  // and fail from a subdirectory, far from the cause (R4). Absolute and `~` pass intact.
   if (secrets.template !== undefined && secrets.template !== null) {
     cfg.template = caminhoDoProjeto(secrets.template, projetoAbs)
   }
-  // O bot da identidade mora em `[identity].bot`; o refs dizia "nenhum" com ele declarado (Kerr, 01/11).
+  // The identity bot lives in `[identity].bot`; refs said "nenhum" with it declared (Kerr, 01/11).
   if (!cfg.bot && identityBot) {
     cfg.bot = identityBot
     cfg._origem = { ...(cfg._origem ?? {}), bot: 'identity' }
@@ -383,9 +383,9 @@ export function lerConfig(secrets = {}, { project = process.cwd(), env = process
 }
 
 /**
- * Quem pode abrir o cofre. `automation` le' o token da service account do ARQUIVO declarado;
- * `owner` so' a sessao do app 1Password — e por isso EXIGE mao humana: com ator=agent ou sem
- * TTY nao ha' sessao para usar, e fingir que ha' falharia longe da causa (R4).
+ * Who can open the vault. `automation` reads the service account token from the DECLARED file;
+ * `owner` only the 1Password app session — and that is why it REQUIRES a human hand: with ator=agent or without
+ * a TTY there is no session to use, and pretending there is would fail far from the cause (R4).
  */
 export function podeAbrirCofre(cfg, { env = process.env, tty = process.stdin.isTTY } = {}) {
   if (cfg.source !== 'owner') return
@@ -397,7 +397,7 @@ export function podeAbrirCofre(cfg, { env = process.env, tty = process.stdin.isT
   }
 }
 
-/** O token da service account: arquivo do dono. Ausente/vazio = falha ALTA, nunca "segue sem". */
+/** The service account token: owner's file. Missing/empty = LOUD failure, never "goes on without". */
 export function lerToken(cfg, { fs: fsm = fs } = {}) {
   if (!fsm.existsSync(cfg.token_file)) {
     throw new ErroConfig(
@@ -407,16 +407,16 @@ export function lerToken(cfg, { fs: fsm = fs } = {}) {
   }
   const token = fsm.readFileSync(cfg.token_file, 'utf8').trim()
   if (!token) throw new ErroConfig(`[secrets] token VAZIO em ${cfg.token_file}`)
-  registra(token) // se o `op` cuspir o token no stderr, sai `***`
+  registra(token) // if `op` spits the token on stderr, it comes out as `***`
   return token
 }
 
 /**
- * O ambiente com que o `op` e' SPAWNADO: token da SA (automation) e Connect FORA — ele FALHA
- * em vez de cair num Connect inexistente. Em `automation` o desbloqueio por biometria e'
- * FORCADO a `false`: nao ha' dono nem dedo na frente do leitor nesse caminho, e deixa-lo
- * ligado faria o `op` pedir a mao humana — falha longe da causa. Com `owner` NADA e' forcado:
- * a sessao do app e' do dono, e a biometria e' escolha dele.
+ * The environment with which `op` is SPAWNED: SA token (automation) and Connect OUT — it FAILS
+ * instead of falling back to a nonexistent Connect. In `automation` biometric unlock is
+ * FORCED to `false`: there is no owner nor finger in front of the reader on this path, and leaving it
+ * on would make `op` ask for a human hand — failure far from the cause. With `owner` NOTHING is forced:
+ * the app session is the owner's, and biometrics is his choice.
  */
 export function envDoCofre(cfg, base = process.env) {
   const env = { ...base }
@@ -429,7 +429,7 @@ export function envDoCofre(cfg, base = process.env) {
   return env
 }
 
-/** 0600 de verdade: no Windows a ACL e' que manda (`chmod` de la' nao protege nada). */
+/** Real 0600: on Windows the ACL rules (`chmod` from there protects nothing). */
 export function protegeArquivo(file) {
   if (process.platform !== 'win32') {
     fs.chmodSync(file, 0o600)
@@ -441,7 +441,7 @@ export function protegeArquivo(file) {
   }
 }
 
-/** O recipient da chave age (`age-keygen -y`) — o que o sops usa para cifrar o cache. */
+/** The age key recipient (`age-keygen -y`) — what sops uses to encrypt the cache. */
 export function recipient(keyFile) {
   const r = roda('age-keygen', ['-y', keyFile])
   if (r.status !== 0 || !r.stdout.trim()) {
@@ -451,20 +451,20 @@ export function recipient(keyFile) {
 }
 
 /**
- * A chave do escopo. `machine`: gerada AQUI e, se ja' existe, nao se refaz (a chave local e' a
- * fonte — reabrir o cofre por ela seria a segunda fonte de verdade). `project`: vem do cofre e
- * e' lida EM TODA execucao do refresh — o `existsSync` NAO vale aqui: a chave no 1Password pode
- * ter trocado (rotacao, outra maquina), e um return antecipado manteria o cache cifrado para um
- * recipient que nao existe mais — falha longe da causa, na proxima decifra.
+ * The scope key. `machine`: generated HERE and, if it already exists, not redone (the local key is the
+ * source — reopening the vault for it would be the second source of truth). `project`: comes from the vault and
+ * is read ON EVERY refresh run — `existsSync` does NOT apply here: the key in 1Password may
+ * have been swapped (rotation, another machine), and an early return would keep the cache encrypted for a
+ * recipient that no longer exists — failure far from the cause, on the next decryption.
  *
- * O `op read` escreve num TEMPORARIO 0600 ao lado da chave e so' o rename (se ok) a substitui:
- * a chave atual nunca some nem fica meio-escrita se o `op` falhar.
+ * `op read` writes to a 0600 TEMP file next to the key and only the rename (if ok) replaces it:
+ * the current key never vanishes nor is left half-written if `op` fails.
  */
 function garanteChave(cfg, env = process.env) {
   if (cfg.key_scope === 'machine') {
     if (fs.existsSync(cfg.age_key_file)) return
     fs.mkdirSync(path.dirname(cfg.age_key_file), { recursive: true, mode: 0o700 })
-    // `age-keygen` herda o umask: o 0600 e' explicito logo depois.
+    // `age-keygen` inherits the umask: the 0600 is explicit right after.
     const r = roda('age-keygen', ['-o', cfg.age_key_file])
     if (r.status !== 0) {
       throw new ErroConfig(`[secrets] age-keygen nao gerou a chave da maquina em ${cfg.age_key_file}: ${(r.stderr || r.error?.message || '').trim()}`)
@@ -473,11 +473,11 @@ function garanteChave(cfg, env = process.env) {
     return
   }
   fs.mkdirSync(path.dirname(cfg.age_key_file), { recursive: true, mode: 0o700 })
-  // `--out-file`, NUNCA stdout (ADR-013 do segtools): material de chave em pipe vaza para o
-  // log de quem chamou o `op`. A ref vem de uma das CAMADAS — `validaRef` ja' a conferiu.
+  // `--out-file`, NEVER stdout (segtools' ADR-013): key material in a pipe leaks into the
+  // log of whoever called `op`. The ref comes from one of the LAYERS — `validaRef` already checked it.
   validaRef(cfg.age_key_ref)
   const tmp = `${cfg.age_key_file}.novo`
-  fs.rmSync(tmp, { force: true }) // sobra de um refresh morto no meio nao contamina o leitor
+  fs.rmSync(tmp, { force: true }) // leftover of a refresh killed midway does not contaminate the reader
   try {
     const r = spawnOp(['read', '--out-file', tmp, cfg.age_key_ref], envDoCofre(cfg, env))
     if (r.status !== 0 || !fs.existsSync(tmp)) {
@@ -486,7 +486,7 @@ function garanteChave(cfg, env = process.env) {
       )
     }
     protegeArquivo(tmp)
-    fs.renameSync(tmp, cfg.age_key_file) // troca ATOMICA: a chave atual so' sai com a nova em maos
+    fs.renameSync(tmp, cfg.age_key_file) // ATOMIC swap: the current key only goes when the new one is in hand
   } catch (e) {
     fs.rmSync(tmp, { force: true })
     throw e
@@ -494,26 +494,26 @@ function garanteChave(cfg, env = process.env) {
 }
 
 /**
- * O template e' um env-file do `op run`: o UNICO lugar de segredo e' `KEY=op://...` — a ref
- * como VALOR INTEIRO de uma atribuicao. NAO e' `{{ op://... }}` (o `op run --env-file` entrega
- * ao filho o literal COM as chaves, nao o valor) nem `# op://...` num comentario: o `op run`
- * resolve QUALQUER `op://` do arquivo, entao um comentario viraria segredo a mais no material
- * cifrado. E se o template citar a ref da CHAVE age, a chave entra no cache. Todos REPROVAM.
- * So' `op://` de atribuicao conta — as demais linhas (comentario sem ref, `KEY=x` sem op://)
- * passam. A mensagem cita linha e NOME, nunca o valor.
+ * The template is an `op run` env-file: the ONLY place for a secret is `KEY=op://...` — the ref
+ * as the WHOLE VALUE of an assignment. NOT `{{ op://... }}` (`op run --env-file` delivers
+ * to the child the literal WITH the braces, not the value) nor `# op://...` in a comment: `op run`
+ * resolves ANY `op://` in the file, so a comment would become one more secret in the
+ * encrypted material. And if the template cites the age KEY ref, the key goes into the cache. All REJECT.
+ * Only an assignment `op://` counts — the other lines (comment without ref, `KEY=x` without op://)
+ * pass. The message cites line and NAME, never the value.
  */
 export function confereTemplate(cfg, { fs: fsm = fs } = {}) {
   if (!fsm.existsSync(cfg.template)) return { ok: false, detalhe: `ausente: ${cfg.template}` }
   const txt = fsm.readFileSync(cfg.template, 'utf8')
   const linhas = txt.split(/\r?\n/)
-  // `export KEY=...` recusado: o env-file do `op run` tem UM formato (KISS) — `KEY=valor`. Um
-  // `export` funcionaria por acidente no `op run` e mentiria sobre o formato em todo o resto.
+  // `export KEY=...` refused: the `op run` env-file has ONE format (KISS) — `KEY=valor`. An
+  // `export` would work by accident in `op run` and lie about the format everywhere else.
   const iExport = linhas.findIndex((l) => /^\s*export\s+\S/.test(l))
   if (iExport !== -1) {
     return { ok: false, detalhe: `linha ${iExport + 1}: \`export\` nao e' aceito — use \`KEY=op://...\` (o env-file do \`op run\` tem formato unico)` }
   }
-  // `KEY=op://...`: valor inteiro, opcionalmente entre aspas; o resto da linha (ate o fim) pode
-  // ter espaco — um campo do 1Password pode chama-lo (`op://v/i/private key`).
+  // `KEY=op://...`: whole value, optionally quoted; the rest of the line (to the end) may
+  // have spaces — a 1Password field may be called that (`op://v/i/private key`).
   const refValida = /^\s*[A-Z_][A-Z0-9_]*\s*=\s*"?op:\/\/[^"\r\n]+"?\s*$/
   let achadas = 0
   for (let i = 0; i < linhas.length; i++) {
@@ -535,7 +535,7 @@ export function confereTemplate(cfg, { fs: fsm = fs } = {}) {
   return { ok: true, detalhe: `${achadas} referencia(s) \`op://\` no formato \`KEY=op://...\`` }
 }
 
-/** Escrita ATOMICA (tmp + rename) e 0600: o cache nunca existe meio-escrito. */
+/** ATOMIC write (tmp + rename) and 0600: the cache never exists half-written. */
 function gravaCache(destino, conteudo) {
   fs.mkdirSync(path.dirname(destino), { recursive: true, mode: 0o700 })
   const tmp = `${destino}.novo`
@@ -544,35 +544,35 @@ function gravaCache(destino, conteudo) {
   fs.renameSync(tmp, destino)
 }
 
-// O PID no nome do dir de texto claro e' o que permite ao refresh SEGUINTE decidir se um dir
-// sobrou de um processo que ja' morreu — sem chutar idade e sem apagar o dir de um refresh
-// concorrente (que estaria vivo, e cujo material seria truncado no meio).
+// The PID in the name of the clear-text dir is what lets the NEXT refresh decide whether a dir
+// was left by a process that already died — without guessing age and without deleting the dir of a
+// concurrent refresh (which would be alive, and whose material would be truncated midway).
 const TMP_PREFIX = (pid) => `tars-secrets-${pid}-`
 const TMP_NOME = /^tars-secrets-(\d+)-/
 
 /**
- * Reapa o texto claro que um refresh ANTERIOR deixou para tras (porte do `reapResiduo` do
- * segtools). Existe porque o `finally` do refresh NAO roda quando o processo e' morto no meio
- * (`kill -9`, OOM, reboot do container): o material ficaria em tmp ALEM da vida do dono.
- * A decisao e' por PID, nao por idade: um dir cujo PID ainda existe pode estar sendo escrito
- * AGORA. Nome fora do padrao (esquema antigo, sem PID) NAO e' tocado — nao se sabe de quem e',
- * e apagar o dir de outro processo e' pior do que deixar um arquivo a mais.
+ * Reaps the clear text a PREVIOUS refresh left behind (port of segtools'
+ * `reapResiduo`). It exists because the refresh's `finally` does NOT run when the process is killed midway
+ * (`kill -9`, OOM, container reboot): the material would stay in tmp BEYOND the owner's lifetime.
+ * The decision is by PID, not by age: a dir whose PID still exists may be being written
+ * NOW. A name outside the pattern (old scheme, without PID) is NOT touched — it is unknown whose it is,
+ * and deleting another process's dir is worse than leaving one extra file.
  */
 export function reapResiduo(dir, { fs: fsm = fs } = {}) {
   let nomes
   try {
     nomes = fsm.readdirSync(dir)
   } catch {
-    return // dir indisponivel: nao ha' residuo a limpar
+    return // dir unavailable: there is no residue to clean
   }
   for (const n of nomes) {
     const m = TMP_NOME.exec(n)
     if (!m || Number(m[1]) === process.pid) continue
     let vivo = true
     try {
-      process.kill(Number(m[1]), 0) // sinal 0 = so' checa se existe
+      process.kill(Number(m[1]), 0) // signal 0 = only checks whether it exists
     } catch (e) {
-      vivo = e.code === 'EPERM' // EPERM = existe, mas nao e' nosso
+      vivo = e.code === 'EPERM' // EPERM = it exists, but it is not ours
     }
     if (vivo) continue
     fsm.rmSync(path.join(dir, n), { recursive: true, force: true })
@@ -580,17 +580,17 @@ export function reapResiduo(dir, { fs: fsm = fs } = {}) {
 }
 
 /**
- * `refresh` — o unico que abre o cofre. Ordem: quem pode abrir (owner/automation) -> template
- * -> chave -> `op run` do template -> sops -e para o recipient -> cache. Erros do `op`/`sops`
- * APARECEM redigidos (nada de `>/dev/null 2>&1` escondendo a causa).
+ * `refresh` — the only one that opens the vault. Order: who can open (owner/automation) -> template
+ * -> key -> `op run` of the template -> sops -e to the recipient -> cache. `op`/`sops` errors
+ * APPEAR redacted (no `>/dev/null 2>&1` hiding the cause).
  */
 export function refresh(cfg, { env = process.env, tty = process.stdin.isTTY } = {}) {
   podeAbrirCofre(cfg, { env, tty })
-  // Residuo de refresh MORTO sai antes de criar o proximo: o tmp nao sobrevive a reboot, mas
-  // sobrevive a um `kill` — e o `finally` nao roda nesse caminho.
+  // DEAD refresh residue leaves before creating the next: tmp does not survive a reboot, but
+  // it survives a `kill` — and `finally` does not run on that path.
   reapResiduo(os.tmpdir())
-  // O template e' conferido ANTES de abrir o cofre: um `op://` solto la' dentro so' apareceria
-  // como material a mais no cache (inclusive a chave age), depois de ja' ter gasto cota do 1P.
+  // The template is checked BEFORE opening the vault: a loose `op://` in it would only show up
+  // as one more piece of material in the cache (including the age key), after already spending 1P quota.
   const t = confereTemplate(cfg)
   if (!t.ok) throw new ErroConfig(`[secrets] template reprovado: ${t.detalhe} (${cfg.template})`)
   garanteChave(cfg, env)
@@ -599,11 +599,11 @@ export function refresh(cfg, { env = process.env, tty = process.stdin.isTTY } = 
   const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), TMP_PREFIX(process.pid))), 'secrets.json')
   fs.writeFileSync(tmp, '', { mode: 0o600 })
   try {
-    // `op run` (e NAO `op inject`): o `inject` resolve a referencia DENTRO do texto, e um valor
-    // MULTILINHA quebra o formato — num template dotenv o parser de `KEY=VALUE` trunca no
-    // primeiro \n EM SILENCIO (chave de assinatura quebrada, longe da causa). O `op run` entrega
-    // o valor INTACTO no ambiente do filho, e o helper serializa o env resolvido em JSON — que
-    // e' o unico jeito de a quebra de linha sobreviver ao cache.
+    // `op run` (and NOT `op inject`): `inject` resolves the reference INSIDE the text, and a
+    // MULTILINE value breaks the format — in a dotenv template the `KEY=VALUE` parser truncates at
+    // the first \n SILENTLY (broken signing key, far from the cause). `op run` delivers
+    // the value INTACT in the child's environment, and the helper serializes the resolved env into JSON — which
+    // is the only way for the line break to survive the cache.
     const inj = spawnOp(['run', `--env-file=${cfg.template}`, '--', ...comandoInject(), cfg.template, tmp], envDoCofre(cfg, env))
     if (inj.status !== 0) {
       throw new ErroConfig(
@@ -618,13 +618,13 @@ export function refresh(cfg, { env = process.env, tty = process.stdin.isTTY } = 
     }
     gravaCache(cfg.cache_file, enc.stdout)
   } finally {
-    // O texto claro vive so' aqui: sai do disco em qualquer caminho (sucesso ou erro).
+    // The clear text lives only here: it leaves the disk on any path (success or error).
     fs.rmSync(path.dirname(tmp), { recursive: true, force: true })
   }
   return { cache_file: cfg.cache_file, chaves: Object.keys(decifraMapa(cfg)).length }
 }
 
-/** O env do sops: a identidade vai por ARQUIVO (`SOPS_AGE_KEY_FILE`), nunca pelo ambiente. */
+/** The sops env: the identity goes via a FILE (`SOPS_AGE_KEY_FILE`), never via the environment. */
 export function envComChave(cfg) {
   if (!fs.existsSync(cfg.age_key_file)) {
     throw new ErroConfig(`[secrets] chave age ausente em ${cfg.age_key_file} — rode \`tars secrets refresh\``)
@@ -635,22 +635,22 @@ export function envComChave(cfg) {
   return env
 }
 
-/** Decifra o cache para um MAPA em memoria. Nunca escreve o texto claro em disco. */
+/** Decrypts the cache into an in-memory MAP. Never writes the clear text to disk. */
 export function decifraMapa(cfg) {
   const r = roda('sops', ['--decrypt', '--input-type', 'json', '--output-type', 'json', cfg.cache_file], {
     env: envComChave(cfg),
   })
   if (r.status !== 0) throw new ErroConfig(`[secrets] falha ao decifrar o cache: ${(r.stderr || r.error?.message || '').trim()}`)
   const mapa = Object.fromEntries(Object.entries(JSON.parse(r.stdout || '{}')).map(([k, v]) => [k, String(v)]))
-  // Os valores entram na redacao: daqui pra frente, se um deles reaparecer num stderr, sai `***`.
+  // The values enter the redaction: from here on, if one of them reappears in a stderr, it comes out as `***`.
   for (const v of Object.values(mapa)) registra(v)
   return mapa
 }
 
 /**
- * O env do FILHO: os segredos do cache + o ambiente de quem chamou, MENOS o que aponta para a
- * fonte. Sem isto o filho herda o token da service account e qualquer processo seu abre o
- * cofre inteiro — o cofre deixa de ser o unico caminho.
+ * The CHILD's env: the cache secrets + the caller's environment, MINUS what points to the
+ * source. Without this the child inherits the service account token and any process of it opens the
+ * whole vault — the vault stops being the only path.
  */
 export function envDoFilho(mapa, { env = process.env, cfg } = {}) {
   const out = { ...env, ...mapa }
@@ -661,8 +661,8 @@ export function envDoFilho(mapa, { env = process.env, cfg } = {}) {
 }
 
 /**
- * `--only`: so' os nomes pedidos chegam ao filho. Nome fora do cache grita: filtro que some
- * calado deixaria a ferramenta rodar sem a credencial e falhar longe daqui.
+ * `--only`: only the requested names reach the child. A name outside the cache shouts: a silently
+ * vanishing filter would leave the tool running without the credential and failing far from here.
  */
 export function filtraMapa(mapa, only = null) {
   if (!only) return mapa
@@ -672,9 +672,9 @@ export function filtraMapa(mapa, only = null) {
 }
 
 /**
- * `exec` — decifra em memoria e roda o filho por ARGV (sem shell). Com `shell: true` o Node
- * remontaria a linha numa string e todo metacaractere (`;`, `|`, `$( )`) deixaria de ser DADO
- * e viraria sintaxe — com os segredos ja' no ambiente. Quem precisa de shell pede um.
+ * `exec` — decrypts in memory and runs the child via ARGV (no shell). With `shell: true` Node
+ * would reassemble the line into a string and every metacharacter (`;`, `|`, `$( )`) would stop being DATA
+ * and become syntax — with the secrets already in the environment. Whoever needs a shell asks for one.
  */
 export function exec(cfg, argv, { env = process.env, spawn = spawnSync, only = null } = {}) {
   if (!argv.length) throw new ErroConfig('uso: tars secrets exec -- <cmd> [args]')
@@ -687,9 +687,9 @@ export function exec(cfg, argv, { env = process.env, spawn = spawnSync, only = n
 }
 
 /**
- * O `stdin` do protocolo do git: o `git` manda `chave=valor\n` e NADA de interativo — le' o
- * fd 0 ate' o fim, sem eco e sem TTY. Separado de `leOculto` (que e' a pergunta secreta do
- * dono) porque a natureza e' outra: aqui o texto e' o PEDIDO, nao o segredo.
+ * The git protocol `stdin`: `git` sends `chave=valor\n` and NOTHING interactive — reads
+ * fd 0 to the end, without echo and without a TTY. Separate from `leOculto` (which is the owner's
+ * secret question) because the nature is another: here the text is the REQUEST, not the secret.
  */
 export function leStdin() {
   try {
@@ -700,22 +700,22 @@ export function leStdin() {
 }
 
 /**
- * O subcomando `git-credential` (dev.19): o `git` chama este helper como
- * `tars secrets git-credential <get|store|erase>` e manda os campos do pedido
- * (`protocol=`, `host=`, ...) pelo STDIN, uma linha `chave=valor` cada. O helper responde no
- * stdout o mesmo formato (`username=`, `password=`) — o protocolo esta em
+ * The `git-credential` subcommand (dev.19): `git` calls this helper as
+ * `tars secrets git-credential <get|store|erase>` and sends the request fields
+ * (`protocol=`, `host=`, ...) through STDIN, one `chave=valor` line each. The helper answers on
+ * stdout in the same format (`username=`, `password=`) — the protocol is at
  * https://git-scm.com/docs/gitcredentials#_helper_protocol.
  *
- * O que vale aqui, sem excecao:
- *   1. O PAT sai do CACHE cifrado (`decifraMapa`), nunca do `op` em tempo real: o `git` abre
- *      uma conexao por fetch e nao pode depender de biometria/1Password a cada uma.
- *   2. O host e' conferido CONTRA a lista declarada (`git_hosts`) — host sem declaracao nao
- *      recebe credencial nenhuma (resposta vazia, o `git` decide). A lista e' a unica coisa
- *      entre o cache inteiro e qualquer servidor que peca senha; entrega so' para o declarado.
- *   3. `store`/`erase` sao NO-OP: o cache e' a fonte e nao ha' o que gravar nem apagar por
- *      pedido do `git` (o `erase` de um 401 NAO derruba o cache). Sair 0 e' o contrato.
- *   4. A entrada do `git` NAO e' ecoada em mensagem de erro: e' dado de origem externa, e a
- *      regra e' nao ecoar entrada nao confiavel — o diagnostico cita o HOST, nunca o pedido cru.
+ * What holds here, without exception:
+ *   1. The PAT comes from the ENCRYPTED CACHE (`decifraMapa`), never from `op` in real time: `git` opens
+ *      one connection per fetch and cannot depend on biometrics/1Password for each one.
+ *   2. The host is checked AGAINST the declared list (`git_hosts`) — a host without declaration gets
+ *      no credential at all (empty answer, `git` decides). The list is the only thing
+ *      between the whole cache and any server that asks for a password; it delivers only to the declared one.
+ *   3. `store`/`erase` are NO-OP: the cache is the source and there is nothing to write nor delete at
+ *      the `git`'s request (the `erase` of a 401 does NOT drop the cache). Exiting 0 is the contract.
+ *   4. The `git` input is NOT echoed in error messages: it is externally sourced data, and the
+ *      rule is not to echo untrusted input — the diagnosis cites the HOST, never the raw request.
  */
 export function respostaCredential(cfg, entrada, { mapaLeitor = decifraMapa } = {}) {
   const campos = {}
@@ -727,8 +727,8 @@ export function respostaCredential(cfg, entrada, { mapaLeitor = decifraMapa } = 
     campos[linha.slice(0, i).trim()] = linha.slice(i + 1).trim()
   }
   const host = campos.host || ''
-  // A lista de hosts vem declarada (`git_hosts`), resolvida pelo merge das camadas — nao ha'
-  // default com nome de pessoa. Ausente = lista vazia = entrega para ninguem (negacao default).
+  // The host list comes declared (`git_hosts`), resolved by the layer merge — there is no
+  // default with a person's name. Missing = empty list = delivers to nobody (deny by default).
   const declarados = String(cfg.git_hosts ?? '')
     .split(',')
     .map((h) => h.trim().toLowerCase())
@@ -739,8 +739,8 @@ export function respostaCredential(cfg, entrada, { mapaLeitor = decifraMapa } = 
   if (!cfg.git_credential) {
     throw new ErroConfig('[secrets] `git_hosts` declarado mas `git_credential` (o NOME da chave do cache) nao — sem o nome nao ha o que ler')
   }
-  // A chave no cache e' o NOME (nao uma ref `op://`): o cache e' plano (`KEY=valor`), e o
-  // `refresh` copiou para la' o campo que o template resolveu. Um nome invalido nao e' ecoado.
+  // The cache key is the NAME (not an `op://` ref): the cache is flat (`KEY=valor`), and
+  // `refresh` copied there the field the template resolved. An invalid name is not echoed.
   const nome = String(cfg.git_credential)
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(nome)) {
     throw new ErroConfig('[secrets] git_credential precisa ser um NOME de variavel do cache (valor deliberadamente NAO ecoado)')
@@ -753,14 +753,14 @@ export function respostaCredential(cfg, entrada, { mapaLeitor = decifraMapa } = 
   if (!pat) {
     throw new ErroConfig(`[secrets] \`${nome}\` nao esta' no cache — declare a ref no template e rode \`tars secrets refresh\``)
   }
-  // O formato do protocolo: `username=` + `password=` + linha vazia encerrando.
+  // The protocol format: `username=` + `password=` + empty line terminating.
   return { saida: `username=x-access-token\npassword=${pat}\n\n`, entregue: true, motivo: 'entregue' }
 }
 
 /**
- * O que o `check` acusa no ambiente de quem chama: SO' o que APONTA para a fonte — um token de
- * sessao/SA, um Connect, a identidade age. Um `OP_*` qualquer (ex.: `OP_BILLING`, preferencias
- * do app) nao abre cofre nenhum, e acusa-lo seria ruido que ensina a ignorar a linha.
+ * What `check` flags in the caller's environment: ONLY what POINTS to the source — a session/SA
+ * token, a Connect, the age identity. Any `OP_*` (e.g. `OP_BILLING`, app
+ * preferences) opens no vault, and flagging it would be noise that teaches to ignore the line.
  */
 export const AMBIENTE_ACUSADO = ['OP_SERVICE_ACCOUNT_TOKEN', 'OP_CONNECT_TOKEN', 'OP_CONNECT_HOST', 'SOPS_AGE_KEY']
 
@@ -802,9 +802,9 @@ export function check(cfg, { env = process.env, fs: fsm = fs, decifra = decifraM
     add('chave', modo === 0o600, modo === 0o600 ? '0600' : `modo ${modo.toString(8)} (esperado 600)`)
   }
 
-  // O token e' UMA linha so': o ARQUIVO (source=automation) e a DATA de vencimento sao fatos do
-  // mesmo token. `source=automation` sem o arquivo nao tem refresh, e o unico sintoma seria um
-  // `op` recusando longe da causa — le SO' para saber se esta' VAZIO (nada de conteudo).
+  // The token is a SINGLE line: the FILE (source=automation) and the expiry DATE are facts of the
+  // same token. `source=automation` without the file has no refresh, and the only symptom would be an
+  // `op` refusing far from the cause — reads ONLY to know whether it is EMPTY (no content).
   if (cfg.source === 'automation' || cfg.token_expires) {
     let okToken = true
     let detalheToken = 'sem data'
@@ -825,8 +825,8 @@ export function check(cfg, { env = process.env, fs: fsm = fs, decifra = decifraM
     }
     if (cfg.token_expires) {
       const dias = diasAte(cfg.token_expires)
-      // Vencido FALHA (o token morreu); perto de vencer AVISA (ainda funciona — reprovar aqui
-      // pararia automacao que esta' viva por um fato que ainda nao aconteceu).
+      // Expired FAILS (the token died); near expiry WARNS (it still works — failing here
+      // would stop automation that is alive because of a fact that has not happened yet).
       if (dias < 0) {
         okToken = false
         detalheToken = `vencido em ${cfg.token_expires}`
@@ -836,8 +836,8 @@ export function check(cfg, { env = process.env, fs: fsm = fs, decifra = decifraM
         detalheToken += ` — vence em ${dias} dia(s) (${cfg.token_expires})`
       }
     } else if (okToken) {
-      // Sem `token_expires` a linha DIZ que nao ha' data — "sem data" e' diferente de "esta
-      // tudo certo, nao sei ate' quando". Silencio aqui seria a data que ninguem nota faltar.
+      // Without `token_expires` the line SAYS there is no date — "sem data" is different from "it is
+      // all right, I do not know until when". Silence here would be the date nobody notices missing.
       detalheToken = 'sem data'
     }
     add('token', okToken, detalheToken)
@@ -885,15 +885,15 @@ export function check(cfg, { env = process.env, fs: fsm = fs, decifra = decifraM
   const sujos = envSujoNomes(env)
   add('ambiente', sujos.length === 0, sujos.length ? `variaveis vazando: ${sujos.join(', ')}` : 'sem OP_*/SOPS_AGE_KEY')
 
-  // A ORIGEM de cada ref (embutido | perfil | projeto) — nunca o valor: o que se julga aqui e'
-  // de ONDE a declaracao veio, nao o que ela diz.
+  // The ORIGIN of each ref (embutido | perfil | projeto) — never the value: what is judged here is
+  // WHERE the declaration came from, not what it says.
   const refs = Object.keys(CAMPOS).filter((c) => CAMPOS[c].ref)
   add('refs', true, refs.map((c) => `${c}=${cfg._origem?.[c] ?? 'nenhum'}`).join(' '))
 
   return { ok: linhas.every((l) => l.ok), linhas }
 }
 
-/** Tabela OK/FALHA — o caminho certo de cada linha, nunca um valor. */
+/** OK/FAIL table — the right path for each line, never a value. */
 export function format(r) {
   const largura = Math.max(...r.linhas.map((l) => l.nome.length))
   return [
@@ -903,39 +903,39 @@ export function format(r) {
 }
 
 // --- DOCTOR (S3, dev.9) -------------------------------------------------------------
-// O `tars doctor` de um projeto que declara `[secrets]`/`[identity]` inclui TUDO do `check` e
-// acrescenta so' o que o ATOR e o TEMPO explicam: a idade do cache, o transporte de quem
-// commita (licao 7), o push de quem commita (licao 9) e um scan RAPIDO (env e rc; transcripts
-// e git ficam no `scan` explicito). Tudo aqui e' PURO ou injetavel — o `op` nunca e' aberto.
+// The `tars doctor` of a project that declares `[secrets]`/`[identity]` includes EVERYTHING from `check` and
+// adds only what the ACTOR and TIME explain: the cache age, the transport of whoever
+// commits (lesson 7), the push of whoever commits (lesson 9) and a FAST scan (env and rc; transcripts
+// and git stay in the explicit `scan`). Everything here is PURE or injectable — `op` is never opened.
 
-/** Quantos dias o cache pode envelhecer antes do AVISO (o projeto pode declarar outro). */
+/** How many days the cache can age before the WARNING (the project can declare another). */
 export const CACHE_MAX_DIAS = 30
 
-/** Dias desde a ultima escrita do cache; `null` quando nao ha' cache (o `check` ja' reprova). */
+/** Days since the cache's last write; `null` when there is no cache (`check` already rejects). */
 export function idadeCache(cfg, { fs: fsm = fs, agora = new Date() } = {}) {
   if (!fsm.existsSync(cfg.cache_file)) return null
   return Math.floor((agora.getTime() - fsm.statSync(cfg.cache_file).mtimeMs) / 86400000)
 }
 
-/** O socket do agente SSH do 1Password — o do DONO. Automacao nunca usa este caminho. */
+/** The 1Password SSH agent socket — the OWNER's. Automation never uses this path. */
 export const ehAgente1Password = (sock) => /(^|[\\/])\.1password[\\/]/i.test(String(sock ?? ''))
 
-/** O `oauth_token:` em texto no `hosts.yml` do `gh`: so' a PRESENCA da chave, nunca o valor. */
+/** The clear-text `oauth_token:` in `gh`'s `hosts.yml`: only the key's PRESENCE, never the value. */
 export function ghTokenEmTexto({ env = process.env, fs: fsm = fs } = {}) {
-  // No win32 o `gh` usa o keyring (wincred); o caminho de texto e' o WSL/Linux sem keyring.
+  // On win32 `gh` uses the keyring (wincred); the file path is WSL/Linux without a keyring.
   if (process.platform === 'win32') return false
   const f = path.join(env.HOME || os.homedir(), '.config', 'gh', 'hosts.yml')
   if (!fsm.existsSync(f)) return false
   return fsm.readFileSync(f, 'utf8').split(/\r?\n/).some((l) => /^\s*oauth_token:\s*\S/.test(l))
 }
 
-/** O remote que o doctor julga (default: `origin`); `null` quando o repo nao tem um. */
+/** The remote doctor judges (default: `origin`); `null` when the repo has none. */
 export function remoteDoProjeto({ cwd = process.cwd(), nome = 'origin', git = spawnSync } = {}) {
   const r = git('git', ['remote', 'get-url', nome], { cwd, encoding: 'utf8' })
   return r.status === 0 ? String(r.stdout ?? '').trim() : null
 }
 
-/** `git rev-list @{u}..HEAD` — quantos commits locais ainda nao foram empurrados. */
+/** `git rev-list @{u}..HEAD` — how many local commits have not been pushed yet. */
 export function commitsNaoEmpurrados({ cwd = process.cwd(), git = spawnSync } = {}) {
   const up = git('git', ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}'], { cwd, encoding: 'utf8' })
   if (up.status !== 0) return { semUpstream: true, n: null }
@@ -943,7 +943,7 @@ export function commitsNaoEmpurrados({ cwd = process.cwd(), git = spawnSync } = 
   return { semUpstream: false, n: Number(String(r.stdout ?? '').trim() || 0) }
 }
 
-/** Licao 7: o TRANSPORTE de quem commita. Ator humano nao e' julgado (o transporte e' dele). */
+/** Lesson 7: the TRANSPORT of whoever commits. A human actor is not judged (the transport is his). */
 export function transportePorAtor({ ator, env = process.env, remote = null, ghTexto = false } = {}) {
   if (ator !== 'agent') return { nome: 'transporte', ok: true, detalhe: `ator ${ator} — transporte e' acao do dono` }
   if (/^(ssh:\/\/|git@)/.test(String(remote ?? ''))) {
@@ -958,7 +958,7 @@ export function transportePorAtor({ ator, env = process.env, remote = null, ghTe
   return { nome: 'transporte', ok: true, detalhe: `HTTPS/sem agente do dono${remote ? ` (${remote})` : ''}` }
 }
 
-/** Licao 9: ator agente com commit local nao empurrado (ou sem upstream) = FALHA. */
+/** Lesson 9: agent actor with a local unpushed commit (or without upstream) = FAIL. */
 export function pushPorAtor({ ator, commits } = {}) {
   if (ator !== 'agent') return { nome: 'push', ok: true, detalhe: `ator ${ator} — push so' com o dono presente (licao 9)` }
   if (!commits || commits.semUpstream) return { nome: 'push', ok: false, detalhe: 'branch sem upstream — o commit do agente nao foi empurrado (licao 9)' }
@@ -966,10 +966,10 @@ export function pushPorAtor({ ator, commits } = {}) {
   return { nome: 'push', ok: true, detalhe: 'sem commit local pendente' }
 }
 
-/** Os rc que o scan rapido olha — so' arquivos de shell, nunca transcripts nem git. */
+/** The rc files the fast scan looks at — only shell files, never transcripts nor git. */
 export const RC_FILES = ['.bashrc', '.zshrc', '.profile', '.bash_profile']
 
-/** Licao 5/11: scan RAPIDO — so' env e rc; reporta NOMES, jamais o valor. */
+/** Lesson 5/11: FAST scan — only env and rc; reports NAMES, never the value. */
 export function scanRapido({ env = process.env, fs: fsm = fs } = {}) {
   const alvos = Object.entries(env)
     .filter(([, v]) => findSecretsIds(String(v ?? '')).length)
@@ -983,8 +983,8 @@ export function scanRapido({ env = process.env, fs: fsm = fs } = {}) {
 }
 
 /**
- * O doctor de SEGREDOS: tudo do `check` + idade do cache + transporte/push por ator + scan
- * rapido. Mesma forma do `check` (`{ ok, linhas }`), entao quem ja' consome uma consome a outra.
+ * The SECRETS doctor: everything from `check` + cache age + transport/push per actor + fast
+ * scan. Same shape as `check` (`{ ok, linhas }`), so whoever already consumes one consumes the other.
  */
 export function doctor(cfg, {
   env = process.env,
@@ -1022,15 +1022,17 @@ export function doctor(cfg, {
 }
 
 /**
- * Le a tabela do PROJETO e roda o doctor de segredos. `null` quando o projeto nao declara
- * `[secrets]` nem `[identity]` — sem opt-in, o doctor nao inventa checagem nenhuma. Config
- * invalida vira FALHA (nao excecao): o doctor e' onde o erro precisa APARECER, nao derrubar.
+ * Reads the PROJECT table and runs the secrets doctor. `null` when the project declares neither
+ * `[secrets]` nor `[identity]` — without opt-in, the doctor invents no check at all. Invalid
+ * config becomes FAIL (not exception): doctor is where the error must APPEAR, not crash.
  */
 export function doctorDoProjeto(root, { env = process.env, fs: fsm = fs, ...rest } = {}) {
   const file = path.join(root, '.ai', 'tars.toml')
   if (!fsm.existsSync(file)) return null
   const tabs = parseToml(fsm.readFileSync(file, 'utf8'))
-  if (!tabs.secrets && !tabs.identity) return null
+  // [identity] with only the author of the commits uses no vault: there is no secret to check.
+  const author = Object.keys(tabs.identity ?? {}).every((k) => ['git_email', 'git_name'].includes(k))
+  if (!tabs.secrets && author) return null
   try {
     const cfg = lerConfig(tabs.secrets ?? {}, { project: root, env, identityBot: tabs.identity?.bot })
     return doctor(cfg, { env, fs: fsm, cwd: root, remoteNome: tabs.identity?.remote ?? 'origin', ...rest })
@@ -1040,16 +1042,16 @@ export function doctorDoProjeto(root, { env = process.env, fs: fsm = fs, ...rest
   }
 }
 
-// --- ROTACAO DA CHAVE (rotate) E TROCA DO TOKEN (token set) ---------------------------
-// Duas operacoes do DONO, com a mesma regra de ouro: o SEGREDO nunca passa por argv (ha'
-// `ps`), o estado fica em DISCO para retomar (idempotencia), e nada local muda antes de o
-// cofre confirmar. O `op` de verdade so' e' exercitado pelo dono; aqui tudo passa pelo
-// mesmo `roda`/`spawnOp`, entao o stub de teste cobre o caminho inteiro.
+// --- KEY ROTATION (rotate) AND TOKEN SWAP (token set) ---------------------------
+// Two OWNER operations, with the same golden rule: the SECRET never goes through argv (`ps`
+// exists), the state stays on DISK to resume (idempotency), and nothing local changes before the
+// vault confirms. The real `op` is only exercised by the owner; here everything goes through the
+// same `roda`/`spawnOp`, so the test stub covers the whole path.
 
-/** Quantos dias antes do vencimento o `check` AVISA (nao reprova) que o token vai vencer. */
+/** How many days before expiry `check` WARNS (does not reject) that the token will expire. */
 export const DIAS_AVISO_TOKEN = 14
 
-/** Dias ate' a data `AAAA-MM-DD` (negativo = ja' venceu). Formato invalido GRITA (R4). */
+/** Days until the `AAAA-MM-DD` date (negative = already expired). Invalid format SHOUTS (R4). */
 export function diasAte(data, hoje = new Date()) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(data ?? ''))
   if (!m) throw new ErroConfig(`[secrets] token_expires invalido: '${data}' (use AAAA-MM-DD)`)
@@ -1058,7 +1060,7 @@ export function diasAte(data, hoje = new Date()) {
   return Math.round((alvo - base) / 86400000)
 }
 
-/** O arquivo de ESTADO da rotacao: e' ele que faz `rodar de novo` RETOMAR, nao recomecar. */
+/** The rotation STATE file: it is what makes `run again` RESUME, not restart. */
 export const estadoRotate = (cfg) => path.join(cfg.dir, 'rotate.state')
 
 function leEstado(cfg) {
@@ -1071,7 +1073,7 @@ function leEstado(cfg) {
   }
 }
 
-/** Grava o estado 0600 de forma ATOMICA: um estado meio-escrito mentiria sobre o passo. */
+/** Writes the 0600 state ATOMICALLY: a half-written state would lie about the step. */
 function gravaEstado(cfg, st) {
   const f = estadoRotate(cfg)
   fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 })
@@ -1081,7 +1083,7 @@ function gravaEstado(cfg, st) {
   fs.renameSync(tmp, f)
 }
 
-/** `op://cofre/item/campo` -> o ITEM (para `op item edit`) e o CAMPO a trocar. */
+/** `op://cofre/item/campo` -> the ITEM (for `op item edit`) and the FIELD to swap. */
 export function partesRef(ref) {
   const m = /^op:\/\/([^/]+)\/([^/]+)\/(.+)$/.exec(validaRef(ref))
   if (!m) {
@@ -1090,10 +1092,10 @@ export function partesRef(ref) {
   return { item: `op://${m[1]}/${m[2]}`, campo: m[3] }
 }
 
-/** O conteudo do arquivo da chave (a identidade `AGE-SECRET-KEY-1...`) — nunca ecoado fora. */
+/** The key file content (the `AGE-SECRET-KEY-1...` identity) — never echoed outside. */
 const identidadeDe = (arquivo) => fs.readFileSync(arquivo, 'utf8').trim()
 
-/** Le a resposta [s/N] do TTY (sem eco de segredo: aqui so' entra `s`/`n`). */
+/** Reads the TTY's [s/N] answer (no secret echo: only `s`/`n` come in here). */
 export function perguntaTty(msg) {
   process.stdout.write(`${msg} [s/N] `)
   const b = Buffer.alloc(64)
@@ -1107,7 +1109,7 @@ export function perguntaTty(msg) {
   return r === 's' || r === 'sim' || r === 'y' || r === 'yes'
 }
 
-/** Le um segredo do stdin SEM eco (raw mode): o token novo nunca passa por argv nem por eco. */
+/** Reads a secret from stdin WITHOUT echo (raw mode): the new token never goes through argv nor echo. */
 export function leOculto(msg) {
   process.stdout.write(msg)
   const b = Buffer.alloc(1)
@@ -1142,7 +1144,7 @@ export function leOculto(msg) {
   return pedacos.join('')
 }
 
-/** Um arquivo 0600 dentro de um tmp que morre no `finally`: o material nunca fica para tras. */
+/** A 0600 file inside a tmp that dies in `finally`: the material is never left behind. */
 export function comTmp(nome, conteudo, fn) {
   reapResiduo(os.tmpdir())
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), TMP_PREFIX(process.pid)))
@@ -1156,7 +1158,7 @@ export function comTmp(nome, conteudo, fn) {
   }
 }
 
-/** O item do cofre como JSON (`op item get --format json`) — o que as estrategias de ITEM leem. */
+/** The vault item as JSON (`op item get --format json`) — what the ITEM strategies read. */
 function itemDoCofre(cfg, item, env) {
   const g = spawnOp(['item', 'get', item, '--format', 'json'], envDoCofre(cfg, env))
   if (g.status !== 0) {
@@ -1170,12 +1172,12 @@ function itemDoCofre(cfg, item, env) {
 }
 
 /**
- * O campo do item, gritando quando a ref aponta para um campo que nao existe.
+ * The item field, shouting when the ref points to a field that does not exist.
  *
- * `criar` existe por UM caso: o `import` de um `.env` — ali o campo novo E' o trabalho, e
- * recusar um nome que ainda nao esta' no item tornaria o comando inutil. No caminho da
- * rotacao nada muda: sem `criar`, campo ausente continua falhando alto (uma ref que aponta
- * para o nada nao pode virar escrita silenciosa).
+ * `criar` exists for ONE case: the `import` of a `.env` — there the new field IS the job, and
+ * refusing a name that is not in the item yet would make the command useless. On the rotation
+ * path nothing changes: without `criar`, a missing field keeps failing loudly (a ref that points
+ * to nothing cannot become a silent write).
  */
 function campoDoItem(doc, item, campo, { criar = false } = {}) {
   const alvo = (doc.fields || []).find((f) => f.id === campo || f.label === campo)
@@ -1189,11 +1191,11 @@ function campoDoItem(doc, item, campo, { criar = false } = {}) {
 }
 
 /**
- * Passo 3 — grava a identidade NOVA no item do 1Password. NUNCA por argv: o `op` so' ve o
- * CAMINHO de um template 0600, que morre no `finally`. Se o `op item edit` falhar, o item fica
- * como estava (o `op` e' transacional por item) — nenhum estado intermediario.
+ * Step 3 — writes the NEW identity into the 1Password item. NEVER via argv: `op` only sees the
+ * PATH of a 0600 template, which dies in `finally`. If `op item edit` fails, the item stays
+ * as it was (`op` is transactional per item) — no intermediate state.
  *
- * `template` (DEFAULT): o JSON do item INTEIRO com o campo trocado — o caminho de hoje.
+ * `template` (DEFAULT): the JSON of the WHOLE item with the field swapped — today's path.
  */
 function escreveItem(cfg, ref, identidade, env, opts) {
   const { item, campo } = partesRef(ref)
@@ -1208,9 +1210,9 @@ function escreveItem(cfg, ref, identidade, env, opts) {
 }
 
 /**
- * Passo 3 — `template_parcial`: SO' o campo alterado no template. O item e' lido para conferir
- * que o campo existe (falha alta igual a` de cima), mas o que VOLTA ao cofre e' o minimo: o
- * resto do item nao sai daqui nem volta pela rede.
+ * Step 3 — `template_parcial`: ONLY the changed field in the template. The item is read to check
+ * that the field exists (loud failure like the one above), but what GOES BACK to the vault is the minimum: the
+ * rest of the item neither leaves nor comes back over the network.
  */
 function escreveItemParcial(cfg, ref, identidade, env, opts) {
   const { item, campo } = partesRef(ref)
@@ -1223,7 +1225,7 @@ function escreveItemParcial(cfg, ref, identidade, env, opts) {
   })
 }
 
-/** A ref do DOCUMENTO (`op://cofre/documento`), com ou sem o campo atras — o campo nao se aplica. */
+/** The DOCUMENT ref (`op://cofre/documento`), with or without a field behind it — the field does not apply. */
 export function refDocumento(ref) {
   const m = /^op:\/\/([^/]+)\/([^/]+)(?:\/.+)?$/.exec(validaRef(ref))
   if (!m) throw new ErroConfig('[secrets] a ref do documento precisa de `op://cofre/documento`')
@@ -1231,8 +1233,8 @@ export function refDocumento(ref) {
 }
 
 /**
- * Passo 3 — `documento`: `op document edit <doc> <arquivo>`, com a ref apontando para um
- * DOCUMENTO (sem campo). O valor tambem vai por ARQUIVO 0600, nunca por argv.
+ * Step 3 — `documento`: `op document edit <doc> <arquivo>`, with the ref pointing to a
+ * DOCUMENT (without a field). The value also goes via a 0600 FILE, never via argv.
  */
 function escreveDocumento(cfg, ref, identidade, env) {
   const doc = refDocumento(ref)
@@ -1245,9 +1247,9 @@ function escreveDocumento(cfg, ref, identidade, env) {
 }
 
 /**
- * A ESCRITA no cofre, atras de UMA interface (R3): cada estrategia faz a unica coisa que muda —
- * o jeito de gravar. Quem escolhe e' o campo `age_key_write`, e o default `template` e' o
- * caminho de HOJE, ate' a prova real com o cofre decidir. Nenhuma delas passa o valor por argv.
+ * The WRITE to the vault, behind ONE interface (R3): each strategy does the only thing that changes —
+ * the way of writing. The `age_key_write` field chooses, and the `template` default is
+ * TODAY's path, until the real proof with the vault decides. None of them passes the value via argv.
  */
 export const ESTRATEGIAS_COFRE = {
   template: escreveItem,
@@ -1256,14 +1258,14 @@ export const ESTRATEGIAS_COFRE = {
 }
 
 /**
- * Grava um valor num campo do cofre pela estrategia declarada (`age_key_write`). `opts.criar`
- * so' vale para o `import` (campo novo e' o trabalho la'); o resto do modulo chama sem ele.
+ * Writes a value into a vault field using the declared strategy (`age_key_write`). `opts.criar`
+ * only applies to `import` (a new field is the job there); the rest of the module calls without it.
  */
 export function editaItemNoCofre(cfg, ref, identidade, env, opts) {
   return ESTRATEGIAS_COFRE[cfg.age_key_write ?? 'template'](cfg, ref, identidade, env, opts)
 }
 
-/** Le a chave do cofre e devolve o recipient — `null` quando o cofre NAO entregou nada. */
+/** Reads the key from the vault and returns the recipient — `null` when the vault delivered NOTHING. */
 function recipientDoCofre(cfg, env) {
   reapResiduo(os.tmpdir())
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), TMP_PREFIX(process.pid)))
@@ -1277,10 +1279,10 @@ function recipientDoCofre(cfg, env) {
   }
 }
 
-/** O cofre JA' tem a chave NOVA? E' o que torna o passo 3 (escrita) e a retomada idempotentes. */
+/** Does the vault ALREADY have the NEW key? It is what makes step 3 (write) and the resume idempotent. */
 const cofreJaTem = (cfg, recipientNovo, env) => !!recipientNovo && recipientDoCofre(cfg, env) === recipientNovo
 
-/** Passo 4 — CONFERE lendo a chave de volta do cofre: so' segue se o recipient for o NOVO. */
+/** Step 4 — CHECKS by reading the key back from the vault: only continues if the recipient is the NEW one. */
 function confereCofre(cfg, recipientNovo, env) {
   const rec = recipientDoCofre(cfg, env)
   if (rec === null) {
@@ -1291,7 +1293,7 @@ function confereCofre(cfg, recipientNovo, env) {
   }
 }
 
-/** Os arquivos versionados a recifrar: glob do manifesto, resolvido na raiz do PROJETO. */
+/** The versioned files to re-encrypt: manifest glob, resolved at the PROJECT root. */
 export function expandeArquivos(cfg, { fs: fsm = fs } = {}) {
   if (!cfg.sops_config) return []
   const lista = cfg.sops_files
@@ -1304,7 +1306,7 @@ export function expandeArquivos(cfg, { fs: fsm = fs } = {}) {
   return casados
 }
 
-/** Uma identidade temporaria 0600 com as DUAS chaves (velha + nova) para o `sops updatekeys`. */
+/** A temporary 0600 identity with BOTH keys (old + new) for `sops updatekeys`. */
 function comIdentidades(cfg, arquivoNova, fn) {
   reapResiduo(os.tmpdir())
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), TMP_PREFIX(process.pid)))
@@ -1319,14 +1321,14 @@ function comIdentidades(cfg, arquivoNova, fn) {
 }
 
 /**
- * Passo 5 — recifra os versionados: o `.sops.yaml` passa a declarar o recipient NOVO e cada
- * arquivo e' re-cifrado com `sops updatekeys`. Sem lista = falha alta (nunca "recifrei o que
- * achei"). A troca no `.sops.yaml` e' a UNICA escrita em arquivo do dono que o rotate faz.
+ * Step 5 — re-encrypts the versioned files: `.sops.yaml` starts declaring the NEW recipient and each
+ * file is re-encrypted with `sops updatekeys`. No list = loud failure (never "I re-encrypted what
+ * I found"). The swap in `.sops.yaml` is the ONLY write to an owner file that rotate does.
  */
 /**
- * O arquivo JA' esta' cifrado para o recipient NOVO (e nao cita mais o velho)? E' o que deixa a
- * retomada do passo 5 barata e segura: um `updatekeys` que abortou no meio do lote nao recifra
- * de novo o que ja' passou — so' o que falta.
+ * Is the file ALREADY encrypted for the NEW recipient (and no longer cites the old one)? It is what makes
+ * the step 5 resume cheap and safe: an `updatekeys` that aborted midway through the batch does not re-encrypt
+ * again what already passed — only what is missing.
  */
 function jaRecifrado(a, recVelho, recNovo) {
   let txt
@@ -1341,9 +1343,9 @@ function jaRecifrado(a, recVelho, recNovo) {
 function recifra(cfg, recVelho, recNovo, arquivos, env) {
   if (!cfg.sops_config) return []
   const cfgTxt = fs.readFileSync(cfg.sops_config, 'utf8')
-  // O manifesto passa a declarar o recipient NOVO ANTES do `updatekeys` (e' dele que o sops
-  // le' a receita de cifra) — e o passo 7 confere que nenhum arquivo ficou para tras. Se a
-  // troca JA' foi feita (retomada de um updatekeys que abortou no meio), nao se troca de novo.
+  // The manifest starts declaring the NEW recipient BEFORE `updatekeys` (it is from it that sops
+  // reads the encryption recipe) — and step 7 checks that no file was left behind. If the
+  // swap was ALREADY done (resume of an updatekeys that aborted midway), it is not swapped again.
   if (!cfgTxt.includes(recNovo)) {
     if (!cfgTxt.includes(recVelho)) {
       throw new ErroConfig(`[secrets] o \`.sops.yaml\` (${cfg.sops_config}) nao declara nem o recipient VELHO nem o NOVO — confira antes de recifrar`)
@@ -1363,9 +1365,9 @@ function recifra(cfg, recVelho, recNovo, arquivos, env) {
 }
 
 /**
- * Passo 7 — VERIFICA sem tocar em mais nada: o `check` passa, cada arquivo decifra SO' com a
- * chave NOVA (identidade velha OUT) e nenhum cita o recipient velho. Falha = para com o estado
- * preservado (o proximo `rotate` retoma daqui).
+ * Step 7 — VERIFIES without touching anything else: `check` passes, each file decrypts ONLY with the
+ * NEW key (old identity OUT) and none cites the old recipient. Failure = stops with the state
+ * preserved (the next `rotate` resumes from here).
  */
 function verificaRotate(cfg, recVelho, arquivos, env) {
   reapResiduo(os.tmpdir())
@@ -1390,7 +1392,7 @@ function verificaRotate(cfg, recVelho, arquivos, env) {
   if (!r.ok) throw new ErroConfig(`[secrets] o check reprovou depois da troca (estado preservado):\n${format(r)}`)
 }
 
-/** `key_scope=machine`: a chave e' LOCAL — nao ha' cofre a editar, so' apagar e refazer. */
+/** `key_scope=machine`: the key is LOCAL — there is no vault to edit, only delete and redo. */
 function rotateMachine(cfg, { env, confirma }) {
   const onde = `chave ${cfg.age_key_file}\ncache ${cfg.cache_file}`
   if (!confirma(`tars secrets rotate (machine): apagar a chave e o cache desta MAQUINA e refazer?\n${onde}\n`)) {
@@ -1406,16 +1408,16 @@ function rotateMachine(cfg, { env, confirma }) {
 }
 
 /**
- * `rotate` (escopo project) — oito passos, RETOMAVEIS. O estado em disco guarda o passo que
- * ainda precisa rodar: um erro no meio para ali, e rodar de novo continua DAQUELE passo. A
- * chave velha so' sai no passo 6 (depois de o cofre e os versionados ja' estarem no novo).
+ * `rotate` (project scope) — eight steps, RESUMABLE. The on-disk state keeps the step that
+ * still needs to run: an error midway stops there, and running again continues FROM THAT step. The
+ * old key only goes in step 6 (after the vault and the versioned files are already on the new one).
  *
- * RETOMAR e' POR PASSO: morrer logo depois da ACAO de qualquer passo (2..7) e' um caminho
- * previsto, e a segunda execucao termina no MESMO estado da primeira. Para isso cada passo se
- * pergunta "a acao ja' aconteceu?" antes de refaze-la — o `.rotate` existente e' reaproveitado
- * (passo 2), o cofre que ja' tem a chave nova nao se reescreve (3), o versionado ja' recifrado
- * e' pulado (5) e o rename so' roda se o `.rotate` ainda estiver la' (6, senao ENOENT e a
- * rotacao ficava presa). `hooks.aposPasso(n)` e' o ponto de morte dos testes.
+ * RESUMING is PER STEP: dying right after the ACTION of any step (2..7) is a foreseen
+ * path, and the second run ends in the SAME state as the first. For that each step
+ * asks itself "has the action already happened?" before redoing it — the existing `.rotate` is reused
+ * (step 2), a vault that already has the new key is not rewritten (3), an already re-encrypted versioned file
+ * is skipped (5) and the rename only runs if the `.rotate` is still there (6, otherwise ENOENT and the
+ * rotation got stuck). `hooks.aposPasso(n)` is the tests' death point.
  */
 function rotateProject(cfg, { env, tty, confirma, hooks = {} }) {
   const st = leEstado(cfg)
@@ -1425,10 +1427,10 @@ function rotateProject(cfg, { env, tty, confirma, hooks = {} }) {
     gravaEstado(cfg, { ...st, passo: n })
     st.passo = n + 1
   }
-  // O ponto de MORTE dos testes: `hooks.aposPasso(n)` roda depois da ACAO do passo n (e antes do
-  // marcador seguinte) — e' o unico jeito de provar que morrer ali nao trava a retomada.
+  // The tests' DEATH point: `hooks.aposPasso(n)` runs after the ACTION of step n (and before the
+  // next marker) — it is the only way to prove that dying there does not block the resume.
   const apos = (n) => (hooks.aposPasso ? hooks.aposPasso(n) : undefined)
-  // 1 PLANO — e' o unico ponto em que o dono VE o que vai mudar antes de mudar.
+  // 1 PLAN — it is the only point where the owner SEES what will change before it changes.
   if (st.passo <= 1) {
     if (!cfg.age_key_ref) throw new ErroConfig('[secrets] rotate precisa de `age_key_ref` (escopo project)')
     const arquivos = expandeArquivos(cfg)
@@ -1449,10 +1451,10 @@ function rotateProject(cfg, { env, tty, confirma, hooks = {} }) {
     if (!r) throw new ErroConfig('[secrets] rotate sem a chave NOVA (nem no estado, nem no `.rotate`) — confira o estado antes de retomar')
     return r
   }
-  // 2 GERA — a chave nova nasce AO LADO da velha (`.rotate`): a velha so' sai no passo 6. Um
-  // `.rotate` que JA' existe e' a chave DESTA rotacao (o passo 3 so' a usa depois do estado
-  // dizer 3): reaproveita — gerar outra faria o cofre e os versionados apontarem para uma
-  // chave que ninguem tem mais, e a retomada nao teria volta.
+  // 2 GENERATE — the new key is born NEXT TO the old one (`.rotate`): the old one only goes in step 6. A
+  // `.rotate` that ALREADY exists is THIS rotation's key (step 3 only uses it after the state
+  // says 3): reuse it — generating another would make the vault and the versioned files point to a
+  // key nobody has anymore, and the resume would have no way back.
   if (st.passo <= 2) {
     passo(2)
     fs.mkdirSync(path.dirname(cfg.age_key_file), { recursive: true, mode: 0o700 })
@@ -1465,28 +1467,28 @@ function rotateProject(cfg, { env, tty, confirma, hooks = {} }) {
     gravaEstado(cfg, st)
     apos(2)
   }
-  // 3 COFRE — a identidade entra pelo TEMPLATE, nunca por argv. Se o cofre JA' tem a chave nova
-  // (morreu entre a escrita e o passo 4), nao se escreve de novo; e se ele FICOU com a velha
-  // (passo 4 falhou e o `op` recusou a gravacao), e' aqui que ele volta a ficar certo — o passo
-  // 4 so' confere, nao grava, e sem esta reescrita a retomada nunca fecharia.
+  // 3 VAULT — the identity goes in via the TEMPLATE, never via argv. If the vault ALREADY has the new key
+  // (died between the write and step 4), it is not written again; and if it STAYED with the old one
+  // (step 4 failed and `op` refused the write), it is here that it becomes right again — step
+  // 4 only checks, does not write, and without this rewrite the resume would never close.
   if (st.passo <= 3) passo(3)
   if (st.passo <= 4) {
     if (!cofreJaTem(cfg, recNova(), env)) editaItemNoCofre(cfg, cfg.age_key_ref, identidadeDe(arquivoNova), env)
     apos(3)
-    // 4 CONFERE — o cofre tem de devolver o recipient NOVO; senao para SEM tocar nada local.
+    // 4 CHECK — the vault must return the NEW recipient; otherwise it stops WITHOUT touching anything local.
     passo(4)
     confereCofre(cfg, recNova(), env)
     apos(4)
   }
-  // 5 RECIFRA — versionados + `.sops.yaml`; o que ja' esta' no recipient NOVO e' pulado.
+  // 5 RE-ENCRYPT — versioned files + `.sops.yaml`; what is already on the NEW recipient is skipped.
   if (st.passo <= 5) {
     passo(5)
     recifra(cfg, st.recipient_velho ?? recipienteAtual(cfg), recNova(), arquivos, env)
     apos(5)
   }
-  // 6 TROCA LOCAL — o rename e' ATOMICO: a chave velha some so' aqui, e a nova ja' e' a do cofre.
-  // Sem o `.rotate`, o rename JA' aconteceu (morreu entre ele e o fim do refresh): renomear de
-  // novo daria ENOENT e prenderia a rotacao — entao confere que a chave local e' a NOVA e segue.
+  // 6 LOCAL SWAP — the rename is ATOMIC: the old key only disappears here, and the new one already is the vault's.
+  // Without the `.rotate`, the rename ALREADY happened (died between it and the end of the refresh): renaming
+  // again would give ENOENT and block the rotation — so it checks that the local key is the NEW one and continues.
   if (st.passo <= 6) {
     passo(6)
     if (fs.existsSync(arquivoNova)) {
@@ -1499,13 +1501,13 @@ function rotateProject(cfg, { env, tty, confirma, hooks = {} }) {
     linhas.push(`tars secrets rotate: cache regravado (${r.chaves} chave(s))`)
     apos(6)
   }
-  // 7 VERIFICA — check ok, cada versionado decifra SO' com a nova, nenhum cita a velha.
+  // 7 VERIFY — check ok, each versioned file decrypts ONLY with the new key, none cites the old one.
   if (st.passo <= 7) {
     passo(7)
     verificaRotate(cfg, st.recipient_velho, arquivos, env)
     apos(7)
   }
-  // 8 FIM — o estado e o tmp das identidades saem; fica so' o que o dono commita.
+  // 8 END — the state and the identities' tmp go away; only what the owner commits remains.
   fs.rmSync(estadoRotate(cfg), { force: true })
   fs.rmSync(arquivoNova, { force: true })
   reapResiduo(os.tmpdir())
@@ -1517,12 +1519,12 @@ function rotateProject(cfg, { env, tty, confirma, hooks = {} }) {
   return { saida: linhas.join('\n'), status: 0 }
 }
 
-/** O recipient da chave local — usado so' como fallback se o estado perdeu o velho. */
+/** The local key's recipient — used only as a fallback if the state lost the old one. */
 const recipienteAtual = (cfg) => (fs.existsSync(cfg.age_key_file) ? recipient(cfg.age_key_file) : null)
 
 /**
- * `rotate` — so' o DONO roda (a automacao nao tem por que trocar a propria chave). `source`
- * diferente de `owner` RECUSA alto; `owner` ainda passa por `podeAbrirCofre` (ator + TTY).
+ * `rotate` — only the OWNER runs it (automation has no reason to swap its own key). A `source`
+ * other than `owner` REFUSES loudly; `owner` still goes through `podeAbrirCofre` (actor + TTY).
  */
 export function rotate(cfg, { env = process.env, tty = process.stdin.isTTY, confirma = perguntaTty, hooks = {} } = {}) {
   if (cfg.source !== 'owner') {
@@ -1533,10 +1535,10 @@ export function rotate(cfg, { env = process.env, tty = process.stdin.isTTY, conf
 }
 
 /**
- * Um caminho declarado no `[secrets]` e' RELATIVO ao PROJETO (a raiz do `.ai/tars.toml`), nao
- * ao diretorio de trabalho: `template = "config/secrets.tpl"` vale o mesmo rodando da raiz ou
- * de um subdiretorio. Absoluto e `~` continuam valendo — o `~` e' o unico que o `path.resolve`
- * nao expande, entao ele sai daqui ja' expandido.
+ * A path declared in `[secrets]` is RELATIVE to the PROJECT (the `.ai/tars.toml` root), not
+ * to the working directory: `template = "config/secrets.tpl"` holds the same running from the root or
+ * from a subdirectory. Absolute and `~` keep working — `~` is the only one `path.resolve`
+ * does not expand, so it leaves here already expanded.
  */
 export function caminhoDoProjeto(valor, projeto) {
   const s = String(valor)
@@ -1546,7 +1548,7 @@ export function caminhoDoProjeto(valor, projeto) {
   return path.resolve(projeto, s)
 }
 
-/** A tabela `[secrets]` do manifesto do projeto — o que o `init` copia/organiza. */
+/** The `[secrets]` table of the project manifest — what `init` copies/organizes. */
 function lerTabelaDoProjeto(manifest) {
   try {
     return parseToml(fs.readFileSync(manifest, 'utf8')).secrets ?? {}
@@ -1555,7 +1557,7 @@ function lerTabelaDoProjeto(manifest) {
   }
 }
 
-/** Sobe a partir de `de` ate' achar a raiz de um projeto do Tars (`.ai/tars.toml`). */
+/** Walks up from `de` until it finds the root of a Tars project (`.ai/tars.toml`). */
 function raizDoProjeto(de) {
   let d = path.resolve(de)
   for (;;) {
@@ -1567,11 +1569,11 @@ function raizDoProjeto(de) {
 }
 
 /**
- * `KEY: op://...` numa linha de YAML — o formato do arquivo de refs do projeto
- * (`config/secrets.refs.yaml`). Aceita `KEY: "op://..."` com aspas e o `- KEY: op://...` de
- * lista. Devolve `null` para comentario, linha vazia, chave de estrutura sem valor e para
- * qualquer valor que NAO seja uma ref `op://` (valor em claro no arquivo de refs e' defeito
- * que o `validaRef` denuncia, nao coisa a transportar).
+ * `KEY: op://...` on a YAML line — the format of the project's refs file
+ * (`config/secrets.refs.yaml`). Accepts quoted `KEY: "op://..."` and the list form `- KEY: op://...`.
+ * Returns `null` for a comment, empty line, structure key without value and for
+ * any value that is NOT an `op://` ref (a clear-text value in the refs file is a defect
+ * that `validaRef` denounces, not something to carry over).
  */
 function linhaDeRef(linha) {
   const m = /^\s*(?:-\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(.*?)\s*$/.exec(linha)
@@ -1581,9 +1583,9 @@ function linhaDeRef(linha) {
 }
 
 /**
- * As chaves que a secao `[secrets]` de um `.ai/tars.toml` JA' declara. Le' o texto, secao a
- * secao, porque quem decide se uma ref entra no manifesto e' o MANIFESTO — nunca o merge
- * (uma chave que so' existe no perfil nao esta' declarada aqui).
+ * The keys that the `[secrets]` section of a `.ai/tars.toml` ALREADY declares. Reads the text, section by
+ * section, because what decides whether a ref enters the manifest is the MANIFEST — never the merge
+ * (a key that only exists in the profile is not declared here).
  */
 function chavesDaSecao(txt) {
   const chaves = []
@@ -1602,26 +1604,26 @@ function chavesDaSecao(txt) {
 }
 
 /**
- * Monta o bloco `[secrets]` do `.ai/tars.toml` a partir do arquivo de REFS do projeto
- * (`secrets.refs.yaml`: `KEY: op://...`). So' ESTRUTURA — refs e caminhos; NENHUM valor de
- * segredo entra aqui, nem existe no arquivo de entrada (R3: o valor mora no cofre).
+ * Assembles the `[secrets]` block of `.ai/tars.toml` from the project's REFS file
+ * (`secrets.refs.yaml`: `KEY: op://...`). Only STRUCTURE — refs and paths; NO secret
+ * value enters here, nor exists in the input file (R3: the value lives in the vault).
  *
- * IDEMPOTENTE por construcao: campo que o manifesto JA' declara e' PRESERVADO (com a linha e o
- * comentario do dono) — rodar de novo nao muda byte nenhum. Declaracao que o `lerConfig`
- * recusaria (sem `source`, ref fora de `op://`) falha ALTA ANTES de escrever: manifesto meio
- * escrito seria pior que manifesto nenhum (R4).
+ * IDEMPOTENT by construction: a field the manifest ALREADY declares is PRESERVED (with the owner's line and
+ * comment) — running again changes not a single byte. A declaration that `lerConfig`
+ * would refuse (without `source`, ref outside `op://`) fails LOUDLY BEFORE writing: a half-written
+ * manifest would be worse than no manifest (R4).
  */
 export function initManifest(_cfg, { project = process.cwd(), refs } = {}) {
-  // A RAIZ vem do `.ai/tars.toml` (subindo do diretorio dado) ou, num projeto que ainda NAO
-  // tem manifesto — o caso normal do `init` —, do proprio diretorio dado: exigir o manifesto
-  // aqui seria exigir o arquivo que o comando existe para criar.
+  // The ROOT comes from `.ai/tars.toml` (walking up from the given directory) or, in a project that does NOT
+  // have a manifest yet — the normal `init` case —, from the given directory itself: requiring the manifest
+  // here would be requiring the file the command exists to create.
   const raiz = raizDoProjeto(project) ?? path.resolve(project)
   const manifest = path.join(raiz, '.ai', 'tars.toml')
-  // A tabela de TRABALHO e' lida AQUI, do arquivo: o `cfg` que chega ao `run` ja' passou pelo
-  // `lerConfig`, que ACHATA as tres camadas num objeto plano e acrescenta caminhos resolvidos
-  // (`age_key_file`, `template`, `_origem`...). Escrever aquele objeto no manifesto copiaria
-  // padroes e caminhos de maquina para o arquivo versionado. Quem chamar `initManifest` direto
-  // passa a tabela em `tabela` (o teste faz isso); o CLI so' passa o `cfg`.
+  // The WORKING table is read HERE, from the file: the `cfg` that reaches `run` already went through
+  // `lerConfig`, which FLATTENS the three layers into a flat object and adds resolved paths
+  // (`age_key_file`, `template`, `_origem`...). Writing that object into the manifest would copy
+  // patterns and machine paths into the versioned file. Whoever calls `initManifest` directly
+  // passes the table in `tabela` (the test does that); the CLI only passes `cfg`.
   const secrets = _cfg?.tabela ?? lerTabelaDoProjeto(manifest) ?? _cfg ?? {}
   const arquivo = refs ? caminhoDoProjeto(refs, raiz) : path.join(raiz, 'config', 'secrets.refs.yaml')
   if (!fs.existsSync(arquivo)) {
@@ -1641,23 +1643,23 @@ export function initManifest(_cfg, { project = process.cwd(), refs } = {}) {
   if (!refsLidas.length) {
     throw new ErroConfig(`[secrets] init: nenhuma ref \`KEY: op://...\` em ${arquivo} — nada a montar`)
   }
-  // Valida ANTES de escrever: o `source` e' obrigatorio por contrato e o `validaRef` recusa
-  // (sem ecoar) o que nao for `op://`. Um manifesto que o proprio `lerConfig` reprova seria
-  // um convite a "so' falta completar a mao".
+  // Validates BEFORE writing: `source` is mandatory by contract and `validaRef` refuses
+  // (without echoing) what is not `op://`. A manifest that `lerConfig` itself rejects would be
+  // an invitation to "just fill it in by hand".
   if (!secrets.source) throw new ErroConfig("[secrets] init precisa de `source` (automation | owner) para escrever um manifesto valido")
   for (const r of refsLidas) validaRef(r.ref)
 
   const existe = fs.existsSync(manifest)
   const txt = existe ? fs.readFileSync(manifest, 'utf8') : ''
-  // "Ja' declarado" sai da PROCEDENCIA que o bloco carrega (`gerado`), nao do texto nem da
-  // config resolvida: o texto nao distingue campo de ref, e a config mistura perfil e padroes
-  // (um `source` do perfil faria o `source` do projeto sumir do bloco). Manifesto SEM a marca
-  // e' do dono: as chaves de `[secrets]` ficam como estao e so' o que falta entra.
+  // "Already declared" comes from the PROVENANCE the block carries (`gerado`), not from the text nor the
+  // resolved config: the text does not distinguish field from ref, and the config mixes profile and patterns
+  // (a profile `source` would make the project `source` vanish from the block). A manifest WITHOUT the mark
+  // is the owner's: the `[secrets]` keys stay as they are and only what is missing enters.
   const gerado = Array.isArray(secrets.gerado) ? new Set(secrets.gerado) : null
-  // Manifesto que ESTE comando ja' montou (tem a marca `gerado`): a rodada seguinte so' LE'.
+  // A manifest THIS command already assembled (has the `gerado` mark): the next run only READS.
   const montado = gerado !== null && existe && /^\s*\[secrets\]\s*$/m.test(txt)
-  // O que ja' esta' declarado: a marca `gerado` quando o manifesto e' deste comando; senao as
-  // chaves que o dono escreveu em `[secrets]` — elas ficam como estao e so' o que falta entra.
+  // What is already declared: the `gerado` mark when the manifest is this command's; otherwise the
+  // keys the owner wrote in `[secrets]` — they stay as they are and only what is missing enters.
   const declarado = montado ? gerado : new Set(chavesDaSecao(txt))
   const camposDoBloco = montado ? [] : Object.entries(secrets).filter(([c]) => c !== 'gerado' && !declarado.has(c))
   const refsEntram = refsLidas.filter((r) => !declarado.has(r.key))
@@ -1668,9 +1670,9 @@ export function initManifest(_cfg, { project = process.cwd(), refs } = {}) {
   if (existe && montado && !adicionadas.length && camposDoBloco.length === 0) {
     return { ok: true, manifest, adicionadas: [], preservadas, saida: `tars secrets init: nada a fazer em ${manifest} (${preservadas.length} ref(s) ja' declarada(s))`, status: 0 }
   }
-  // Montado: so' as refs NOVAS se anexam ao bloco que ja' esta' la' (sem repetir o cabecalho).
-  // Na primeira vez (ou num manifesto do dono), o bloco nasce inteiro: `[secrets]`, os campos
-  // declarados, a marca e o cabecalho do arquivo de refs.
+  // Assembled: only the NEW refs are appended to the block that is already there (without repeating the header).
+  // The first time (or in an owner's manifest), the block is born whole: `[secrets]`, the declared
+  // fields, the mark and the refs file header.
   const linhasNovas = montado
     ? refsEntram.map((r) => `${r.key} = "${r.ref}"`)
     : [
@@ -1683,8 +1685,8 @@ export function initManifest(_cfg, { project = process.cwd(), refs } = {}) {
     for (const [campo, valor] of camposDoBloco) partes.push(`${campo} = ${JSON.stringify(valor)}`)
     partes.push(`gerado = ${JSON.stringify(jaMontado)}`)
   } else if (adicionadas.length) {
-    // Manifesto ja' montado que GANHOU ref nova: a marca cresce junto, senao a proxima rodada
-    // acharia que a ref nova nunca foi montada e a repetiria para sempre.
+    // An already assembled manifest that GAINED a new ref: the mark grows along, otherwise the next run
+    // would think the new ref was never assembled and repeat it forever.
     const i = partes.findIndex((l) => /^\s*gerado\s*=/.test(l))
     if (i !== -1) partes[i] = `gerado = ${JSON.stringify(jaMontado)}`
   }
@@ -1700,9 +1702,9 @@ export function initManifest(_cfg, { project = process.cwd(), refs } = {}) {
 }
 
 /**
- * `token set` — troca o token da service account. O token NOVO vem do stdin OCULTO (nunca
- * argv, nunca eco) e so' substitui o antigo depois de `op whoami` aceita-lo SOZINHO (sem
- * sessao do app, biometria off): se nao validar, o antigo continua e o `.novo` some.
+ * `token set` — swaps the service account token. The NEW token comes from HIDDEN stdin (never
+ * argv, never echo) and only replaces the old one after `op whoami` accepts it ON ITS OWN (without
+ * app session, biometrics off): if it does not validate, the old one stays and the `.novo` goes away.
  */
 export function tokenSet(cfg, { env = process.env, le = leOculto, spawn = spawnOp } = {}) {
   const novo = String(le('tars secrets token set: cole o TOKEN NOVO (nao aparece no terminal): ') ?? '').trim()
@@ -1739,7 +1741,7 @@ export function tokenSet(cfg, { env = process.env, le = leOculto, spawn = spawnO
   }
 }
 
-/** Modulo DONO do subcomando: o CLI so' chama; o julgamento fica aqui. */
+/** The OWNER module of the subcommand: the CLI only calls; the judgment stays here. */
 export function run({ sub, rest = [], cfg, tabela, env = process.env, tty = process.stdin.isTTY, confirma, le }) {
   if (sub === 'rotate') return rotate(cfg, { env, tty, confirma })
   if (sub === 'token') {
@@ -1748,7 +1750,7 @@ export function run({ sub, rest = [], cfg, tabela, env = process.env, tty = proc
     return tokenSet(cfg, { env, le })
   }
   if (sub === 'init') {
-    // O `--refs` e' a UNICA opcao: o padrao e' `config/secrets.refs.yaml` na raiz do projeto.
+    // `--refs` is the ONLY option: the default is `config/secrets.refs.yaml` at the project root.
     let refs = null
     for (let i = 0; i < rest.length; i++) {
       if (rest[i] === '--refs') refs = rest[++i]
@@ -1770,11 +1772,11 @@ export function run({ sub, rest = [], cfg, tabela, env = process.env, tty = proc
     const r = check(cfg, { env })
     return { saida: format(r), status: r.ok ? 0 : 1 }
   }
-  // `git-credential` (dev.19): o helper que o `git` chama. A entrada do protocolo vem pelo
-  // STDIN — `le` e' injetavel para o teste nao depender do console.
+  // `git-credential` (dev.19): the helper that `git` calls. The protocol input comes through
+  // STDIN — `le` is injectable so the test does not depend on the console.
   if (sub === 'git-credential') {
     const verb = rest[0]
-    if (verb === 'store' || verb === 'erase') return { saida: '', status: 0 } // no-op: o cache e' a fonte
+    if (verb === 'store' || verb === 'erase') return { saida: '', status: 0 } // no-op: the cache is the source
     if (verb !== 'get') throw new ErroConfig(`uso: tars secrets git-credential <get|store|erase> (recebi '${verb ?? ''}')`)
     const r = respostaCredential(cfg, (le ?? leStdin)())
     return { saida: r.saida, status: 0 }

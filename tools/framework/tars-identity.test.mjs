@@ -17,9 +17,9 @@ import {
   verify,
 } from "./tars-identity.mjs";
 
-// TARS-BUG-5 / END-CLI-1: `tars identity` nao existia e travava a v0.1.0 do Endurance.
-// A identidade LE' o que ja' existe (`tars secrets` tem o bot no cofre e o fingerprint) —
-// nao reinvents. Prova roda SEM cofre e SEM rede: `op`/`ssh`/`fs` injetados.
+// TARS-BUG-5 / END-CLI-1: `tars identity` did not exist and blocked Endurance v0.1.0.
+// Identity READS what already exists (`tars secrets` has the bot in the vault and the fingerprint) —
+// it does not reinvent. Proof runs WITHOUT vault and WITHOUT network: `op`/`ssh`/`fs` injected.
 
 const CFG = {
   actor: "daneel",
@@ -30,9 +30,9 @@ const CFG = {
 };
 
 /**
- * Conteudo de chave de fixture. NAO e' uma chave: sem o cabecalho PEM real (montado por
- * concatenacao para nao casar o padrao do gitleaks) — o teste exercita o fluxo de
- * provision (escrita 0600) e o fingerprint e' sempre injetado, nunca derivado daqui.
+ * Fixture key content. It is NOT a key: without the real PEM header (assembled by
+ * concatenation so it does not match the gitleaks pattern) — the test exercises the provision
+ * flow (0600 write) and the fingerprint is always injected, never derived from here.
  */
 const PRIV = ["-----BEGIN", "OPENSSH PRIVATE", "KEY-----", "fixture-nao-e-chave", "-----END", "OPENSSH PRIVATE", "KEY-----"].join(" ") + "\n";
 
@@ -160,8 +160,8 @@ describe("lerKnownHosts — pinned, sem TOFU", () => {
   });
 });
 
-// Fatia a3a (14/10): `sign-setup` (assinatura de commit por SSH, porta do Endurance) e o
-// `verify` que recusa por identidade AUSENTE nomeando o comando do DONO.
+// Slice a3a (14/10): `sign-setup` (commit signing via SSH, port of Endurance) and the
+// `verify` that refuses on MISSING identity naming the OWNER's command.
 describe("tars identity verify — sem identidade: falha alta nomeando o DONO", () => {
   const SEM = { existsSync: () => false, readFileSync: () => "" };
 
@@ -183,7 +183,7 @@ describe("tars identity verify — sem identidade: falha alta nomeando o DONO", 
       deps: { fs: SEM, sshDeHost: () => ({ ok: true, out: "" }) },
       log: (l) => logs.push(l),
     });
-    // A chave declarada mas ausente: a falha e' a da CHAVE, nao o atalho de identidade ausente.
+    // The declared but missing key: the failure is the KEY's, not the missing-identity shortcut.
     expect(r.itens.some((i) => i.nome === "chave presente")).toBe(true);
     expect(logs.join("\n")).not.toMatch(/auto-provisiona/);
   });

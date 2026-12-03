@@ -1,18 +1,18 @@
 #!/usr/bin/env node
-// `tars secrets` — MANIPULACAO SEGURA DE SEGREDOS (S2b): `compare | fingerprint | set | copy |
-// move | rm | scan | import` (mais o `exec` REDIGIDO). O `tars-secrets.mjs` continua dono do
-// ciclo do cofre (refresh/check/rotate/token) e das primitivas que este modulo REUSA — o
-// wrapper unico (`roda`/`spawnOp`), a decifra, o env do cofre, a escrita no item.
+// `tars secrets` — SAFE SECRET MANIPULATION (S2b): `compare | fingerprint | set | copy |
+// move | rm | scan | import` (plus the REDACTED `exec`). `tars-secrets.mjs` remains the owner of the
+// vault cycle (refresh/check/rotate/token) and of the primitives this module REUSES — the
+// single wrapper (`roda`/`spawnOp`), the decryption, the vault env, the item write.
 //
-// O que vale aqui, sem excecao:
-//   1. UM parser de endereco (`parseEndereco`) para as quatro origens/destinos.
-//   2. Segredo NUNCA passa por argv (ha' `ps`): vem do stdin oculto, de um arquivo 0600 ou de
-//      outro endereco — e o `op` so' ve' CAMINHO de arquivo, nunca o valor.
-//   3. `compare` e' em TEMPO CONSTANTE e o veredito e' so' `igual`/`diferente` — nem o
-//      tamanho, nem um prefixo, nem o valor saem.
-//   4. Nada local muda antes de o destino CONFIRMAR (le' de volta e compara em memoria).
-//   5. Toda operacao deixa rastro em `<dir>/audit.log` (JSONL 0600): ator, comando, enderecos,
-//      nomes, resultado. NUNCA valor — nem fingerprint de segredo.
+// What holds here, without exception:
+//   1. ONE address parser (`parseEndereco`) for the four origins/destinations.
+//   2. A secret NEVER goes through argv (`ps` exists): it comes from hidden stdin, from a 0600 file or from
+//      another address — and `op` only sees a file PATH, never the value.
+//   3. `compare` is in CONSTANT TIME and the verdict is only `igual`/`diferente` — neither the
+//      length, nor a prefix, nor the value leave.
+//   4. Nothing local changes before the destination CONFIRMS (reads back and compares in memory).
+//   5. Every operation leaves a trace in `<dir>/audit.log` (JSONL 0600): actor, command, addresses,
+//      names, result. NEVER a value — nor a secret fingerprint.
 import { spawn, spawnSync } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -41,14 +41,14 @@ import { filtraMapa,
   validaRef,
 } from './tars-secrets.mjs'
 
-// --- ENDERECO: UM parser so' ---------------------------------------------------------
+// --- ADDRESS: ONE parser only ---------------------------------------------------------
 //
-// Quatro formas, e o TIPO decidido por ele e' o que o resto do modulo consulta — nenhum call
-// site volta a olhar o prefixo da string (R3). `op://` exige o CAMPO (sem ele nao ha' o que
-// ler nem onde gravar); o resto do formato ja' vem conferido por `partesRef`.
+// Four forms, and the TYPE it decides is what the rest of the module consults — no call
+// site looks at the string prefix again (R3). `op://` requires the FIELD (without it there is nothing to
+// read nor where to write); the rest of the format already comes checked by `partesRef`.
 export const TIPOS = ['cofre', 'file', 'env', 'cache']
 
-/** Endereco invalido NUNCA e' ecoado: o argumento pode ser o segredo no lugar errado. */
+/** An invalid address is NEVER echoed: the argument may be the secret in the wrong place. */
 export function parseEndereco(bruto) {
   const s = String(bruto ?? '')
   if (s.startsWith('op://')) {
@@ -77,7 +77,7 @@ export function parseEndereco(bruto) {
 
 const NOME = { ok: /^[A-Za-z_][A-Za-z0-9_]*$/ }
 
-/** O ITEM do cofre (`op://cofre/item`) — sem campo. Ref malformada nao e' ecoada. */
+/** The vault ITEM (`op://cofre/item`) — without a field. A malformed ref is not echoed. */
 export function validaItem(ref) {
   const m = /^op:\/\/([^/]+)\/([^/]+)$/.exec(validaRef(ref))
   if (!m) throw new ErroConfig('[secrets] o item e\' `op://cofre/item` (sem campo atras; o campo e\' o NOME de cada linha)')
@@ -85,8 +85,8 @@ export function validaItem(ref) {
 }
 
 /**
- * O rotulo do endereco para mensagem e auditoria: o ENDERECO, nunca o valor. O cofre sem campo
- * (o endereco de ITEM que o `rm` aceita) sai sem a barra final — `op://v/i/null` mentiria.
+ * The address label for message and audit: the ADDRESS, never the value. The vault without a field
+ * (the ITEM address that `rm` accepts) comes out without the trailing slash — `op://v/i/null` would lie.
  */
 export const rotula = (end) =>
   end.tipo === 'cofre'
@@ -97,12 +97,12 @@ export const rotula = (end) =>
       ? end.caminho
       : `${end.tipo}:${end.nome}`
 
-// --- LEITURA DE ARQUIVO: 0600/0400, ou a ACL do win32 ---------------------------------
+// --- FILE READ: 0600/0400, or the win32 ACL ---------------------------------
 //
-// Um arquivo de segredo legivel pelo grupo inteiro nao e' um arquivo de segredo. No Windows
-// `chmod` nao protege nada, entao o que manda e' a ACL — e so' a CONCESSAO do dono conta: uma
-// entrada HERDADA (`(I)`) nao e' escolha dele e recusa-la tornaria o comando inutil em
-// qualquer pasta normal do perfil.
+// A secret file readable by the whole group is not a secret file. On Windows
+// `chmod` protects nothing, so what rules is the ACL — and only the owner's GRANT counts: an
+// INHERITED entry (`(I)`) is not his choice and refusing it would make the command useless in
+// any normal profile folder.
 export function exigeRestrito(caminho, { fs: fsm = fs } = {}) {
   if (process.platform !== 'win32') {
     const modo = fsm.statSync(caminho).mode & 0o777
@@ -114,8 +114,8 @@ export function exigeRestrito(caminho, { fs: fsm = fs } = {}) {
   const r = spawnSync('icacls', [caminho], { encoding: 'utf8' })
   if (r.status !== 0) throw new ErroConfig(`[secrets] nao consegui ler a ACL de ${caminho}`)
   const eu = os.userInfo().username.toLowerCase()
-  // O caminho do arquivo ABRE a saida e vem colado no PRIMEIRO ace (`<caminho> USER:(F)`):
-  // tirar a linha inteira jogaria fora justamente a concessao do dono. O caminho sai antes.
+  // The file path OPENS the output and comes glued to the FIRST ace (`<caminho> USER:(F)`):
+  // dropping the whole line would throw away exactly the owner's grant. The path goes out first.
   for (const linha of (r.stdout || '').split(caminho).join('').split(/\r?\n/)) {
     const l = linha.trim()
     if (!l || !l.includes(':')) continue
@@ -125,14 +125,14 @@ export function exigeRestrito(caminho, { fs: fsm = fs } = {}) {
   }
 }
 
-/** Le um arquivo de segredo (0600/0400) e devolve o texto. */
+/** Reads a secret file (0600/0400) and returns the text. */
 export function leArquivoRestrito(caminho, { fs: fsm = fs } = {}) {
   if (!fsm.existsSync(caminho)) throw new ErroConfig(`[secrets] arquivo ausente: ${caminho}`)
   exigeRestrito(caminho, { fs: fsm })
   return fsm.readFileSync(caminho, 'utf8')
 }
 
-/** Escrita ATOMICA 0600: o arquivo de destino nunca existe meio-escrito. */
+/** ATOMIC 0600 write: the destination file never exists half-written. */
 export function gravaArquivoRestrito(caminho, conteudo) {
   fs.mkdirSync(path.dirname(caminho), { recursive: true, mode: 0o700 })
   const tmp = `${caminho}.novo`
@@ -141,20 +141,20 @@ export function gravaArquivoRestrito(caminho, conteudo) {
   fs.renameSync(tmp, caminho)
 }
 
-/** O `op read --out-file` — NUNCA stdout (o valor em pipe vaza no log de quem chamou). */
+/** The `op read --out-file` — NEVER stdout (a value in a pipe leaks into the caller's log). */
 function leCofre(cfg, ref, env) {
   return comTmp('valor', '', (f) => {
     const r = spawnOp(['read', '--out-file', f, ref], envDoCofre(cfg, env))
     if (r.status !== 0) {
       throw new ErroConfig(`[secrets] o 1Password nao entregou ${ref}: ${(r.stderr || r.error?.message || '').trim()}`)
     }
-    // O `op read` acrescenta UM \n ao valor do campo; sem tira-lo, um `set` seguido de leitura
-    // compararia um valor com o proprio + \n e o cofre seria acusado de ter gravado errado.
+    // `op read` appends ONE \n to the field value; without removing it, a `set` followed by a read
+    // would compare a value with itself + \n and the vault would be blamed for writing it wrong.
     return fs.readFileSync(f, 'utf8').replace(/\r?\n$/, '')
   })
 }
 
-/** O MAPA do cache, decifrado UMA vez por invocacao (so' quando algum endereco pede). */
+/** The cache MAP, decrypted ONCE per invocation (only when some address asks for it). */
 const cacheDe = (cfg, memo) => (memo.v ??= decifraMapa(cfg))
 
 function leEndereco(end, cfg, ctx) {
@@ -170,13 +170,13 @@ function leEndereco(end, cfg, ctx) {
   return mapa[end.nome]
 }
 
-// --- ESCRITA --------------------------------------------------------------------------
+// --- WRITE --------------------------------------------------------------------------
 //
-// Duas regras de destino, e as duas GRAVAM: `env:` e `cache:` como DESTINO sao recusados com
-// a saida certa na mensagem. Um valor empurrado para o ambiente persistente (rc/profile/HKCU/
-// runtime.env) vira uma segunda fonte de verdade que ninguem revoga — o cofre deixa de ser o
-// unico caminho. E o cache e' DERIVADO: escreve-lo a mao o deixaria fora de sincronia com o
-// cofre ate' o proximo refresh.
+// Two destination rules, and both BIT: `env:` and `cache:` as DESTINATION are refused with
+// the right output in the message. A value pushed into the persistent environment (rc/profile/HKCU/
+// runtime.env) becomes a second source of truth that nobody revokes — the vault stops being the
+// only path. And the cache is DERIVED: writing it by hand would leave it out of sync with the
+// vault until the next refresh.
 function gravaEndereco(end, valor, cfg, ctx) {
   if (end.tipo === 'cofre') return editaItemNoCofre(cfg, end.ref, valor, ctx.env)
   if (end.tipo === 'file') return gravaArquivoRestrito(end.caminho, valor)
@@ -190,11 +190,11 @@ function gravaEndereco(end, valor, cfg, ctx) {
 
 // --- COMPARE --------------------------------------------------------------------------
 /**
- * Comparacao em TEMPO CONSTANTE. O comprimento NAO e' consultado antes: os dois lados sao
- * preenchidos ate' o MAIOR deles e o `timingSafeEqual` roda sobre o par — um `a.length !== b.length`
- * no topo devolveria na hora e o tempo de resposta diria o tamanho do segredo alheio. O
- * comprimento ainda entra no veredito (senao `ab` e `ab\0` seriam iguais), mas DEPOIS do
- * compare, como um bit a mais.
+ * CONSTANT-TIME comparison. The length is NOT consulted first: both sides are
+ * padded up to the LARGEST of them and `timingSafeEqual` runs over the pair — an `a.length !== b.length`
+ * at the top would return immediately and the response time would tell the size of someone else's secret. The
+ * length still enters the verdict (otherwise `ab` and `ab\0` would be equal), but AFTER the
+ * compare, as one more bit.
  */
 export function comparaValores(a, b) {
   const A = Buffer.from(String(a), 'utf8')
@@ -207,7 +207,7 @@ export function comparaValores(a, b) {
   return crypto.timingSafeEqual(pa, pb) && A.length === B.length
 }
 
-/** `compare` — imprime SO' `igual`/`diferente`; exit 0/1. */
+/** `compare` — prints ONLY `igual`/`diferente`; exit 0/1. */
 export function cmdCompare(rest, ctx) {
   const [a, b] = rest
   if (!a || !b) throw new ErroConfig('uso: tars secrets compare <endereco> <endereco>')
@@ -220,10 +220,10 @@ export function cmdCompare(rest, ctx) {
 
 // --- FINGERPRINT ----------------------------------------------------------------------
 /**
- * `fingerprint` — SO' a identidade PUBLICA de uma chave: o recipient age (`age-keygen -y`) ou
- * a impressao da publica derivada de uma chave SSH. Qualquer outra coisa RECUSA: nao existe
- * "impressao" de uma senha, e inventar uma (um hash, um tamanho) seria publicar um oraculo de
- * conferencia do segredo — para isso existe o `compare`.
+ * `fingerprint` — ONLY the PUBLIC identity of a key: the age recipient (`age-keygen -y`) or
+ * the fingerprint of the public key derived from an SSH key. Anything else REFUSES: there is no
+ * "fingerprint" of a password, and inventing one (a hash, a size) would publish a secret
+ * checking oracle — for that the `compare` exists.
  */
 export function fingerprintDe(valor) {
   const s = String(valor)
@@ -244,7 +244,7 @@ export function fingerprintDe(valor) {
   throw new ErroConfig('[secrets] sem identidade publica; use compare')
 }
 
-/** `fingerprint <endereco>` — origem cofre passa por `op read --out-file` (tmp 0600), nunca stdout. */
+/** `fingerprint <endereco>` — vault origin goes through `op read --out-file` (tmp 0600), never stdout. */
 export function cmdFingerprint(rest, ctx) {
   const [a] = rest
   if (!a) throw new ErroConfig('uso: tars secrets fingerprint <endereco>')
@@ -255,7 +255,7 @@ export function cmdFingerprint(rest, ctx) {
 }
 
 // --- SET / COPY / MOVE ----------------------------------------------------------------
-/** `set` — grava no COFRE. Do DONO (TTY): e' mao humana escrevendo, nao automacao. */
+/** `set` — writes to the VAULT. OWNER's (TTY): it is a human hand writing, not automation. */
 export function cmdSet(rest, ctx) {
   const pos = rest.filter((a) => !a.startsWith('--'))
   const ref = pos[0]
@@ -273,8 +273,8 @@ export function cmdSet(rest, ctx) {
   if (!valor) throw new ErroConfig('[secrets] valor VAZIO — nada foi gravado')
   registraEmMemoria(valor)
   gravaEndereco(end, valor, ctx.cfg, ctx)
-  // A releitura e' o unico jeito de saber que o cofre guardou o que se mandou — o `op` aceitar
-  // o template nao prova o valor. Falha aqui NAO desfaz (nao ha' transacao entre nos e ele).
+  // The re-read is the only way to know the vault kept what was sent — `op` accepting
+  // the template does not prove the value. A failure here does NOT undo (there is no transaction between us and it).
   const volta = leCofre(ctx.cfg, end.ref, ctx.env)
   if (!comparaValores(volta, valor)) {
     throw new ErroConfig(`[secrets] o cofre nao devolveu o valor gravado em ${end.item} (campo ${end.campo}) — confira o item`)
@@ -284,9 +284,9 @@ export function cmdSet(rest, ctx) {
 }
 
 /**
- * `copy` — le' `a`, grava `b` e CONFIRMA com `compare` lendo `b` de volta. `move` e' o mesmo
- * com o `rm` da origem DEPOIS da confirmacao: compare falho preserva a origem (nunca apaga o
- * unico lugar onde o valor existe).
+ * `copy` — reads `a`, writes `b` and CONFIRMS with `compare` reading `b` back. `move` is the same
+ * with the source `rm` AFTER the confirmation: a failed compare preserves the source (never deletes the
+ * only place where the value exists).
  */
 export function cmdCopy(rest, ctx) {
   const [a, b] = rest.filter((x) => !x.startsWith('--'))
@@ -322,21 +322,21 @@ function copia(a, b, ctx, comando) {
 }
 
 // --- RM -------------------------------------------------------------------------------
-/** `rm <endereco>` — [s/N] mostrando SO' o endereco; nunca o valor. */
+/** `rm <endereco>` — [s/N] showing ONLY the address; never the value. */
 export function cmdRm(rest, ctx) {
   const bruto = rest.filter((x) => !x.startsWith('--'))[0]
-  // `rm` no cofre e' por ITEM: `op item delete --archive` arquiva o item INTEIRO, entao um
-  // endereco COM campo prometeria apagar so' o campo e arquivaria o item todo. O parser das
-  // quatro formas exige o campo (as demais operacoes sao POR CAMPO); aqui o ITEM e' lido por
-  // `enderecoDoItem`, que reusa `validaItem` — o mesmo validador do `import` (R3). Todo o resto
-  // (`file:`, `env:`, `cache:`) segue o parser normal.
+  // `rm` on the vault is per ITEM: `op item delete --archive` archives the WHOLE item, so an
+  // address WITH a field would promise deleting only the field and archive the whole item. The parser of the
+  // four forms requires the field (the other operations are PER FIELD); here the ITEM is read by
+  // `enderecoDoItem`, which reuses `validaItem` — the same validator as `import` (R3). All the rest
+  // (`file:`, `env:`, `cache:`) follows the normal parser.
   return apaga(String(bruto ?? '').startsWith('op://') ? enderecoDoItem(bruto) : parseEndereco(bruto), ctx, {})
 }
 
 /**
- * O endereco de ITEM (`op://cofre/item`) — a unica forma de cofre que o `rm` aceita. Com campo
- * atras, RECUSA: arquivar o item inteiro por causa de um campo e' mais do que se pediu, e a
- * mensagem diz o endereco certo. O valor nunca e' ecoado.
+ * The ITEM address (`op://cofre/item`) — the only vault form that `rm` accepts. With a field
+ * behind it, REFUSES: archiving the whole item because of one field is more than what was asked, and the
+ * message says the right address. The value is never echoed.
  */
 export function enderecoDoItem(bruto) {
   const s = String(bruto ?? '')
@@ -367,9 +367,9 @@ function apaga(end, ctx, { confirmado }) {
     audit(ctx, { comando: 'rm', enderecos: [rotula(end)], resultado: 'apagado' })
     return { saida: `tars secrets rm: ${end.caminho} apagado`, status: 0 }
   }
-  // `env:` — o processo nao se limpa daqui (nao da' para mutar o ambiente do pai); o que se
-  // remove e' a LINHA persistente. Sem arquivo indicado, o registro do Windows e' o alvo do
-  // win32; fora dele nao ha' onde remover, e o erro diz qual caminho informar.
+  // `env:` — the process does not clean itself here (the parent's environment cannot be mutated); what is
+  // removed is the persistent LINE. Without a file given, the Windows registry is the win32
+  // target; outside it there is nowhere to remove, and the error says which path to inform.
   if (onde) return removeLinhaDeEnv(onde, end.nome, ctx, { confirmado })
   if (process.platform === 'win32') {
     if (!confirmado && !ctx.confirma(`tars secrets rm: remover ${end.nome} de HKCU\\Environment?\n`)) return cancelado('rm')
@@ -384,21 +384,21 @@ function apaga(end, ctx, { confirmado }) {
 const cancelado = (comando) => ({ saida: `tars secrets ${comando}: cancelado (nada foi tocado)`, status: 0 })
 
 /**
- * Remove a LINHA de atribuicao do rc/profile. A escrita e' ATOMICA (tmp no MESMO diretorio +
- * rename): o arquivo do dono vale ate' o rename, sem janela em que esteja pela metade — e sem
- * a copia `.tars-bak` que so' existia para cobrir essa janela. O MODO do original e' o do tmp:
- * um rc 0644 reescrito 0600 seria uma mudanca de permissao que ninguem pediu.
+ * Removes the assignment LINE from the rc/profile. The write is ATOMIC (tmp in the SAME directory +
+ * rename): the owner's file holds until the rename, with no window where it is half-written — and without
+ * the `.tars-bak` copy that only existed to cover that window. The original's MODE is the tmp's:
+ * an rc 0644 rewritten 0600 would be a permission change nobody asked for.
  */
 export function removeLinhaDeEnv(arquivo, nome, ctx, { confirmado } = {}) {
-  // O nome vai INTERPOLADO na RegExp logo abaixo: sem esta conferencia, um `.*` casaria a
-  // primeira linha do arquivo e o `rm` apagaria o que ninguem pediu. `NOME` e' o MESMO
-  // validador do `parseEndereco` (R3) — e o valor e' deliberadamente NAO ecoado.
+  // The name goes INTERPOLATED into the RegExp right below: without this check, a `.*` would match the
+  // first line of the file and `rm` would delete what nobody asked for. `NOME` is the SAME
+  // validator as `parseEndereco` (R3) — and the value is deliberately NOT echoed.
   if (!NOME.ok.test(nome)) throw new ErroConfig('[secrets] nome invalido para `rm env:` (valor deliberadamente NAO ecoado)')
   const caminho = path.resolve(arquivo)
   if (!fs.existsSync(caminho)) throw new ErroConfig(`[secrets] arquivo ausente: ${caminho}`)
   const txt = fs.readFileSync(caminho, 'utf8')
-  // O separador e' DETECTADO e preservado: reescrever um perfil CRLF em LF mexeria no arquivo
-  // inteiro (diff sujo) por causa de uma linha removida.
+  // The separator is DETECTED and preserved: rewriting a CRLF profile into LF would touch the whole
+  // file (dirty diff) because of one removed line.
   const crlf = txt.includes('\r\n')
   const linhas = txt.split(/\r?\n/)
   const re = new RegExp(`^\\s*(?:export\\s+)?${nome}\\s*=`)
@@ -406,7 +406,7 @@ export function removeLinhaDeEnv(arquivo, nome, ctx, { confirmado } = {}) {
   if (alvo === -1) throw new ErroConfig(`[secrets] '${nome}' nao esta' declarado em ${caminho}`)
   if (!confirmado && !ctx.confirma(`tars secrets rm: remover ${nome} de ${caminho}:${alvo + 1}?\n`)) return cancelado('rm')
   const tmp = `${caminho}.tars-rm`
-  fs.rmSync(tmp, { force: true }) // sobra de um rm morto no meio nao dita o modo do proximo
+  fs.rmSync(tmp, { force: true }) // leftover of an rm killed midway does not dictate the next one's mode
   fs.writeFileSync(tmp, linhas.filter((_, i) => i !== alvo).join(crlf ? '\r\n' : '\n'), { mode: fs.statSync(caminho).mode & 0o777 })
   fs.renameSync(tmp, caminho)
   audit(ctx, { comando: 'rm', nomes: [nome], resultado: `linha ${alvo + 1} em ${caminho}` })
@@ -414,7 +414,7 @@ export function removeLinhaDeEnv(arquivo, nome, ctx, { confirmado } = {}) {
 }
 
 // --- IMPORTS --------------------------------------------------------------------------
-/** O `.env`: `NOME=VALOR` por linha; comentario e linha vazia fora. */
+/** The `.env`: `NOME=VALOR` per line; comment and empty line out. */
 export function leEnv(txt) {
   const pares = []
   for (const linha of String(txt).split(/\r?\n/)) {
@@ -431,17 +431,17 @@ export function leEnv(txt) {
 }
 
 /**
- * `import <arquivo .env>` — do DONO. Cada `NOME=VALOR` vira um CAMPO do item, conferido com
- * `compare` um a um. Duas exclusoes, e as duas por um motivo: comentario nao e' dado, e valor
- * que e' PLACEHOLDER (`op://...`, `{{ ... }}`) nao e' segredo — gravar `op://x/y/z` como valor
- * do campo tornaria o cofre um eco do template. A origem nao e' tocada.
+ * `import <arquivo .env>` — OWNER's. Each `NOME=VALOR` becomes a FIELD of the item, checked with
+ * `compare` one by one. Two exclusions, and both for a reason: a comment is not data, and a value
+ * that is a PLACEHOLDER (`op://...`, `{{ ... }}`) is not a secret — writing `op://x/y/z` as the field
+ * value would turn the vault into an echo of the template. The source is not touched.
  */
 export function cmdImport(rest, ctx) {
   const arq = rest.filter((a) => !a.startsWith('--'))[0]
   const item = valorDe(rest, '--item')
   if (!arq || !item) throw new ErroConfig('uso: tars secrets import <arquivo .env> --item <op://cofre/item>')
-  // O ITEM, nao um endereco: sem campo atras (o campo e' o NOME de cada linha do `.env`, e o
-  // `parseEndereco` exige um — por isso aqui a conferencia e' a do formato de item).
+  // The ITEM, not an address: without a field behind it (the field is the NAME of each `.env` line, and
+  // `parseEndereco` requires one — that is why here the check is the item format's).
   const endItem = { tipo: 'cofre', item: validaItem(item) }
   exigeDono(ctx.cfg, ctx)
   const pares = leEnv(leArquivoRestrito(path.resolve(arq))).filter(([, v]) => !/^op:\/\/|\{\{/.test(v))
@@ -464,23 +464,23 @@ export function cmdImport(rest, ctx) {
 
 // --- SCAN -----------------------------------------------------------------------------
 /**
- * `scan` — procura segredo onde ele NAO deveria estar. Reporta SO' `arquivo:linha` (ou
- * `local`) + o NOME/ID do padrao: o trecho achado NUNCA aparece, nem truncado — uma linha de
- * transcript e' exatamente o lugar onde o valor esta', e cita-la seria o vazamento que o
- * comando existe para achar. Exit != 0 quando acha.
+ * `scan` — looks for a secret where it should NOT be. Reports ONLY `arquivo:linha` (or
+ * `local`) + the pattern NAME/ID: the found snippet NEVER appears, not even truncated — a transcript
+ * line is exactly the place where the value is, and citing it would be the leak the
+ * command exists to find. Exit != 0 when it finds one.
  *
- * A deteccao tem duas fontes (R3): os padroes de `secrets-patterns.mjs` (a MESMA lista do
- * pre-commit) e os VALORES do cache, decifrados UMA vez e comparados em memoria.
+ * The detection has two sources (R3): the patterns of `secrets-patterns.mjs` (the SAME list as the
+ * pre-commit) and the cache VALUES, decrypted ONCE and compared in memory.
  */
 export const ONDES = ['ambiente', 'rc', 'winreg', 'historico', 'transcripts', 'git', 'templates']
 
 export function acusa(linha, valores) {
-  const ids = findSecretsIds(linha) // o ID (estavel, para maquina) — nao o rotulo humano
+  const ids = findSecretsIds(linha) // the ID (stable, for machines) — not the human label
   for (const [nome, v] of valores) if (linha.includes(v)) ids.push(`cache:${nome}`)
   return [...new Set(ids)]
 }
 
-/** Le um arquivo linha a linha em STREAMING: um `.jsonl` de transcript passa de 100MB. */
+/** Reads a file line by line in STREAMING: a transcript `.jsonl` goes over 100MB. */
 async function varreArquivo(arquivo, fn) {
   const rl = createInterface({ input: fs.createReadStream(arquivo, { encoding: 'utf8' }), crlfDelay: Infinity })
   let n = 0
@@ -490,12 +490,12 @@ async function varreArquivo(arquivo, fn) {
       fn(linha, n)
     }
   } catch {
-    return n // arquivo ilegivel no meio (permissao, arquivo sumindo): o que ja' passou vale
+    return n // unreadable file midway (permission, file disappearing): what already went through counts
   }
   return n
 }
 
-/** Os `*.jsonl` de sessao de IA sob `dir` (recursivo), sem seguir link simbolico. */
+/** The AI session `*.jsonl` under `dir` (recursive), without following symbolic links. */
 function jsonlsDe(dir, saida = []) {
   let nomes
   try {
@@ -511,7 +511,7 @@ function jsonlsDe(dir, saida = []) {
   return saida
 }
 
-/** `op://` fora do valor inteiro de `KEY=`, e `{{ }}` em linha `*_REF`/`*_FILE`. */
+/** `op://` outside the whole value of `KEY=`, and `{{ }}` on a `*_REF`/`*_FILE` line. */
 const REF_INTEIRA = /^\s*[A-Z_][A-Z0-9_]*\s*=\s*"?op:\/\/[^"\r\n]+"?\s*$/
 const TEMPLATE_REF = /^\s*[A-Z_][A-Z0-9_]*_(REF|FILE)\s*=/
 
@@ -520,8 +520,8 @@ export async function cmdScan(rest, ctx) {
   const quer = (n) => alvos.length === 0 || alvos.includes(n)
   const achados = []
   const marca = (local, id) => achados.push({ local, id })
-  // Um passo do scan que NAO rodou (gitleaks ausente/relatorio ilegivel) nao pode virar
-  // silencio: vira aviso na saida — e, com `--onde git` explicito, reprova o comando.
+  // A scan step that did NOT run (gitleaks missing/unreadable report) cannot become
+  // silence: it becomes a warning in the output — and, with an explicit `--onde git`, fails the command.
   const avisos = []
   const avisa = (motivo) => avisos.push(motivo)
 
@@ -530,7 +530,7 @@ export async function cmdScan(rest, ctx) {
     try {
       mapa = decifraMapa(ctx.cfg)
     } catch {
-      mapa = {} // cache ilegivel nao pode cegar o scan: os padroes seguem valendo
+      mapa = {} // an unreadable cache cannot blind the scan: the patterns still hold
     }
   }
   const valores = Object.entries(mapa)
@@ -556,8 +556,8 @@ export async function cmdScan(rest, ctx) {
     const r = spawnSync('reg', ['query', 'HKCU\\Environment'], { encoding: 'utf8' })
     if (r.status === 0) {
       for (const l of (r.stdout || '').split(/\r?\n/)) {
-        // `reg query` devolve `    NOME    REG_SZ    valor` — a LINHA inteira e' o alvo (o
-        // valor esta' nela), mas o que sai e' so' o NOME a esquerda.
+        // `reg query` returns `    NOME    REG_SZ    valor` — the whole LINE is the target (the
+        // value is in it), but what comes out is only the NAME on the left.
         if (acusaLinha('', 0, l, valores, () => {}).length) marca('local', l.trim().split(/\s{2,}/)[0])
       }
     }
@@ -584,21 +584,21 @@ export async function cmdScan(rest, ctx) {
   }
 
   if (quer('git')) {
-    // `gitleaks git` (nao reimplementado) com `--redact`: o JSON do relatorio e' o unico lugar
-    // onde o achado aparece com o valor, e o `--redact` troca o valor por `REDACTED` ja' na
-    // saida do proprio gitleaks — sem isso o relatorio seria uma copia do segredo em claro no
-    // disco. Ele nasce no MESMO tmp 0700 com `TMP_PREFIX` do refresh (`comTmp`), entao um scan
-    // morto no meio cai no `reapResiduo` como qualquer outro residuo de texto claro.
+    // `gitleaks git` (not reimplemented) with `--redact`: the report JSON is the only place
+    // where the finding appears with the value, and `--redact` replaces the value with `REDACTED` already in
+    // gitleaks' own output — without it the report would be a clear-text copy of the secret on
+    // disk. It is born in the SAME 0700 tmp with the refresh's `TMP_PREFIX` (`comTmp`), so a scan
+    // killed midway falls into `reapResiduo` like any other clear-text residue.
     comTmp('gitleaks.json', '', (rel) => {
       const r = roda('gitleaks', ['git', '--no-banner', '--redact', '--report-format', 'json', '--report-path', rel], { cwd: ctx.cwd, env: ctx.env })
       if (r.error?.code === 'ENOENT') return avisa('git: PULADO (gitleaks ausente)')
-      // Vazio = o gitleaks nao chegou a gerar o relatorio (cwd sem repo, erro de execucao).
+      // Empty = gitleaks never got to generate the report (cwd without repo, execution error).
       if (!fs.existsSync(rel) || !fs.statSync(rel).size) return avisa('git: PULADO (relatorio ilegivel)')
       let achadosGitleaks
       try {
         achadosGitleaks = JSON.parse(fs.readFileSync(rel, 'utf8'))
       } catch {
-        // Nunca `catch {}` mudo: um relatorio que nao le' e' um passo que NAO rodou (R4).
+        // Never a mute `catch {}`: a report that does not read is a step that did NOT run (R4).
         return avisa('git: PULADO (relatorio ilegivel)')
       }
       for (const f of achadosGitleaks || []) marca(`${f.File}:${f.StartLine}`, f.RuleID)
@@ -627,14 +627,14 @@ export async function cmdScan(rest, ctx) {
   return { saida: linhas.join('\n'), status: achados.length || (avisos.length && alvos.includes('git')) ? 1 : 0 }
 }
 
-/** Marca UM achado numa linha de arquivo — e a unica forma de citar arquivo:linha. */
+/** Marks ONE finding on a file line — and the only way to cite arquivo:linha. */
 function acusaLinha(arquivo, n, linha, valores, marca) {
   const ids = acusa(linha, valores)
   if (ids.length) marca(`${arquivo}:${n}`, ids.join(','))
   return ids
 }
 
-/** Os NOMES declarados no template (`KEY=...`): os que o `check` acusa no ambiente. */
+/** The NAMES declared in the template (`KEY=...`): the ones `check` flags in the environment. */
 function nomesDoTemplate(cfg) {
   try {
     return fs
@@ -655,18 +655,18 @@ function globTpl(dir) {
   }
 }
 
-// --- EXEC COM REDACAO -----------------------------------------------------------------
+// --- EXEC WITH REDACTION -----------------------------------------------------------------
 /**
- * O REDATOR: um buffer ROLANTE do tamanho do MAIOR valor conhecido. Sem ele, um valor partido
- * entre dois `data` do pipe passaria inteiro — cada metade, sozinha, nao casa com nada. A
- * regra e' nunca emitir um valor COMPLETO: o que sai e' o trecho ANTES do primeiro valor que
- * terminaria dentro do corte, e o resto espera o proximo pedaco. O tamanho minimo de 8
- * caracteres e' o mesmo piso do resto do modulo: abaixo disso nao ha' entropia, e mascarar
- * toda ocorrencia de `x` mutilaria a saida sem esconder segredo nenhum.
+ * THE REDACTOR: a ROLLING buffer the size of the LARGEST known value. Without it, a value split
+ * between two pipe `data` events would pass whole — each half, alone, matches nothing. The
+ * rule is to never emit a COMPLETE value: what leaves is the snippet BEFORE the first value that
+ * would end inside the cut, and the rest waits for the next piece. The minimum size of 8
+ * characters is the same floor as the rest of the module: below that there is no entropy, and masking
+ * every occurrence of `x` would mutilate the output without hiding any secret.
  */
 /**
- * As formas em que um valor sai sem ser igual a ele: a ferramenta imprime repr/JSON (`\\n`
- * escapado), uma linha do PEM, o corpo colado ou base64. So' o literal deixava a chave passar
+ * The forms in which a value leaves without being equal to it: the tool prints repr/JSON (`\\n`
+ * escaped), a PEM line, the glued body or base64. Only the literal let the key through
  * (Homelab, 02/11).
  */
 export function variantes(valor) {
@@ -695,10 +695,10 @@ export function redator(valores = []) {
       for (;;) {
         const corte = buf.length - segura
         if (corte <= 0) break
-        // A conta e' sobre o FLUXO, nao sobre o pedaco: um valor cujo comeco saiu num pedaco e
-        // o fim no seguinte continua inteiro na concatenacao do que o dono ve'. Por isso o
-        // que manda nao e' "cabe no corte" e sim "COMECA antes dele" — quem comeca antes
-        // manda o corte para tras, senao sairia um pedaco do valor.
+        // The accounting is over the STREAM, not the piece: a value whose start left in one piece and
+        // the end in the next is still whole in the concatenation of what the owner sees. That is why
+        // what matters is not "fits in the cut" but "STARTS before it" — whatever starts before
+        // pushes the cut back, otherwise a piece of the value would leave.
         let achou = -1
         let achouLen = 0
         for (const v of alvos) {
@@ -708,15 +708,15 @@ export function redator(valores = []) {
             achouLen = v.length
           }
         }
-        // Sem valor inteiro no buffer: o prefixo seguro sai e o rabo (menor que o MAIOR valor)
-        // espera — e' o que costura o valor partido entre dois pedacos.
+        // No whole value in the buffer: the safe prefix leaves and the tail (smaller than the LARGEST value)
+        // waits — it is what stitches the value split between two pieces.
         if (achou === -1) {
           saida += mascara(buf.slice(0, corte))
           buf = buf.slice(corte)
           break
         }
-        // Com o valor inteiro em maos nao ha' o que esperar: mascara e CONSOME o trecho dele,
-        // senao o buffer ficaria preso nele e cresceria sem nunca mais emitir nada.
+        // With the whole value at hand there is nothing to wait for: mask and CONSUME its snippet,
+        // otherwise the buffer would get stuck on it and grow without ever emitting anything again.
         saida += `${mascara(buf.slice(0, achou))}***`
         buf = buf.slice(achou + achouLen)
       }
@@ -731,9 +731,9 @@ export function redator(valores = []) {
 }
 
 /**
- * `exec` com redacao. TTY de saida SEM `--redact` herda como sempre (o dono esta' olhando, o
- * terminal e' dele). Fora disso — pipe, CI, ou `--redact` pedido — a saida do filho passa por
- * um pipe e todo valor do cache vira `***`.
+ * `exec` with redaction. Output TTY WITHOUT `--redact` inherits as always (the owner is watching, the
+ * terminal is his). Outside that — pipe, CI, or `--redact` requested — the child's output goes through
+ * a pipe and every cache value becomes `***`.
  */
 export function execRedigido(cfg, argv, { env = process.env, redact = false, ttySaida = process.stdout.isTTY, spawnFn = spawn, saida = process.stdout, erro = process.stderr, only = null } = {}) {
   if (!argv.length) throw new ErroConfig('uso: tars secrets exec -- <cmd> [args]')
@@ -768,7 +768,7 @@ export function execRedigido(cfg, argv, { env = process.env, redact = false, tty
 }
 
 function cmdExec(rest, ctx) {
-  // Flag do `exec` so' antes do comando: depois dele, tudo e' argumento do filho.
+  // `exec` flags only before the command: after it, everything is an argument of the child.
   let i = 0
   let redact = false
   let only = null
@@ -785,18 +785,18 @@ function cmdExec(rest, ctx) {
 
 // --- AUDITORIA ------------------------------------------------------------------------
 /**
- * A trilha da operacao em `<dir>/audit.log` (JSONL 0600). O que entra e' o que NAO e' segredo:
- * quando, quem (ator), qual comando, quais enderecos/nomes e o resultado. Valor nunca — nem
- * fingerprint, que seria um oraculo de conferencia do segredo em cima de um arquivo que o
- * usuario talvez commite por engano.
+ * The operation trail in `<dir>/audit.log` (JSONL 0600). What goes in is what is NOT a secret:
+ * when, who (actor), which command, which addresses/names and the result. Never a value — nor a
+ * fingerprint, which would be a secret checking oracle on top of a file that the
+ * user might commit by mistake.
  */
 export function audit(ctx, { comando, enderecos = [], nomes = [], resultado }) {
   const f = path.join(ctx.cfg.dir, 'audit.log')
   const novo = !fs.existsSync(f)
   fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 })
-  // O ator vem do ENV de quem chama (`ctx.env`). `actor({})` responderia 'human' sempre — e a
-  // trilha diria que o dono fez o que o agente fez, mentindo justamente onde ela existe para
-  // dizer quem agiu.
+  // The actor comes from the caller's ENV (`ctx.env`). `actor({})` would always answer 'human' — and the
+  // trail would say the owner did what the agent did, lying exactly where it exists to
+  // tell who acted.
   fs.appendFileSync(f, `${JSON.stringify({ ts: new Date().toISOString(), ator: actor({ env: ctx.env }), comando, enderecos, nomes, resultado })}\n`, { mode: 0o600 })
   if (novo) protegeArquivo(f)
 }
@@ -812,7 +812,7 @@ function valoresDe(list, nome) {
 /** `--nome <v>` (o primeiro). */
 const valorDe = (list, nome) => valoresDe(list, nome)[0] ?? null
 
-/** `set`/`import` sao do DONO: `source=owner`, TTY e mao humana (o agente nao escreve no cofre). */
+/** `set`/`import` are the OWNER's: `source=owner`, TTY and a human hand (the agent does not write to the vault). */
 function exigeDono(cfg, ctx) {
   if (cfg.source !== 'owner') {
     throw new ErroConfig(`[secrets] comando do dono: \`source=owner\` (esta' '${cfg.source}') — a automacao le', nao escreve`)
@@ -820,20 +820,20 @@ function exigeDono(cfg, ctx) {
   podeAbrirCofre(cfg, { env: ctx.env, tty: ctx.tty })
 }
 
-/** Todo valor que passou por aqui entra na redacao de stderr/erro (`registra`, do dono). */
+/** Every value that went through here enters the stderr/error redaction (`registra`, from the owner). */
 function registraEmMemoria(valor) {
   registra(valor)
   return valor
 }
 
-/** Os subcomandos DESTE modulo — o despachante do CLI consulta esta lista, nao um `if` solto. */
+/** The subcommands of THIS module — the CLI dispatcher consults this list, not a loose `if`. */
 export const SUBCOMANDOS = ['compare', 'fingerprint', 'set', 'copy', 'move', 'rm', 'scan', 'import', 'exec']
 
 /**
- * Modulo DONO do subcomando: o CLI so' chama; o julgamento fica aqui. A funcao NAO e' `async`
- * de proposito: so' `scan` e `exec` devolvem promessa (os dois esperam I/O de verdade), e
- * envolver os outros num `async` faria um `run().saida` — como o CLI e os testes leem —
- * virar `undefined` sem que ninguem percebesse.
+ * The OWNER module of the subcommand: the CLI only calls; the judgment stays here. The function is deliberately NOT
+ * `async`: only `scan` and `exec` return a promise (both wait for real I/O), and
+ * wrapping the others in an `async` would make a `run().saida` — as the CLI and the tests read —
+ * become `undefined` without anyone noticing.
  */
 export function run({
   sub,

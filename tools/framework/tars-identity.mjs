@@ -1,51 +1,51 @@
 #!/usr/bin/env node
-// `tars identity` — a IDENTIDADE de automacao do projeto: qual chave SSH, quem a
-// autoriza, como provisionar e como revogar (TARS-BUG-5 / END-CLI-1, 14/10).
+// `tars identity` — the project's automation IDENTITY: which SSH key, who
+// authorizes it, how to provision and how to revoke (TARS-BUG-5 / END-CLI-1, 14/10).
 //
-// PORQUE EXISTE: o Endurance trava a v0.1.0 no `tars identity` (docs/decisoes-20260810
-// §Sequence/§SSH). A doutrina e' "as features `secrets`/`signing` sao FINAS: instalam o
-// `tars`, montam o volume e chamam `tars secrets …`/`tars identity …`; logica propria de
-// identidade no consumidor e' DEFEITO". Hoje nao ha' de onde chamar — o consumidor
-// reinventa a chave do bot (caminho fixo, autorizacao a mao, revogacao no escuro).
+// WHY IT EXISTS: Endurance blocks v0.1.0 on `tars identity` (docs/decisoes-20260810
+// §Sequence/§SSH). The doctrine is "the `secrets`/`signing` features are THIN: they install
+// `tars`, mount the volume and call `tars secrets …`/`tars identity …`; identity logic of its own
+// in the consumer is a DEFECT". Today there is nowhere to call — the consumer
+// reinvents the bot key (fixed path, hand-made authorization, revocation in the dark).
 //
-// R1 (o que ja' existia): o `tars secrets` ja' tem o bot no cofre (`[secrets].bot`), o
-// `fingerprintDe` (impressao PUBLICA de chave) e o `spawnOp`. Aqui NAO se reinvents nada
-// disso: a identidade LE' o bot do cofre pela mesma porta e so' formata/verifica.
+// R1 (what already existed): `tars secrets` already has the bot in the vault (`[secrets].bot`), the
+// `fingerprintDe` (key's PUBLIC fingerprint) and the `spawnOp`. Nothing of this is reinvented
+// here: identity READS the vault bot through the same door and only formats/verifies.
 //
-// GARANTIAS:
-//   1. NUNCA imprime VALOR de chave (nem privada, nem do cofre): `show` só a impressao
-//      PUBLICA; a saida passa por `assertSemSegredo` (a mesma lista do pre-commit).
-//   2. `provision`/`revoke` são DONO (TTY): escrevem chave/`authorized_keys`. Fora de TTY
-//      recusam — automacao nao gera identidade sozinha.
-//   3. `verify` é READ-ONLY e serve o `doctor`/postCreate: confere que a chave existe, o
-//      bit está 0600, a impressão casa com o cofre e o `authorized_keys` do host autoriza
-//      (por `ssh -o BatchMode=yes`), sem nunca mostrar o segredo.
+// GUARANTEES:
+//   1. NEVER prints a key VALUE (neither private, nor from the vault): `show` only the
+//      PUBLIC fingerprint; the output goes through `assertSemSegredo` (the same list as the pre-commit).
+//   2. `provision`/`revoke` are OWNER (TTY): they write key/`authorized_keys`. Outside a TTY
+//      they refuse — automation does not generate identity on its own.
+//   3. `verify` is READ-ONLY and serves `doctor`/postCreate: checks that the key exists, the
+//      bit is 0600, the fingerprint matches the vault and the host's `authorized_keys` authorizes
+//      (via `ssh -o BatchMode=yes`), without ever showing the secret.
 //
-// Escopo desta fatia (P0): `show`, `verify`, `provision`, `revoke`, `sign-setup`. O
-// `tars identity rename` e a rotacao agendada ficam registrados como dívida nomeada no BACKLOG.
+// Scope of this slice (P0): `show`, `verify`, `provision`, `revoke`, `sign-setup`.
+// `tars identity rename` and scheduled rotation are recorded as named debt in the BACKLOG.
 //
-// Uso:
-//   tars identity show [--json]          imprime a identidade (nomes/impressões, nunca valor)
-//   tars identity verify [--host H]      confere chave x cofre x autorizacao no host (read-only)
-//   tars identity provision [--out F]    DONO: escreve a chave do bot (0600) a partir do cofre
-//   tars identity revoke [--host H]      DONO: revoga (apaga a chave local; lembra o host)
-//   tars identity sign-setup [--force]   assinatura de commit: gpg.format/ssh/signingkey/allowedSignersFile
+// Usage:
+//   tars identity show [--json]          prints the identity (names/fingerprints, never a value)
+//   tars identity verify [--host H]      checks key x vault x authorization on the host (read-only)
+//   tars identity provision [--out F]    OWNER: writes the bot key (0600) from the vault
+//   tars identity revoke [--host H]      OWNER: revokes (deletes the local key; flags the host)
+//   tars identity sign-setup [--force]   commit signing: gpg.format/ssh/signingkey/allowedSignersFile
 //   node tools/framework/tars-identity.mjs show
 //
-// Testes rodam SEM REDE/cofre: `op`/`ssh`/`ssh-keygen` são injetados (o default fala com o
-// mundo de verdade). Ver `tars-identity.test.mjs`.
+// Tests run WITHOUT NETWORK/VAULT: `op`/`ssh`/`ssh-keygen` are injected (the default talks to the
+// real world). See `tars-identity.test.mjs`.
 import { existsSync, readFileSync, statSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { assertSemSegredo } from './tars-acessos.mjs'
 import { fingerprintDe } from './tars-secrets-ops.mjs'
 
-/** Os escopos da identidade: a do PROJETO (cofre) ou a da MAQUINA (gerada local). */
+/** Identity scopes: the PROJECT's (vault) or the MACHINE's (generated locally). */
 export const ESCOPOS = ['bot', 'owner']
 
 /**
- * A impressão de host SSH conhecida (pinned `known_hosts`) — o Endurance proibe TOFU na LAN
- * (`decisoes-20260808` §SSH). Ausente = `verify` avisa, nunca falha calado.
+ * The known SSH host fingerprint (pinned `known_hosts`) — Endurance forbids TOFU on the LAN
+ * (`decisoes-20260808` §SSH). Missing = `verify` warns, never fails silently.
  */
 export function lerKnownHosts(arquivo, { fs = { existsSync, readFileSync } } = {}) {
   if (!arquivo || !fs.existsSync(arquivo)) return null
@@ -63,23 +63,23 @@ export function lerKnownHosts(arquivo, { fs = { existsSync, readFileSync } } = {
 }
 
 /**
- * A identidade do PROJETO: quem e' (impressao publica), de onde vem (ref no cofre), onde
- * mora (chave local) e quem autoriza (hosts). Montada a partir do que o consumidor declara
- * em `[identity]` do `.ai/tars.toml`; campo ausente vira `null`, nunca inventado.
+ * The PROJECT identity: who it is (public fingerprint), where it comes from (vault ref), where
+ * it lives (local key) and who authorizes it (hosts). Assembled from what the consumer declares
+ * in `[identity]` of `.ai/tars.toml`; a missing field becomes `null`, never invented.
  */
 export function montarIdentidade({ cfg = {}, keyFile = null, chaveDisponivel = false, impressao = null } = {}) {
   return {
     actor: cfg.actor ?? null,
-    origem: cfg.bot ?? null, // ref `op://` do cofre (a ref, nunca o valor)
+    origem: cfg.bot ?? null, // vault `op://` ref (the ref, never the value)
     chave: keyFile,
     chave_disponivel: chaveDisponivel,
-    impressao, // só a pública: `SHA256:... comment` ou `age1...`
+    impressao, // only the public one: `SHA256:... comment` or `age1...`
     hosts: cfg.hosts ?? [],
-    hosts_autorizados: cfg.hosts_autorizados ?? [], // declarados no manifesto (prova por host)
+    hosts_autorizados: cfg.hosts_autorizados ?? [], // declared in the manifest (proof per host)
   }
 }
 
-/** Render honesto: campo ausente vira `(nao declarado)`, nunca um inventario mentiroso. */
+/** Honest render: a missing field becomes `(nao declarado)`, never a lying inventory. */
 export function renderIdentidade(id) {
   const ou = (v) => (v === null || v === undefined || v === '' ? '(nao declarado)' : v)
   const lista = (v) => (v.length ? v.join(', ') : '(nenhum)')
@@ -97,12 +97,12 @@ export function renderIdentidade(id) {
 }
 
 /**
- * `verify` — READ-ONLY: a identidade declarada CONFERE com a realidade? Julga 4 coisas:
- *   1. a chave existe e e' 0600 (chave de grupo/outro le' = falha);
- *   2. a impressao publica casa com a do cofre (o bot nao foi trocado sob os pes);
- *   3. o `known_hosts` cobre cada host declarado (sem TOFU);
- *   4. o `authorized_keys` do host autoriza (via `ssh -o BatchMode=yes true`).
- * Devolve `{ ok, itens }`; cada item nomeia o que faltou (R4: falha alta, nada calado).
+ * `verify` — READ-ONLY: does the declared identity MATCH reality? Judges 4 things:
+ *   1. the key exists and is 0600 (group/other read key = failure);
+ *   2. the public fingerprint matches the vault one (the bot was not swapped under our feet);
+ *   3. the `known_hosts` covers each declared host (no TOFU);
+ *   4. the host's `authorized_keys` authorizes (via `ssh -o BatchMode=yes true`).
+ * Returns `{ ok, itens }`; each item names what was missing (R4: loud failure, nothing silent).
  */
 export function verify({ id, sshDeHost = () => ({ ok: false, out: 'sem sonda' }), knownHosts = null } = {}) {
   const itens = []
@@ -138,10 +138,10 @@ export function verify({ id, sshDeHost = () => ({ ok: false, out: 'sem sonda' })
   return { ok: itens.every((i) => i.ok), itens }
 }
 
-/** Sonda default do host: `ssh -o BatchMode=yes -o ConnectTimeout=10 <h> true`. */
+/** Default host probe: `ssh -o BatchMode=yes -o ConnectTimeout=10 <h> true`. */
 export function sshDeHostDefault(host, { env = process.env, spawn = spawnSync, knownHostsFile = null } = {}) {
-  // O `known_hosts` declarado vale tambem na sonda: sem isto o ssh usava o do usuario e dava
-  // "Host key verification failed" com o host fixado (Homelab, 02/11).
+  // The declared `known_hosts` also applies to the probe: without this ssh used the user's and gave
+  // "Host key verification failed" with the pinned host (Homelab, 02/11).
   const fixado = knownHostsFile ? ['-o', `UserKnownHostsFile=${knownHostsFile}`] : []
   const r = spawn('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', ...fixado, host, 'true'], {
     encoding: 'utf8',
@@ -153,8 +153,8 @@ export function sshDeHostDefault(host, { env = process.env, spawn = spawnSync, k
 }
 
 /**
- * O `op read` do bot: devolve o VALOR so' para uso interno (fingerprint/escrita), NUNCA
- * ecoado. Injetavel para o teste rodar sem cofre.
+ * The bot's `op read`: returns the VALUE only for internal use (fingerprint/write), NEVER
+ * echoed. Injectable so the test runs without a vault.
  */
 export function botDeCofre(ref, { op = null, env = process.env } = {}) {
   if (!ref) return null
@@ -165,24 +165,24 @@ export function botDeCofre(ref, { op = null, env = process.env } = {}) {
 }
 
 /**
- * `provision` — DONO (TTY): escreve a chave do bot (0600) a partir do cofre. Fora de TTY
- * recusa: automacao nao gera identidade sozinha (a doutrina e' a feature FINA chamar isto).
+ * `provision` — OWNER (TTY): writes the bot key (0600) from the vault. Outside a TTY
+ * it refuses: automation does not generate identity on its own (the doctrine is the THIN feature calling this).
  */
 export function provision({ id, valor, tty = process.stdin.isTTY, fs = { existsSync, writeFileSync, mkdirSync } } = {}) {
   if (!tty) throw new Error('tars identity provision: comando do DONO (TTY) — automacao nao gera identidade')
   if (!id?.chave) throw new Error('provision: [identity].key_file nao declarado no .ai/tars.toml')
   if (!valor) throw new Error(`provision: o cofre (${id.origem ?? 'sem ref'}) nao devolveu a chave`)
   fs.mkdirSync(dirname(id.chave), { recursive: true })
-  // CRLF do cofre quebra o OpenSSH com "error in libcrypto", longe da causa (BUG-20, Kerr).
+  // Vault CRLF breaks OpenSSH with "error in libcrypto", far from the cause (BUG-20, Kerr).
   const texto = valor.replace(/\r/g, '')
   fs.writeFileSync(id.chave, texto.endsWith('\n') ? texto : texto + '\n', { mode: 0o600 })
   return { escrito: id.chave, modo: '0600' }
 }
 
 /**
- * `revoke` — DONO: apaga a chave local e NOMEIA o host onde a `authorized_keys` ainda a
- * carrega (o humano remove la'; o Tars nao escreve no host de terceiro sem ordem — doutrina
- * `nada-em-prod-sem-ordem`). Nunca promete revogacao remota que nao fez.
+ * `revoke` — OWNER: deletes the local key and NAMES the host where the `authorized_keys` still
+ * carries it (the human removes it there; Tars does not write to a third-party host without an order — doctrine
+ * `nada-em-prod-sem-ordem`). Never promises a remote revocation it did not do.
  */
 export function revoke({ id, fs = { existsSync, rmSync } } = {}) {
   if (!id?.chave) throw new Error('revoke: [identity].key_file nao declarado')
@@ -196,23 +196,23 @@ export function revoke({ id, fs = { existsSync, rmSync } } = {}) {
 }
 
 /**
- * `sign-setup` — configura a ASSINATURA de commit por SSH no git do projeto. Porta a ideia
- * de `/projects/endurance/src/signing/` (feature `signing`): `gpg.format=ssh`,
- * `user.signingkey`, `gpg.ssh.allowedSignersFile` — mas SEM tocar no ssh-agent nem no disco
- * da chave: aqui so' o `git config` do projeto, que o Endurance aplicava no `signing-git-config`.
+ * `sign-setup` — configures SSH commit SIGNING in the project's git. Ports the idea
+ * from `/projects/endurance/src/signing/` (`signing` feature): `gpg.format=ssh`,
+ * `user.signingkey`, `gpg.ssh.allowedSignersFile` — but WITHOUT touching the ssh-agent or the key's
+ * disk: here only the project's `git config`, which Endurance applied in `signing-git-config`.
  *
- * A chave assinante e' o CAMINHO PUBLICO derivado de `[identity].key_file` (a `.pub`), nunca
- * o socket do agente: o `git config` do Endurance apontava para o socket, o que exige o
- * agente vivo a cada commit; a `.pub` versionada assina sem agente (a chave privada fica so'
- * na `.key_file`, 0600).
+ * The signing key is the PUBLIC PATH derived from `[identity].key_file` (the `.pub`), never
+ * the agent socket: Endurance's `git config` pointed to the socket, which requires the
+ * agent alive on every commit; the versioned `.pub` signs without an agent (the private key stays only
+ * in `.key_file`, 0600).
  *
- * IDEMPOTENTE: config ja' com o valor desejado nao e' reescrita (`aplicados` fica vazio).
- * NAO sobrescreve config do DONO sem `--force`: valor diferente do esperado sem `--force`
- * vira item `conflito` e `ok:false` — falha alta, nunca escrita silenciosa por cima (R4).
+ * IDEMPOTENT: config already with the desired value is not rewritten (`aplicados` stays empty).
+ * Does NOT overwrite the OWNER's config without `--force`: a value different from the expected one without `--force`
+ * becomes a `conflito` item with `ok:false` — loud failure, never a silent overwrite (R4).
  */
 export const CHAVES_ASSINATURA = ['gpg.format', 'user.signingkey', 'gpg.ssh.allowedSignersFile']
 
-/** Le uma config do git (`git -C <raiz> config <chave>`). Ausente devolve `null`, nunca `''`. */
+/** Reads a git config (`git -C <raiz> config <chave>`). Missing returns `null`, never `''`. */
 export function lerGitConfig(raiz, chave, { spawn = spawnSync } = {}) {
   const r = spawn('git', ['-C', raiz, 'config', chave], { encoding: 'utf8' })
   if (r.status !== 0) return null
@@ -220,8 +220,8 @@ export function lerGitConfig(raiz, chave, { spawn = spawnSync } = {}) {
 }
 
 /**
- * Aplica a config de assinatura. `desejado` = `{ 'gpg.format': 'ssh', ... }` (a SSOT do que
- * se escreve vem do modulo, nao do CLI). Devolve `{ ok, aplicados, inalterados, conflitos }`.
+ * Applies the signing config. `desejado` = `{ 'gpg.format': 'ssh', ... }` (the SSOT of what
+ * is written comes from the module, not the CLI). Returns `{ ok, aplicados, inalterados, conflitos }`.
  */
 export function signSetup({ raiz, desejado, force = false, atual = {}, exec = () => {}, fs = { existsSync } } = {}) {
   const aplicados = []
@@ -233,7 +233,7 @@ export function signSetup({ raiz, desejado, force = false, atual = {}, exec = ()
     if (antes === valor) {
       inalterados.push({ chave, valor })
     } else if (antes !== null && !force) {
-      // Config do dono divergente: nunca sobrescreve calado. Nomeia o que achou e o que faria.
+      // Diverging owner config: never overwrites silently. Names what it found and what it would do.
       conflitos.push({ chave, de: antes, para: valor })
     } else {
       exec(chave, valor)
@@ -243,7 +243,7 @@ export function signSetup({ raiz, desejado, force = false, atual = {}, exec = ()
   return { ok: conflitos.length === 0, aplicados, inalterados, conflitos, raiz }
 }
 
-/** A suite de config de assinatura a partir da identidade + `[secrets].allowed_signers`. */
+/** The signing config suite from the identity + `[secrets].allowed_signers`. */
 export function configAssinatura({ id = {}, allowedSigners = null, raiz = '.' } = {}) {
   const pub = id.chave ? `${id.chave}.pub` : null
   const asf = allowedSigners ?? null
@@ -254,7 +254,7 @@ export function configAssinatura({ id = {}, allowedSigners = null, raiz = '.' } 
   }
 }
 
-/** Monta a identidade a partir do manifesto + disco + cofre (o efeito, isolado do CLI). */
+/** Assembles the identity from the manifest + disk + vault (the effect, isolated from the CLI). */
 export function carregarIdentidade({ cfg = {}, op = null, env = process.env, fs = { existsSync, readFileSync } } = {}) {
   const keyFile = cfg.key_file ?? null
   const chaveDisponivel = Boolean(keyFile && fs.existsSync(keyFile))
@@ -264,16 +264,16 @@ export function carregarIdentidade({ cfg = {}, op = null, env = process.env, fs 
     if (valor) impressao = fingerprintDe(valor).identidade
     else if (chaveDisponivel) impressao = fingerprintDe(fs.readFileSync(keyFile, 'utf8')).identidade
   } catch {
-    impressao = null // chave ilegivel/cofre mudo: verify nomeia, nao estoura
+    impressao = null // unreadable key/silent vault: verify names it, does not blow up
   }
   return montarIdentidade({ cfg, keyFile, chaveDisponivel, impressao })
 }
 
-/** O CLI. `deps` permite ao teste injetar `op`/`ssh`/`fs` sem cofre nem rede. */
+/** The CLI. `deps` lets the test inject `op`/`ssh`/`fs` without vault nor network. */
 /**
- * `sign-setup --from-cache` (BUG-24): a chave sai do cache cifrado para `key_file`, sem TTY. O
- * aval e' o token que o dono semeou (decisao do dono, 01/11): sem cache nao ha identidade. Deriva
- * a `.pub` com `ssh-keygen -y`, e chave invalida falha alta em vez de virar assinatura muda.
+ * `sign-setup --from-cache` (BUG-24): the key comes from the encrypted cache to `key_file`, without TTY. The
+ * warrant is the token the owner seeded (owner's decision, 01/11): without cache there is no identity. Derives
+ * the `.pub` with `ssh-keygen -y`, and an invalid key fails loudly instead of becoming a mute signature.
  */
 export function chaveDoCache({ id, valor, email = null, allowedSigners = null, spawn = spawnSync, fs = { existsSync, readFileSync, mkdirSync, writeFileSync, rmSync } } = {}) {
   if (!id?.chave) throw new Error('sign-setup --from-cache: [identity].key_file nao declarado')
@@ -287,7 +287,7 @@ export function chaveDoCache({ id, valor, email = null, allowedSigners = null, s
     throw new Error(`sign-setup --from-cache: chave invalida no cache: ${(pub.stderr || '').trim()}`)
   }
   fs.writeFileSync(`${id.chave}.pub`, pub.stdout, { mode: 0o644 })
-  // Sem o allowed_signers o commit assina e nao verifica (Kerr, 01/11). Linhas alheias ficam.
+  // Without allowed_signers the commit signs and does not verify (Kerr, 01/11). Other lines are kept.
   if (email && allowedSigners) {
     const linha = `${email} ${pub.stdout.trim()}`
     const atuais = fs.existsSync(allowedSigners) ? fs.readFileSync(allowedSigners, 'utf8').split('\n').filter(Boolean) : []
@@ -301,9 +301,9 @@ export function runIdentity({ sub, rest = [], cfg = {}, deps = {}, env = process
     assertSemSegredo(texto)
     return texto
   }
-  // `verify` sem identidade: falha ALTA nomeando o comando do DONO. Automacao NUNCA se
-  // auto-provisiona (doutrina do TARS-BUG-5): sem identidade declarada, o caminho e'
-  // `tars identity provision` com TTY, na mao do dono. Nada de "ok" por vacuidade.
+  // `verify` without identity: LOUD failure naming the OWNER's command. Automation NEVER
+  // self-provisions (TARS-BUG-5 doctrine): without a declared identity, the path is
+  // `tars identity provision` with TTY, in the owner's hands. No "ok" by vacuity.
   if (sub === 'verify' && !id.actor && !id.origem && !id.chave) {
     const msg =
       'identidade NAO provisionada — rode `tars identity provision` (DONO, com TTY) antes; ' +
@@ -341,17 +341,17 @@ export function runIdentity({ sub, rest = [], cfg = {}, deps = {}, env = process
     const raiz = deps.raiz ?? cfg.raiz ?? process.cwd()
     const force = rest.includes('--force')
     const escopo = rest.includes('--global') ? ['--global'] : []
-    // O `allowed_signers` vem de `[secrets].allowed_signers` (a mesma ref do `tars secrets`).
+    // The `allowed_signers` comes from `[secrets].allowed_signers` (the same ref as `tars secrets`).
     const fromCache = rest.includes('--from-cache')
     const declarado = deps.allowedSigners ?? cfg.allowed_signers ?? null
-    // Ref `op://` nao e' caminho: no --from-cache o arquivo nasce ao lado da chave.
+    // An `op://` ref is not a path: on --from-cache the file is born next to the key.
     const asf = fromCache && (!declarado || declarado.startsWith('op://')) ? `${id.chave}.allowed_signers` : declarado
     if (fromCache) chaveDoCache({ id, valor: deps.valorDoCache?.(cfg.key_cache), email: cfg.git_email, allowedSigners: asf, spawn: deps.spawn })
     const desejado = {
       ...configAssinatura({ id, allowedSigners: asf, raiz }),
       'user.name': cfg.git_name ?? null,
       'user.email': cfg.git_email ?? null,
-      // Helper declarado no `.ai/tars.toml`; so' o `--global` o grava (o local segue o manual).
+      // Helper declared in `.ai/tars.toml`; only `--global` writes it (the local one follows the manual).
       'credential.helper': escopo.length ? (cfg.git_helper ?? null) : null,
     }
     const ler = deps.lerGitConfig ?? ((k) => lerGitConfig(raiz, k, { spawn: deps.spawn }))
@@ -396,7 +396,7 @@ export function renderRevoke(r) {  const linhas = [`# Identidade — revoke`, ''
   return linhas.join('\n')
 }
 
-// Auto-run: só quando chamado como processo (import num teste não dispara o CLI).
+// Auto-run: only when called as a process (an import in a test does not trigger the CLI).
 if (process.argv[1] && process.argv[1].endsWith('tars-identity.mjs')) {
   const [sub = 'show', ...rest] = process.argv.slice(2)
   try {

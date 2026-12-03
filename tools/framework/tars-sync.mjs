@@ -1,57 +1,57 @@
 #!/usr/bin/env node
-// `tars sync` — puxa do catalogo Tars SO' o declarado no `.ai/tars.toml` do PROJETO
-// consumidor, para `.ai/base/`, e trava versao+sha256 em `.ai/tars.lock` (docs/TARS.md
-// §Manifesto, fatias 2-3). Estende o formato do `ai-skills-sync.mjs` (mesmo lockfileVersion,
-// mesmos nomes de flag) em vez de criar um terceiro fetcher: aqui a origem e' o PROPRIO
-// Tars em disco (nao a API do GitHub), porque o consumidor tem a base local.
+// `tars sync` — pulls from the Tars catalog ONLY what the consumer PROJECT declares in its
+// `.ai/tars.toml`, into `.ai/base/`, and pins version+sha256 in `.ai/tars.lock` (docs/TARS.md
+// §Manifesto, slices 2-3). Extends the `ai-skills-sync.mjs` format (same lockfileVersion,
+// same flag names) instead of creating a third fetcher: here the source is Tars
+// ITSELF on disk (not the GitHub API), because the consumer has the local base.
 //
-// O que ele faz:
-//   * le `[tars]` (version/skills/rules/memory) e `[gates]` (pre-commit/commit-msg/pre-push/local) do
-//     `.ai/tars.toml` do consumidor;
-//   * copia cada item declarado de `<tars>/<area>/<item>` para `.ai/base/<area>/<item>`;
-//   * escreve `.ai/tars.lock` com a versao do Tars, o commit resolvido e o sha256 de cada
-//     arquivo copiado (arquivo de CONTEUDO, nao segredo);
-//   * item declarado que nao existe no Tars -> falha RUIDOSA (exit 1, nomeando o item);
-//   * base editada a mao no projeto -> drift ACUSA e nao sobrescreve calado (exit 1);
-//   * rodar de novo sem mudanca -> nada muda (idempotente).
+// What it does:
+//   * reads `[tars]` (version/skills/rules/memory) and `[gates]` (pre-commit/commit-msg/pre-push/local) from
+//     the consumer's `.ai/tars.toml`;
+//   * copies each declared item from `<tars>/<area>/<item>` to `.ai/base/<area>/<item>`;
+//   * writes `.ai/tars.lock` with the Tars version, the resolved commit and the sha256 of each
+//     copied file (a CONTENT file, not a secret);
+//   * a declared item that does not exist in Tars -> LOUD failure (exit 1, naming the item);
+//   * a base edited by hand in the project -> drift is REPORTED and not silently overwritten (exit 1);
+//   * running again without changes -> nothing changes (idempotent).
 //
-// SO' os gates DECLARADOS vem (a fatia 4): o catalogo tem varios; o consumidor paga o
-// peso so' do que usa. O `local` do manifesto e' do PROJETO (moradia propria, nao entra no
-// lock) — quem o roda e' o motor `tars-hooks.mjs`, nao o sync.
+// ONLY the DECLARED gates come (slice 4): the catalog has several; the consumer pays the
+// weight only of what it uses. The manifest's `local` belongs to the PROJECT (its own home, not in the
+// lock) — the one that runs it is the `tars-hooks.mjs` engine, not sync.
 //
-// Uso (dentro do projeto consumidor):
+// Usage (inside the consumer project):
 //   node <tars>/tools/framework/tars-sync.mjs [--tars <dir>] [--project <dir>] [--check]
-//   --tars     raiz do Tars (default: $TARS_HOME, senao sobe daqui procurando `.ai/VERSION`)
-//   --project  raiz do projeto consumidor (default: cwd)
-//   --check    so' valida a base contra o lock, sem escrever nada (e' o gate)
+//   --tars     Tars root (default: $TARS_HOME, otherwise walks up from here looking for `.ai/VERSION`)
+//   --project  consumer project root (default: cwd)
+//   --check    only validates the base against the lock, writing nothing (it is the gate)
 //
-// Sem TOML externo: o `.ai/tars.toml` e' um arquivo nosso, de chaves simples, e o parser
-// aqui cobre so' o que ele usa (secoes, listas de string, escalares) — KISS, sem dependencia.
+// No external TOML: `.ai/tars.toml` is our own file, with simple keys, and the parser
+// here covers only what it uses (sections, string lists, scalars) — KISS, no dependency.
 
 import { createHash } from 'node:crypto'
 import { chmod, cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import { dirname, join, relative, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-// Caminho de ITEM (chave de lock, drift, poda) e' identificador: sempre `/`, nunca o
-// separador da plataforma — senao o lock do Windows divergiria do Linux (tars-paths.mjs).
+// An ITEM path (lock key, drift, pruning) is an identifier: always `/`, never the
+// platform separator — otherwise the Windows lock would diverge from Linux's (tars-paths.mjs).
 import { joinPosix, posix } from './tars-paths.mjs'
 
 export const HERE = dirname(fileURLToPath(import.meta.url))
 export const AREAS = ['skills', 'rules', 'memory', 'gates', 'guards', 'governance', 'contracts']
-/** Nomes que o manifesto pode declarar em `[gates]` (docs/TARS.md §Modelo). */
+/** Names the manifest may declare in `[gates]` (docs/TARS.md §Modelo). */
 export const HOOKS = ['pre-commit', 'commit-msg', 'pre-push', 'post-commit', 'local']
 
 // ---------------------------------------------------------------------------
-// Parser TOML minimo: secoes `[x]`, array de tabelas `[[x]]` (as doutrinas do doctor),
-// `chave = valor` e listas de string (uma linha ou multilinha com `[` ... `]`). Comentario
-// `#` fora de string e' descartado.
+// Minimal TOML parser: `[x]` sections, array of tables `[[x]]` (the doctor doctrines),
+// `chave = valor` and string lists (single line or multiline with `[` ... `]`). A `#`
+// comment outside a string is discarded.
 // ---------------------------------------------------------------------------
 export function parseToml(text) {
   const out = {}
   let section = out
-  let key = null // chave cuja lista ainda esta' aberta (multilinha)
+  let key = null // key whose list is still open (multiline)
   let buffer = ''
 
   const flush = () => {
@@ -66,7 +66,7 @@ export function parseToml(text) {
   for (const raw of text.split('\n')) {
     const line = stripComment(raw)
     if (key) {
-      // Dentro de uma lista multilinha nao ha chave nem secao: so' mais valores e o `]`.
+      // Inside a multiline list there is no key nor section: only more values and the `]`.
       buffer += ' ' + line.trim()
       if (!line.includes(']')) continue
       flush()
@@ -76,8 +76,8 @@ export function parseToml(text) {
     if (!trimmed) continue
     const arr = trimmed.match(/^\[\[([^\]]+)\]\]$/)
     if (arr) {
-      // Array de TABELAS: cada `[[doctrine]]` acrescenta um objeto a lista. O `doctor` le as
-      // doutrinas do catalogo (`.ai/doctrines.toml`) e as do projeto por esta secao.
+      // Array of TABLES: each `[[doctrine]]` appends an object to the list. `doctor` reads the
+      // catalog doctrines (`.ai/doctrines.toml`) and the project's through this section.
       const caminho = arr[1].split('.')
       let alvo = out
       for (const parte of caminho.slice(0, -1)) alvo = alvo[parte] ??= {}
@@ -89,17 +89,17 @@ export function parseToml(text) {
     }
     const sec = trimmed.match(/^\[([^\]]+)\]$/)
     if (sec) {
-      // Secao aninhada de verdade (`[gates.params.g2]` cria o objeto no caminho) — o
-      // manifesto usa isso para os parametros por gate.
+      // A truly nested section (`[gates.params.g2]` creates the object along the path) — the
+      // manifest uses this for the per-gate parameters.
       const caminho = sec[1].split('.')
       let alvo = out
       for (const parte of caminho.slice(0, -1)) alvo = alvo[parte] ??= {}
       section = alvo[caminho.at(-1)] ??= {}
       continue
     }
-    // Chave entre ASPAS (`"meu-guard" = "Edit|Write"`) e' a forma do TOML para chave com
-    // hifen/ponto; o parser basico so' aceitava `[A-Za-z_][\w.-]*`, o que barraria o
-    // `[hooks.guard]` no nome do guard (TARS-BUG-2).
+    // A QUOTED key (`"meu-guard" = "Edit|Write"`) is TOML's form for a key with
+    // hyphen/dot; the basic parser only accepted `[A-Za-z_][\w.-]*`, which would block the
+    // `[hooks.guard]` guard name (TARS-BUG-2).
     const kv = trimmed.match(/^(?:"([^"]+)"|([A-Za-z_][\w.-]*))\s*=\s*(.+)$/)
     if (!kv) throw new Error(`linha TOML nao entendida: ${trimmed}`)
     const k = kv[1] ?? kv[2]
@@ -125,7 +125,7 @@ const stripComment = (line) => {
   return line
 }
 
-/** Desfaz os escapes do TOML basico dentro de uma string (`\"`, `\\`, `\n`). */
+/** Undoes the basic TOML escapes inside a string (`\"`, `\\`, `\n`). */
 const unescape = (s) => s.replace(/\\(["\\/nrt])/g, (_, c) => ({ n: '\n', r: '\r', t: '\t' })[c] ?? c)
 
 function value(rest) {
@@ -150,7 +150,7 @@ const list = (inner) =>
     })
 
 // ---------------------------------------------------------------------------
-// Manifesto do consumidor
+// Consumer manifest
 // ---------------------------------------------------------------------------
 export async function readManifest(project) {
   const file = join(project, '.ai', 'tars.toml')
@@ -159,9 +159,9 @@ export async function readManifest(project) {
   const tars = cfg.tars
   if (!tars) throw new Error('.ai/tars.toml sem secao [tars]')
   const gates = cfg.gates ?? {}
-  // `local` e' a unica lista do manifesto que NAO vem do catalogo: gate que mora no projeto.
-  // Chave desconhecida em `[gates]` e' erro de digitacao (ex.: `precommit`) e calaria o gate;
-  // `params` e' a configuracao por gate (docs/TARS.md: "os parametros vem do config do projeto").
+  // `local` is the manifest's only list that does NOT come from the catalog: a gate that lives in the project.
+  // An unknown key in `[gates]` is a typo (e.g. `precommit`) and would silence the gate;
+  // `params` is the per-gate configuration (docs/TARS.md: "os parametros vem do config do projeto").
   for (const key of Object.keys(gates)) {
     if (key !== 'params' && !HOOKS.includes(key)) {
       throw new Error(`[gates] do .ai/tars.toml tem chave desconhecida: '${key}' (use ${HOOKS.join(', ')})`)
@@ -171,43 +171,43 @@ export async function readManifest(project) {
     version: tars.version ?? null,
     skills: tars.skills ?? [],
     rules: tars.rules ?? [],
-    // Gates so' de agente (ponta `PreToolUse`), sem hook git: no-add-all, prod-guard, daneel-acoes.
+    // AGENT-ONLY gates (`PreToolUse` end), without a git hook: no-add-all, prod-guard, daneel-acoes.
     agentGates: tars.agent_gates ?? [],
     memory: tars.memory ?? [],
     guards: tars.guards ?? [],
     governance: tars.governance ?? [],
-    // `[tars.contracts]` — os contratos do ADR-0002 (ex.: `binary-manifest/v1`) que o consumidor
-    // puxa para `.ai/base/contracts/`. Area como as outras: o catalogo declara, o consumidor escolhe.
+    // `[tars.contracts]` — the ADR-0002 contracts (e.g. `binary-manifest/v1`) that the consumer
+    // pulls into `.ai/base/contracts/`. An area like the others: the catalog declares, the consumer chooses.
     contracts: tars.contracts ?? [],
-    // `[tars.env]` — ambiente extra do agente (o sync sempre injeta o NAO INTERATIVO).
+    // `[tars.env]` — the agent's extra environment (sync always injects the NON-INTERACTIVE one).
     env: cfg.env ?? {},
-    // `[hooks.guard]` — em QUAIS ferramentas cada guard declarado roda (default
-    // `Bash|PowerShell`). Guard de conteudo declara o proprio matcher (TARS-BUG-2).
+    // `[hooks.guard]` — in WHICH tools each declared guard runs (default
+    // `Bash|PowerShell`). A content guard declares its own matcher (TARS-BUG-2).
     hooks: cfg.hooks ?? {},
     gates,
   }
 }
 
 /**
- * Dependencia IMPLICITA do catalogo: guard que `source`a um irmao (ex.: `lib-json.sh` do
- * `jget`) nao roda no consumidor se o irmao nao vier junto — foi o que a prova do binario
- * pegou em 07/10: o guard saia com `jget: command not found` e LIBERAVA o `git add -A`.
- * Declarar o guard traz a dependencia; o consumidor nao precisa saber que ela existe.
+ * IMPLICIT catalog dependency: a guard that `source`s a sibling (e.g. the `jget`'s
+ * `lib-json.sh`) does not run in the consumer if the sibling does not come along — that is what the binary
+ * proof caught on 07/10: the guard exited with `jget: command not found` and let the staged changes through.
+ * Declaring the guard brings the dependency; the consumer does not need to know it exists.
  */
 export const GUARD_DEPS = ['lib-json']
 
-/** Irmas de guard que o catalogo tem e o consumidor declarou um guard que usa. */
+/** Guard siblings the catalog has and the consumer declared a guard that uses. */
 const guardDeps = (manifest, tars) =>
   (manifest.guards ?? []).some((g) => existsSync(join(tars, '.ai', 'guards', g.replace(/\.sh$/, '') + '.sh')))
     ? GUARD_DEPS.filter((dep) => existsSync(join(tars, '.ai', 'guards', dep + '.sh')))
     : []
 
 /**
- * O mesmo buraco nos GATES (ensaio do binario isolado, 14/10): gate que importa uma lib irma
- * (`import ... from '../lib-staged.mjs'`) morria no consumidor com `Cannot find module`,
- * porque o sync copiava so' a pasta do gate. Aqui a dependencia nao e' lista fixa: sai do
- * proprio `import` relativo de cada `.mjs` do gate declarado (R3 — quem sabe do que precisa
- * e' o gate). So' `../<nome>.mjs` (irma direta em `.ai/gates/`); outro caminho nao e' do catalogo.
+ * The same hole in the GATES (isolated binary run, 14/10): a gate that imports a sibling lib
+ * (`import ... from '../lib-staged.mjs'`) died in the consumer with `Cannot find module`,
+ * because sync copied only the gate's folder. Here the dependency is not a fixed list: it comes from the
+ * gate's own relative `import` in each declared gate's `.mjs` (R3 — whoever knows what is needed
+ * is the gate). Only `../<nome>.mjs` (direct sibling in `.ai/gates/`); another path is not the catalog's.
  */
 const IMPORT_IRMA = /from\s+['"]\.\.\/([\w.-]+\.mjs)['"]/g
 
@@ -226,22 +226,22 @@ export const gateDeps = (gates, tars) => {
 }
 
 /**
- * Script de TESTE de guard (`test-*.sh`) e' prova, nao hook: roda no CI contra o guard,
- * nunca no harness do agente (item 1a). Ele e' COPIADO (o consumidor roda a suite local),
- * mas NAO vira comando do PreToolUse — senao cada Bash pagaria o teste inteiro e o
- * consumidor declara-o so' para ter a prova por perto.
+ * A guard TEST script (`test-*.sh`) is proof, not a hook: it runs in CI against the guard,
+ * never in the agent's harness (item 1a). It IS COPIED (the consumer runs the local suite),
+ * but does NOT become a PreToolUse command — otherwise every Bash would pay the whole test and the
+ * consumer declares it only to have the proof close by.
  */
 export const isGuardTest = (item) => /(^|\/)test-/.test(item)
 
-/** Guard DECLARADO que de fato vira hook (o teste fica de fora). */
+/** A DECLARED guard that actually becomes a hook (the test stays out). */
 /**
- * So' o guard de FERRAMENTA vai no PreToolUse. Ficam de fora (seo-brain, 14/10: o sync ligou
- * tudo no Bash e travou todo comando):
- *   - lib (`lib-*`): e' `source`ada pelo guard, nao roda sozinha;
- *   - arquivo que nao e' shell (`ensure_memory_link.py`): e' chamado PELO guard `.sh`; o hook
- *     rodava `bash x.py` e saia com "import: command not found";
- *   - guard de outro evento (`BASE_HOOKS`: PreCompact, SessionStart e o `stop-unfinished-work`
- *     no Stop), que no PreToolUse bloqueava o proprio commit que pedia.
+ * Only the TOOL guard goes in PreToolUse. Left out (seo-brain, 14/10: sync wired
+ * everything into Bash and blocked every command):
+ *   - lib (`lib-*`): it is `source`d by the guard, does not run alone;
+ *   - a non-shell file (`ensure_memory_link.py`): it is called BY the `.sh` guard; the hook
+ *     ran `bash x.py` and exited with "import: command not found";
+ *   - a guard for another event (`BASE_HOOKS`: PreCompact, SessionStart and `stop-unfinished-work`
+ *     on Stop), which in PreToolUse blocked the very commit it requested.
  */
 const ehGuardDeFerramenta = (g) =>
   !g.startsWith('lib-') &&
@@ -249,7 +249,7 @@ const ehGuardDeFerramenta = (g) =>
   !BASE_HOOKS.some((h) => h.file === `${g.replace(/\.sh$/, '')}.sh`)
 const hookGuards = (manifest) => (manifest.guards ?? []).filter((g) => !isGuardTest(g) && ehGuardDeFerramenta(g))
 
-/** Itens do catalogo a copiar (tudo, menos o `local`, que e' do projeto). */
+/** Catalog items to copy (everything except `local`, which belongs to the project). */
 export const declare = (manifest, { tars } = {}) =>
   AREAS.flatMap((area) => {
     if (area === 'gates') {
@@ -258,13 +258,13 @@ export const declare = (manifest, { tars } = {}) =>
       return [...gates.map((item) => ({ area, item })), ...deps.map((item) => ({ area, item }))]
     }
     const items = manifest[area].map((item) => ({ area, item }))
-    // Sem `tars` resolvido (teste de declaracao puro), as dependencias nao entram: quem
-    // sincroniza SEMPRE passa o catalogo.
+    // Without `tars` resolved (pure declaration test), the dependencies do not come in: whoever
+    // syncs ALWAYS passes the catalog.
     return area === 'guards' && tars ? [...items, ...guardDeps(manifest, tars).map((item) => ({ area, item }))] : items
   })
 
 // ---------------------------------------------------------------------------
-// Tars de origem
+// Source Tars
 // ---------------------------------------------------------------------------
 function looksLikeTars(dir) {
   return existsSync(join(dir, '.ai', 'VERSION'))
@@ -279,7 +279,7 @@ export function findTars(start = HERE) {
   throw new Error('nao achei a raiz do Tars (use --tars <dir> ou TARS_HOME)')
 }
 
-/** `findTars` que nao explode: devolve `null` quando nao ha' catalogo acima do `start`. */
+/** `findTars` that does not blow up: returns `null` when there is no catalog above `start`. */
 export function findTarsSafely(start = HERE) {
   try {
     return findTars(start)
@@ -289,9 +289,9 @@ export function findTarsSafely(start = HERE) {
 }
 
 /**
- * Versao do Tars: `.ai/VERSION` e' a FONTE (o `ai-layer-check` a valida como SemVer) e o
- * `package.json` e' o espelho. `tars --version`, o `tars.lock` do consumidor e as notas de
- * upgrade leem daqui — um lugar so' (R3). Cai no `package.json` quando so' ele existe.
+ * Tars version: `.ai/VERSION` is the SOURCE (the `ai-layer-check` validates it as SemVer) and
+ * `package.json` is the mirror. `tars --version`, the consumer's `tars.lock` and the upgrade
+ * notes read from here — a single place (R3). Falls back to `package.json` when only it exists.
  */
 export function readVersion(tars = findTars()) {
   const v = join(tars, '.ai', 'VERSION')
@@ -312,7 +312,7 @@ function tarsCommit(tars) {
 }
 
 // ---------------------------------------------------------------------------
-// Arquivos
+// Files
 // ---------------------------------------------------------------------------
 export async function listFiles(dir, base = dir) {
   if (!existsSync(dir)) return []
@@ -344,9 +344,9 @@ export async function hashSource(dest) {
   if (existsSync(dest) && statSync(dest).isFile()) return sha256(await readFile(dest))
   const h = createHash('sha256')
   const files = await listFiles(dest)
-  // Pasta VAZIA nao e' copiavel: `cp` de um diretorio sem arquivo nao cria nada no destino,
-  // entao o item ficaria eternamente "nao copiado" e o sync reescreveria a base a cada rodada.
-  // O hash do diretorio existente (vazio) e' o hash do nada: casa com o lock e para o laco.
+  // An EMPTY folder cannot be copied: `cp` of a directory without files creates nothing at the destination,
+  // so the item would stay forever "nao copiado" and sync would rewrite the base every run.
+  // The hash of the existing (empty) directory is the hash of nothing: it matches the lock and stops the loop.
   if (!files.length) return sha256(Buffer.alloc(0))
   for (const rel of files) {
     h.update(rel)
@@ -360,47 +360,47 @@ export async function hashSource(dest) {
 // ---------------------------------------------------------------------------
 // Sync
 // ---------------------------------------------------------------------------
-// Layout do catalogo no Tars (`.ai/`): skill e gate sao PASTA (`skills/<nome>/`,
-// `gates/<nome>/`); regra e fato de memoria sao ARQUIVO (`rules/<nome>.md`,
-// `memory/agent/<nome>.md`). O manifesto declara o NOME, sem extensao e sem pasta — quem
-// sabe onde o item mora e' este mapa (SSOT).
+// Catalog layout in Tars (`.ai/`): skill and gate are FOLDERS (`skills/<nome>/`,
+// `gates/<nome>/`); rule and memory fact are FILES (`rules/<nome>.md`,
+// `memory/agent/<nome>.md`). The manifest declares the NAME, without extension and without folder — whoever
+// knows where the item lives is this map (SSOT).
 const LAYOUT = {
   skills: (item) => ({ path: joinPosix('skills', item), ext: '' }),
   rules: (item) => ({ path: joinPosix('rules', item), ext: '.md' }),
-  // Fato de memoria: o manifesto declara o nome do ARQUIVO como ele e' (`db` -> `db.md`);
-  // `.jsonl` ja' vem com a extensao no nome (o manifesto nao a inventa).
+  // Memory fact: the manifest declares the FILE name as it is (`db` -> `db.md`);
+  // `.jsonl` already comes with the extension in the name (the manifest does not invent it).
   memory: (item) => ({ path: joinPosix('memory', 'agent', item), ext: item.endsWith('.jsonl') ? '' : '.md' }),
   gates: (item) => ({ path: joinPosix('gates', item), ext: '' }),
-  // Guard e' ARQUIVO (`.ai/guards/<nome>.<ext>`): o manifesto declara o nome COM a extensao
-  // quando ela nao e' `.sh` (o `ensure_memory_link.py` e' guard de verdade, nao sobra); sem
-  // extensao assume `.sh`. O modo executavel vem junto (o `cp` preserva) — guard que nao
-  // executa nao guarda.
+  // A guard is a FILE (`.ai/guards/<nome>.<ext>`): the manifest declares the name WITH the extension
+  // when it is not `.sh` (`ensure_memory_link.py` is a real guard, not leftover); without
+  // extension it assumes `.sh`. The executable mode comes along (`cp` preserves it) — a guard that does not
+  // execute does not guard.
   guards: (item) => ({ path: joinPosix('guards', item), ext: /\.[a-z0-9]+$/.test(item) ? '' : '.sh' }),
-  // Governanca e' ARQUIVO markdown solto (`.ai/governance/<nome>.md`), igual a regra.
+  // Governance is a loose markdown FILE (`.ai/governance/<nome>.md`), same as a rule.
   governance: (item) => ({ path: joinPosix('governance', item), ext: '.md' }),
-  // Contrato (ADR-0002 D8.3) e' PASTA com versao no nome (`contracts/binary-manifest/v1/`): o
-  // item ja' traz a versao no proprio caminho, entao o manifesto declara `binary-manifest/v1`.
+  // A contract (ADR-0002 D8.3) is a FOLDER with the version in the name (`contracts/binary-manifest/v1/`): the
+  // item already carries the version in its own path, so the manifest declares `binary-manifest/v1`.
   contracts: (item) => ({ path: joinPosix('contracts', item), ext: '' }),
 }
 
-/** Fonte do item no Tars, relativa a `.ai/`. */
+/** Item source in Tars, relative to `.ai/`. */
 export const sourceOf = ({ area, item }) => {
   const { path: p, ext } = LAYOUT[area](item)
   return p + ext
 }
 
-/** Destino do item no projeto, relativo a `.ai/base/`. */
+/** Item destination in the project, relative to `.ai/base/`. */
 export const destOf = ({ area, item }) => {
   const { path: p, ext } = LAYOUT[area](item)
   return p + ext
 }
 
 /**
- * Compara o declarado com o que esta' em disco. Devolve:
- *   missing  — item declarado que o Tars nao tem (falha ruidosa)
- *   stale    — copiado com hash diferente do lock (base editada a mao = drift)
- *   absent   — declarado, ainda nao copiado
- *   copied   — copiado e batendo com o lock
+ * Compares what is declared with what is on disk. Returns:
+ *   missing  — a declared item Tars does not have (loud failure)
+ *   stale    — copied with a hash different from the lock (base edited by hand = drift)
+ *   absent   — declared, not copied yet
+ *   copied   — copied and matching the lock
  */
 export async function plan({ tars, project, manifest, lock }) {
   const missing = []
@@ -427,19 +427,19 @@ export async function plan({ tars, project, manifest, lock }) {
 }
 
 /**
- * SIMETRIA do sync (TARS-BUG-3 / END-SYNC-2): o que SAI do `.ai/base` sai do consumidor.
- * Ate' aqui o sync so' ACRESCENTAVA — guard que deixou de ser declarado (ou saiu do
- * catalogo) ficava vivo no consumidor como guard FANTASMA, rodando no PreToolUse sem que
- * ninguem o tivesse declarado (Endurance, 14/10).
+ * Sync SYMMETRY (TARS-BUG-3 / END-SYNC-2): what LEAVES `.ai/base` leaves the consumer.
+ * Until here sync only ADDED — a guard that stopped being declared (or left the
+ * catalog) stayed alive in the consumer as a GHOST guard, running in PreToolUse without
+ * anyone having declared it (Endurance, 14/10).
  *
- * A prova de posse e' a MESMA da poda de skill: o nome no lock de ANTES. So' remove o que o
- * sync escreveu um dia (`lock.files`), nunca arquivo que o consumidor pos na base copiada —
- * apagar o que nao e' nosso e' o incident de 07/10 esperando acontecer de novo. Roda com o
- * lock de ANTES (o novo ja' perdeu o item removido).
+ * The proof of ownership is the SAME as skill pruning: the name in the BEFORE lock. It only removes what
+ * sync wrote one day (`lock.files`), never a file the consumer put into the copied base —
+ * deleting what is not ours is the 07/10 incident waiting to happen again. Runs with the
+ * BEFORE lock (the new one has already lost the removed item).
  */
 export function removedFromBase(project, manifest, lock, { protegidos, tars = null } = {}) {
-  // Com o catalogo, as deps implicitas (lib de guard/gate) contam como declaradas: a copia as
-  // traz, a poda nao pode leva-las (Endurance, 14/10: o `lib-json.sh` sumia no 2o sync).
+  // With the catalog, the implicit deps (guard/gate lib) count as declared: the copy brings
+  // them, the pruner cannot take them away (Endurance, 14/10: `lib-json.sh` vanished on the 2nd sync).
   const declarados = new Set(declare(manifest, { tars }).map((e) => destOf(e)))
   const citados = protegidos ?? referenciadosNaBase(project, manifest)
   const out = []
@@ -453,13 +453,13 @@ export function removedFromBase(project, manifest, lock, { protegidos, tars = nu
 }
 
 /**
- * Itens da base que um GUARD/GATE ainda CITA (TARS-BUG-5): o `lib-json.sh` nao e' declarado
- * no manifesto, mas e' `source`ado por quatro guards — apaga-lo deixa o guard quebrado na
- * sessao seguinte (`bash: no such file`). O `source` do guard COPIA a referencia porque ela
- * aponta o diretorio do PROPRIO guard (`dirname "$0"`), nunca `.ai/base/`.
+ * Base items a GUARD/GATE still CITES (TARS-BUG-5): `lib-json.sh` is not declared
+ * in the manifest, but it is `source`d by four guards — deleting it leaves the guard broken in the
+ * next session (`bash: no such file`). The guard's `source` COPIES the reference because it
+ * points at the guard's OWN directory (`dirname "$0"`), never `.ai/base/`.
  *
- * Fecha transitivamente: guard cita guard, que cita lib. A varredura roda sobre o manifesto
- * de AGORA e sobre a base de agora, antes de qualquer remocao.
+ * Closes transitively: guard cites guard, which cites lib. The scan runs over the manifest
+ * of NOW and over the base of now, before any removal.
  */
 export function referenciadosNaBase(project, manifest) {
   const base = join(project, '.ai', 'base')
@@ -487,7 +487,7 @@ export function referenciadosNaBase(project, manifest) {
   return citados
 }
 
-/** Caminhos `source`/`.` citados por um arquivo de shell da base (`<algo>/nome.sh`). */
+/** `source`/`.` paths cited by a base shell file (`<algo>/nome.sh`). */
 function referenciasDe(abs, key) {
   let txt
   try {
@@ -499,10 +499,10 @@ function referenciasDe(abs, key) {
   const out = new Set()
   for (const linha of txt.split('\n')) {
     if (!/^\s*(source|\.)\s+/.test(linha)) continue
-    // `source "$(dirname "$0")/lib.sh"` (a forma do catalogo): irmao no diretorio do guard.
+    // `source "$(dirname "$0")/lib.sh"` (the catalog's form): sibling in the guard's directory.
     for (const m of linha.matchAll(/\$\(dirname [^)]*\)\/([\w.-]+\.sh)/g)) out.add(collapseSegments(posix(dir ? `${dir}/${m[1]}` : m[1])))
     for (const m of linha.matchAll(/[^\s"'`()$]+\/[\w.-]+\.sh/g)) {
-      // `a/lib.sh` e `./a/lib.sh` sao o MESMO item — normaliza antes de resolver.
+      // `a/lib.sh` and `./a/lib.sh` are the SAME item — normalize before resolving.
       const limpo = m[0].replace(/^\.\//, '')
       const rel = dir && !limpo.includes('/') ? `${dir}/${limpo}` : limpo
       out.add(collapseSegments(posix(rel)))
@@ -511,7 +511,7 @@ function referenciasDe(abs, key) {
   return [...out]
 }
 
-/** Colapsa `a/./b` e `a/b/../c` sem depender de uma lib de path do sistema. */
+/** Collapses `a/./b` and `a/b/../c` without depending on a system path lib. */
 function collapseSegments(p) {
   const out = []
   for (const seg of p.split('/')) {
@@ -523,10 +523,10 @@ function collapseSegments(p) {
 }
 
 /**
- * Fato da camada base ganha `source: "base"` na copia (TARS-MEM-2): o `ai-memory` do
- * consumidor le base+projeto e sem a marca nao distingue de onde veio o fato — o indice
- * do boot sairia sem procedencia. O catalogo (origem) fica intacto: so' a copia muda.
- * JSONL e' uma linha por fato; qualquer outra forma (agent/<name>.md) vai como esta'.
+ * A base-layer fact gets `source: "base"` in the copy (TARS-MEM-2): the consumer's `ai-memory`
+ * reads base+project and without the mark does not distinguish where the fact came from — the boot
+ * index would come out without provenance. The catalog (origin) stays intact: only the copy changes.
+ * JSONL is one line per fact; any other form (agent/<name>.md) goes as it is.
  */
 export async function stampSource(dest) {
   if (!dest.endsWith('.jsonl')) return
@@ -537,7 +537,7 @@ export async function stampSource(dest) {
     try {
       e = JSON.parse(line)
     } catch {
-      out.push(line) // linha ilegivel nao e' nossa para consertar (o gate do ai-memory acusa)
+      out.push(line) // an unreadable line is not ours to fix (the ai-memory gate reports it)
       continue
     }
     out.push(JSON.stringify(e?.source ? e : { ...e, source: 'base' }))
@@ -556,22 +556,22 @@ async function copyItem(tars, project, entry) {
 }
 
 /**
- * O projeto E' o proprio catalogo (o Tars consumindo a si mesmo). Nesse caso nao ha' o
- * que COPIAR: a base ja' e' o `.ai/` do catalogo — copiar `.ai/gates/` para `.ai/base/`
- * seria a duplicacao que a R3 proibe. O sync em modo `self` so' faz o wiring e os hooks
- * do git (o Tars e o seu primeiro consumidor — a doutrina vale para ele primeiro).
+ * The project IS the catalog itself (Tars consuming itself). In that case there is nothing
+ * to COPY: the base already is the catalog's `.ai/` — copying `.ai/gates/` to `.ai/base/`
+ * would be the duplication R3 forbids. Sync in `self` mode only does the wiring and the git
+ * hooks (Tars is its first consumer — the doctrine applies to it first).
  */
 export const isSelf = (tars, project) => Boolean(tars) && resolve(tars) === resolve(project)
 
 /**
- * O projeto e' um checkout do CATALOGO (tem o motor ao lado do `.ai/VERSION`). O binario usa o
- * catalogo EMBUTIDO (materializado no cache) como `tars`, entao `isSelf` nunca casava no repo do
- * Tars: o sync o tratava como consumidor, criava `.ai/base` e `.ai/tars.lock` (TARS-SELF-1, 14/10).
- * `.ai/VERSION` sozinho nao basta: o segtools tambem versiona o `.ai/` dele.
+ * The project is a CATALOG checkout (it has the engine next to `.ai/VERSION`). The binary uses the
+ * EMBEDDED catalog (materialized in the cache) as `tars`, so `isSelf` never matched in the Tars
+ * repo: sync treated it as a consumer, creating `.ai/base` and `.ai/tars.lock` (TARS-SELF-1, 14/10).
+ * `.ai/VERSION` alone is not enough: segtools also versions its `.ai/`.
  */
 export const isCatalog = (dir) => existsSync(join(dir, '.ai', 'VERSION')) && existsSync(join(dir, 'tools', 'framework', 'tars-sync.mjs'))
 
-/** Troca o `version` da tabela `[tars]` do `.ai/tars.toml`; o resto do arquivo fica intacto. */
+/** Swaps the `version` of the `[tars]` table in `.ai/tars.toml`; the rest of the file stays intact. */
 export async function gravaVersaoDoManifesto(project, versao) {
   const file = join(project, '.ai', 'tars.toml')
   if (!existsSync(file)) return
@@ -585,15 +585,15 @@ export async function sync({ tars = findTars(), project = process.cwd(), check =
   const self = isSelf(tars, project) || isCatalog(project)
   const lockPath = join(project, '.ai', 'tars.lock')
   const lock = existsSync(lockPath) ? JSON.parse(await readFile(lockPath, 'utf8')) : null
-  // RECUSA por divergencia de versao (TARS-BUG-4): o `tars` do PATH nem sempre e' o mesmo que
-  // travou o lock. Sincronizar com OUTRO motor apagava item desta versao e deixava guard que o
-  // `source`ava sem arquivo (seo-brain, 14/10). Duas versoes = para tudo, nada escrito.
+  // REFUSAL on version divergence (TARS-BUG-4): the `tars` on PATH is not always the same one that
+  // pinned the lock. Syncing with ANOTHER engine deleted this version's item and left a guard that
+  // `source`d it without the file (seo-brain, 14/10). Two versions = stop everything, nothing written.
   const doLock = lock?.tars?.version ?? null
   const doMotor = readVersion(tars)
   const divergente = !self && doLock && doMotor && doLock !== doMotor
-  // `--check` NAO recusa: ele so' le e acusa. `--upgrade` e' a troca DECLARADA de versao: o
-  // dono do repo diz "quero este motor", a base e o lock passam para ele. A dev.19 apontava um
-  // `tars upgrade` que nao existia — nenhum consumidor conseguia atualizar (seo-brain, 14/10).
+  // `--check` does NOT refuse: it only reads and reports. `--upgrade` is the DECLARED version swap: the
+  // repo owner says "I want this engine", the base and the lock move to it. dev.19 pointed to a
+  // `tars upgrade` that did not exist — no consumer could update (seo-brain, 14/10).
   if (divergente && !check && !upgrade) {
     throw new Error(
       `motor do Tars (${doMotor}) != versao travada no lock (${doLock}); nada foi escrito.\n` +
@@ -602,16 +602,16 @@ export async function sync({ tars = findTars(), project = process.cwd(), check =
     )
   }
   if (divergente && upgrade) log(`upgrade declarado: Tars ${doLock} -> ${doMotor}.`)
-  // A troca declarada vale tambem para o manifesto: sem isto o `check` seguia apontando a versao
-  // antiga e mandava rodar o proprio `--upgrade` (Endurance e Kerr, 01/11).
+  // The declared swap also applies to the manifest: without this `check` kept pointing at the old
+  // version and told one to run `--upgrade` itself (Endurance and Kerr, 01/11).
   if (upgrade && !check && doMotor) await gravaVersaoDoManifesto(project, doMotor)
   const p = await plan({ tars, project, manifest, lock })
-  // Modo `self`: a base E' o catalogo, nao ha' copia para faltar nem drift de lock. Sem isto o
-  // `tars check` no proprio repo do Tars reprovava sempre com "nao copiado" (dev.28 e dev.29).
+  // `self` mode: the base IS the catalog, there is no copy to be missing nor lock drift. Without this
+  // `tars check` in the Tars repo itself always failed with "nao copiado" (dev.28 and dev.29).
   const { missing, copied } = p
   const [stale, absent, removed] = self ? [[], [], []] : [p.stale, p.absent, p.removed]
-  // Familia D: a saida gerada orfa e' calculada AQUI, com o manifesto de agora e o lock de
-  // ANTES de a base ser reescrita (o lock novo ja' perdeu a skill removida).
+  // Family D: the orphaned generated output is computed HERE, with the manifest of now and the lock of
+  // BEFORE the base is rewritten (the new lock has already lost the removed skill).
   const { orphan, foreign } = prunePlan(project, manifest, lock)
 
   if (check) {
@@ -627,12 +627,12 @@ export async function sync({ tars = findTars(), project = process.cwd(), check =
     return { missing, stale, absent, copied, wrote: [], pruned: orphan, foreign, removed }
   }
 
-  // Falha RUIDOSA antes de escrever qualquer coisa: item declarado que o Tars nao tem.
+  // LOUD failure before writing anything: a declared item that Tars does not have.
   if (missing.length) {
     const names = missing.map((e) => `  - ${e.area}: ${e.item}`).join('\n')
     throw new Error(`item declarado que nao existe no Tars:\n${names}`)
   }
-  // Drift: a base foi editada a mao no projeto. Nao sobrescreve calado.
+  // Drift: the base was edited by hand in the project. Does not overwrite silently.
   if (stale.length) {
     const names = stale.map((e) => `  - .ai/base/${e.area}/${e.item} (${e.got} != lock ${e.want})`).join('\n')
     throw new Error(`base editada a mao no projeto (drift, nada sobrescrito):\n${names}\n` +
@@ -641,17 +641,17 @@ export async function sync({ tars = findTars(), project = process.cwd(), check =
 
   const files = {}
   const wrote = []
-  // Modo `self`: a base JA' e' o `.ai/` do catalogo — copiar `.ai/gates/` para `.ai/base/`
-  // seria a duplicacao que a R3 proibe. O sync so' faz wiring + hooks (abaixo).
+  // `self` mode: the base ALREADY is the catalog's `.ai/` — copying `.ai/gates/` to `.ai/base/`
+  // would be the duplication R3 forbids. Sync only does wiring + hooks (below).
   for (const entry of self ? [] : declare(manifest, { tars })) {
     const key = destOf(entry)
     const locked = lock?.files?.[key]?.sha256
     const dest = join(project, '.ai', 'base', destOf(entry))
     const got = existsSync(dest) && locked ? await hashSource(dest) : null
-    // Idempotente so' quando a base bate com o lock E o catalogo nao mudou. Comparar so' base x
-    // lock deixava o `--upgrade` sem efeito: item ja' copiado nunca recebia a versao nova
-    // (Endurance, 14/10: os guards fail-closed da dev.21 nao chegaram a consumidor nenhum).
-    // `origem` = hash do item no CATALOGO (a copia pode transformar, ex.: JSONL ganha `source`).
+    // Idempotent only when the base matches the lock AND the catalog did not change. Comparing only base x
+    // lock left `--upgrade` without effect: an item already copied never got the new version
+    // (Endurance, 14/10: the dev.21 fail-closed guards reached no consumer at all).
+    // `origem` = hash of the item in the CATALOG (the copy may transform, e.g. JSONL gains `source`).
     const origem = await hashSource(join(tars, '.ai', sourceOf(entry)))
     if (got === locked && lock.files[key].origem === origem) {
       files[key] = lock.files[key]
@@ -661,8 +661,8 @@ export async function sync({ tars = findTars(), project = process.cwd(), check =
     wrote.push(key)
     log(`copia ${key}  ${files[key].sha256}`)
   }
-  // SIMETRIA: item que saiu da declaracao (ou do catalogo) sai da base copiada. Depois da
-  // copia e ANTES do lock novo, que ja' nasce sem ele — a prova de posse e' o lock de antes.
+  // SYMMETRY: an item that left the declaration (or the catalog) leaves the copied base. After the
+  // copy and BEFORE the new lock, which is born without it — the proof of ownership is the before lock.
   for (const key of removed) {
     await rm(join(project, '.ai', 'base', key), { recursive: true, force: true })
     log(`remove .ai/base/${key} (fora do manifesto)`)
@@ -676,31 +676,31 @@ export async function sync({ tars = findTars(), project = process.cwd(), check =
       commit: tarsCommit(tars),
       // Same version string, different content (a checkout past the tag): the hash tells them apart.
       catalogo: await catalogHash(tars),
-      // De onde veio a ultima troca de versao: o `upgrade-notes` depois do `--upgrade` le daqui
-      // (sem isto o lock ja' estava na versao nova e a origem se perdia; Endurance, 01/11).
+      // Where the last version swap came from: `upgrade-notes` after `--upgrade` reads from here
+      // (without this the lock was already at the new version and the origin was lost; Endurance, 01/11).
       ...(lock?.tars?.version && lock.tars.version !== readVersion(tars)
         ? { de: lock.tars.version }
         : lock?.tars?.de ? { de: lock.tars.de } : {}),
     },
     files: Object.fromEntries(Object.entries(files).sort(([a], [b]) => a.localeCompare(b))),
   }
-  // Em modo `self` o lock nao existe: nao ha' item copiado para travar (a base e' o catalogo).
+  // In `self` mode the lock does not exist: there is no copied item to pin (the base is the catalog).
   const body = JSON.stringify(next, null, 2) + '\n'
   const before = existsSync(lockPath) ? await readFile(lockPath, 'utf8') : null
   if (!self && body !== before) await writeFile(lockPath, body)
-  // O wiring por ferramenta e' a ponta que faz o guard RODAR: sem ele a base e' so' arquivo.
+  // The per-tool wiring is the end that makes the guard RUN: without it the base is only files.
   const wired = await writeWiring(project, manifest)
   if (wired.length) log(`gera ${wired.join(', ')} (wiring do harness)`)
-  // A outra ponta: os hooks do GIT. Sem eles um commit passa sem gate nenhum.
+  // The other end: the GIT hooks. Without them a commit passes through no gate at all.
   const hooksWrote = await writeGitHooks(project, manifest, undefined, adopt)
   if (hooksWrote.length) log(`gera ${hooksWrote.join(', ')} (hooks do git)`)
-  // Familia D: a saida gerada da skill que saiu do manifesto some (o gerador nao a remove).
+  // Family D: the generated output of a skill that left the manifest disappears (the generator does not remove it).
   await pruneOrphans(project, orphan)
   if (orphan.length) for (const o of orphan) log(`poda ${o} (skill fora do manifesto)`)
-  // Pasta de skill que o sync NUNCA declarou e' do projeto: alta e clara, mas nunca apagada.
+  // A skill folder sync NEVER declared belongs to the project: loud and clear, but never deleted.
   if (foreign.length) for (const f of foreign) log(`aviso: ${f} nao foi gerado por este sync (skill nao declarada) — nao podado`)
-  // FALHA ALTA (R4): o consumidor que USA hooks proprios e fica sem NENHUM hook vivo tem o
-  // git engolindo commit calado — o sync nao pode sair 0 achando que esta' tudo bem.
+  // LOUD FAILURE (R4): a consumer that USES its own hooks and is left with NO live hook has
+  // git swallowing commits silently — sync cannot exit 0 thinking all is well.
   const mortos = deadHooks(project, manifest)
   if (mortos) throw new Error(mortos)
   log(
@@ -708,44 +708,44 @@ export async function sync({ tars = findTars(), project = process.cwd(), check =
       ? `sync: ${wrote.length} item(ns), ${Object.keys(files).length} no lock (${relative(project, lockPath)}).`
       : `sync: nada mudou, ${Object.keys(files).length} item(ns) ja' em dia.`,
   )
-  // A versao do catalogo subiu desde a ultima vez: o consumidor precisa das notas, nao de
-  // decifrar o diff (foi o que custou turnos ao seo-brain). Uma linha, o detalhe fica la'.
+  // The catalog version went up since last time: the consumer needs the notes, not to
+  // decipher the diff (that is what cost seo-brain turns). One line, the detail stays there.
   const antes = lock?.tars?.version ?? null
   if (antes && antes !== next.tars.version) log(`Tars ${antes} -> ${next.tars.version}: rode \`tars upgrade-notes\` para as notas de upgrade.`)
   return { missing, stale, absent, copied, wrote, wired, hooks: hooksWrote, lock: next, fromVersion: antes, pruned: orphan, foreign }
 }
 
 // ---------------------------------------------------------------------------
-// Wiring por ferramenta (fatia 3a) — a fonte (`.ai/base/`) nao basta: sem a config do
-// harness o guard nao RODA. O Tars gera a saida MINIMA para o Claude Code; as outras
-// ferramentas (codex/opencode) e a traducao completa de regras/skills ficam para a
-// fatia seguinte — R4: o menor caso que prova o caminho inteiro primeiro.
+// Per-tool wiring (slice 3a) — the source (`.ai/base/`) is not enough: without the harness
+// config the guard does not RUN. Tars generates the MINIMAL output for Claude Code; the other
+// tools (codex/opencode) and the full translation of rules/skills are left for the
+// next slice — R4: the smallest case that proves the whole path first.
 //
-// Escopo do que o wiring chama: SO' os guards que o consumidor DECLAROU (`[tars].guards`).
-// Chamar guard nao copiado quebraria a sessao; e' a mesma logica do sync — o consumidor
-// paga o peso do que usa.
+// Scope of what the wiring calls: ONLY the guards the consumer DECLARED (`[tars].guards`).
+// Calling an uncopied guard would break the session; it is the same logic as sync — the consumer
+// pays the weight of what it uses.
 // ---------------------------------------------------------------------------
-/** Um guard DECLARADO vira o comando que o harness roda (relativo ao projeto). */
+/** A DECLARED guard becomes the command the harness runs (relative to the project). */
 const guardCommand = (item) => `bash "$CLAUDE_PROJECT_DIR/.ai/base/${destOf({ area: 'guards', item })}"`
 
 /**
- * MATCHER do PreToolUse: em QUAIS ferramentas o guard roda. O default (`Bash|PowerShell`)
- * vale para guard de SHELL, que julga linha de comando; guard que julga CONTEUDO/arquivo
- * declarado pelo projeto traz o proprio matcher em `.ai/tars.toml`:
+ * PreToolUse MATCHER: in WHICH tools the guard runs. The default (`Bash|PowerShell`)
+ * applies to a SHELL guard, which judges command lines; a guard that judges CONTENT/file
+ * declared by the project brings its own matcher in `.ai/tars.toml`:
  *
  *   [hooks.guard]
  *   "meu-guard" = "Edit|Write"
  *
- * Sem isso o sync amarrava TODO guard ao Bash: um guard de conteudo (ex.: `daneel-acoes`,
- * que julga o ESCRITO) so' disparava em comando de shell — nunca na ferramenta que escreve
- * (TARS-BUG-2, reportado pelo coord do Endurance em 14/10). O matcher e' DECLARADO, nunca
- * inferido do nome do arquivo: adivinhar por prefixo quebraria no guard que muda de escopo.
+ * Without this sync tied EVERY guard to Bash: a content guard (e.g. `daneel-acoes`,
+ * which judges the WRITTEN text) only fired on a shell command — never on the tool that writes
+ * (TARS-BUG-2, reported by the Endurance coord on 14/10). The matcher is DECLARED, never
+ * inferred from the file name: guessing by prefix would break on the guard that changes scope.
  */
 export const GUARD_MATCHERS = (manifest) => manifest.hooks?.guard ?? {}
 export const DEFAULT_GUARD_MATCHER = 'Bash|PowerShell'
 export const guardMatcher = (manifest, item) => GUARD_MATCHERS(manifest)[item] ?? DEFAULT_GUARD_MATCHER
 
-/** Agrupa comandos por matcher, preservando a ordem de declaracao (hook e' ORDEM). */
+/** Groups commands by matcher, preserving the declaration order (a hook is ORDER). */
 function byMatcher(entries) {
   const grupos = new Map()
   for (const { matcher, command } of entries) {
@@ -755,20 +755,20 @@ function byMatcher(entries) {
   return [...grupos].map(([matcher, hooks]) => ({ matcher, hooks }))
 }
 
-/** PreToolUse: um comando por guard declarado, agrupado pelo matcher declarado. */
+/** PreToolUse: one command per declared guard, grouped by the declared matcher. */
 export function preToolUseFor(manifest) {
   return byMatcher(hookGuards(manifest).map((item) => ({ matcher: guardMatcher(manifest, item), command: guardCommand(item) })))
 }
 
 /**
- * Ambiente NAO INTERATIVO do agente: comando que abre prompt (senha de git, host key do
- * ssh) bloqueia sem TTY ate' o timeout — foi o `git fetch` de 8 min em 07/10. `GIT_TERMINAL_PROMPT=0`
- * faz o git FALHAR ALTO em vez de perguntar; `BatchMode` corta a senha no ssh; `GCM_INTERACTIVE=never`
- * idem no credential manager. Um passo do sync fecha a CLASSE inteira para todo consumidor.
+ * The agent's NON-INTERACTIVE environment: a command that opens a prompt (git password, ssh host
+ * key) blocks without a TTY until the timeout — that was the 8-min `git fetch` on 07/10. `GIT_TERMINAL_PROMPT=0`
+ * makes git FAIL LOUDLY instead of asking; `BatchMode` cuts the password in ssh; `GCM_INTERACTIVE=never`
+ * likewise in the credential manager. One sync step closes the whole CLASS for every consumer.
  *
- * Cuidado ao estender: a LISTA DE CHAVES daqui e' o contrato do `wiring/settings` do doctor
- * (`tars-doctrines.mjs` cobra exatamente estas). Coisa que nao seja "nao travar esperando
- * prompt" vai numa constante propria — e' o caso do `ACTOR_ENV`.
+ * Care when extending: the KEY LIST here is the contract of the doctor's `wiring/settings`
+ * (`tars-doctrines.mjs` checks exactly these). Anything that is not "do not hang waiting for a
+ * prompt" goes in its own constant — that is the case of `ACTOR_ENV`.
  */
 export const NONINTERACTIVE_ENV = {
   GIT_TERMINAL_PROMPT: '0',
@@ -777,32 +777,32 @@ export const NONINTERACTIVE_ENV = {
 }
 
 /**
- * QUEM escreve o commit. O harness do agente se declara ATOR ('agent'); o motor le' esse env
- * (`tars-actor.mjs`) para decidir se cobra a licao do gate condicional `[gates.params.<g>].when`.
- * Sem isso o gate nao distingue o commit do agente do commit humano — e o agente que nao se
- * declara e' tratado como humano por omissao, que e' o lado errado do erro.
+ * WHO writes the commit. The agent's harness declares itself ACTOR ('agent'); the engine reads this env
+ * (`tars-actor.mjs`) to decide whether to charge the lesson of the conditional gate `[gates.params.<g>].when`.
+ * Without it the gate does not tell the agent's commit from the human commit — and an agent that does not
+ * declare itself is treated as human by default, which is the wrong side of the error.
  */
 export const ACTOR_ENV = { TARS_ACTOR: 'agent' }
 
 /**
- * Hooks que NAO dependem do manifesto: os da base. `guards` declara os do PROJETO e
- * `paths` diz onde o arquivo mora DE FATO (o consumidor pode ter `.ai/guards/` proprio).
- * Hook cujo arquivo nao existe e' OMITIDO: apontar para `.ai/guards/` ausente fazia o
- * harness rodar um `bash: no such file` em toda sessao (defeito do seo-brain, 07/10).
+ * Hooks that do NOT depend on the manifest: the base ones. `guards` declares the PROJECT's and
+ * `paths` says where the file ACTUALLY lives (the consumer may have its own `.ai/guards/`).
+ * A hook whose file does not exist is OMITTED: pointing at a missing `.ai/guards/` made the
+ * harness run a `bash: no such file` in every session (seo-brain defect, 07/10).
  */
 export const BASE_HOOKS = [
   { event: 'PreCompact', matcher: 'manual|auto', file: 'precompact-persist-state.sh' },
   { event: 'SessionStart', matcher: 'startup|resume|clear|compact', file: 'sessionstart-context-digest.sh' },
   { event: 'SessionStart', matcher: 'startup|resume|clear|compact', file: 'ensure-memory-link.sh' },
-  // Stop nao tem matcher. Antes ninguem o gerava: o `Stop` posto a mao ficava apontando para a
-  // copia velha de `.ai/guards/` no consumidor (STOP-WIRING, segtools 14/10).
+  // Stop has no matcher. Before, nobody generated it: the hand-placed `Stop` kept pointing at the
+  // old copy in the consumer's `.ai/guards/` (STOP-WIRING, segtools 14/10).
   { event: 'Stop', file: 'stop-unfinished-work.sh' },
 ]
 
 /**
- * Acha o arquivo da base: na base COPIADA primeiro, depois em `.ai/guards/` (o catalogo em modo
- * `self` nao tem base). Com o projeto primeiro, a copia local que ninguem atualiza vencia a do
- * catalogo: o segtools rodava guards de 02/10 sem o fail-closed nem as regras de git (SEG-SELF, 14/10).
+ * Finds the base file: in the COPIED base first, then in `.ai/guards/` (the catalog in `self` mode
+ * has no base). With the project first, the local copy that nobody updates beat the
+ * catalog's: segtools ran 02/10 guards without the fail-closed nor the git rules (SEG-SELF, 14/10).
  */
 export function resolveGuardFile(project, file) {
   for (const rel of [join('base', 'guards'), 'guards']) {
@@ -813,10 +813,10 @@ export function resolveGuardFile(project, file) {
 }
 
 /**
- * O caminho que o hook DEVE citar: o mesmo que `resolveGuardFile` achou, relativo a raiz do
- * projeto (o comando usa `$CLAUDE_PROJECT_DIR/.ai/...`). Emitir `.ai/guards/` fixo enquanto o
- * arquivo mora em `.ai/base/guards/` fazia o harness rodar `bash: no such file` — e o projeto
- * que so' usa a base copiada nao tem `.ai/guards/` nenhum (defeito do seo-brain, 07/10).
+ * The path the hook MUST cite: the same one `resolveGuardFile` found, relative to the project
+ * root (the command uses `$CLAUDE_PROJECT_DIR/.ai/...`). Emitting a fixed `.ai/guards/` while the
+ * file lives in `.ai/base/guards/` made the harness run `bash: no such file` — and the project
+ * that only uses the copied base has no `.ai/guards/` at all (seo-brain defect, 07/10).
  */
 export function guardRelPath(project, file) {
   const full = resolveGuardFile(project, file)
@@ -825,12 +825,12 @@ export function guardRelPath(project, file) {
   return `.ai/${rel}`
 }
 
-/** Guard declarado pelo PROJETO (`[tars].guards`), na pasta propria ou na base copiada. */
+/** Guard declared by the PROJECT (`[tars].guards`), in its own folder or in the copied base. */
 export function projectGuardHooks(project, manifest) {
   const out = []
-  // O catalogo consumindo a si mesmo guarda o guard em `.ai/guards/`, nao em `.ai/base/guards/`.
-  // So' o checkout do catalogo usa `.ai/guards/`; `.ai/VERSION` sozinho nao o identifica (o
-  // segtools tem um e rodava as copias velhas dele — SEG-SELF). `isCatalog` cobre o binario (TARS-SELF-1).
+  // The catalog consuming itself keeps the guard in `.ai/guards/`, not in `.ai/base/guards/`.
+  // Only the catalog checkout uses `.ai/guards/`; `.ai/VERSION` alone does not identify it (segtools
+  // has one and ran its old copies — SEG-SELF). `isCatalog` covers the binary (TARS-SELF-1).
   const prefixo = isCatalog(project) ? '.ai' : '.ai/base'
   for (const item of hookGuards(manifest)) {
     const rel = destOf({ area: 'guards', item })
@@ -840,12 +840,12 @@ export function projectGuardHooks(project, manifest) {
   return byMatcher(out)
 }
 
-/** Hooks da base, agrupados por evento; sem `project` (teste puro) todos entram. */
+/** Base hooks, grouped by event; without `project` (pure test) all of them come in. */
 function baseHooks(project) {
   const eventos = { PreToolUse: [], PreCompact: [], SessionStart: [], Stop: [] }
   for (const h of BASE_HOOKS) {
-    // O caminho do hook e' o que o `resolveGuardFile` ACHOU (projeto ou base copiada); fixo em
-    // `.ai/guards/` o harness rodaria um arquivo que nao existe (defeito do seo-brain).
+    // The hook path is what `resolveGuardFile` FOUND (project or copied base); fixed to
+    // `.ai/guards/` the harness would run a file that does not exist (seo-brain defect).
     const rel = project ? guardRelPath(project, h.file) : `.ai/guards/${h.file}`
     if (!rel) continue
     const entry = { ...(h.matcher && { matcher: h.matcher }), hooks: [{ type: 'command', command: `bash "$CLAUDE_PROJECT_DIR/${rel}"` }] }
@@ -858,23 +858,23 @@ function baseHooks(project) {
 }
 
 /**
- * `project` e' opcional: sem ele o settings sai completo (uso legado/teste). Com ele, hook
- * cujo arquivo nao existe no consumidor e' omitido — o sync faz o certo por padrao.
+ * `project` is optional: without it the settings come out complete (legacy/test usage). With it, a hook
+ * whose file does not exist in the consumer is omitted — sync does the right thing by default.
  *
- * PRESERVA o que nao e' do sync (merge sobre o arquivo atual): o sync e' dono de `$schema`,
- * `env` e dos eventos da base (PreToolUse/PreCompact/SessionStart); o resto — `permissions`,
- * evento que o projeto mantem a mao (Stop, ...) — fica intacto. Sem isso o `tars sync`
- * APAGAVA o `Stop` (stop-unfinished-work) e o bloco `permissions` do proprio Tars (07/10).
+ * PRESERVES what is not sync's (merge over the current file): sync owns `$schema`,
+ * `env` and the base events (PreToolUse/PreCompact/SessionStart); the rest — `permissions`,
+ * an event the project keeps by hand (Stop, ...) — stays intact. Without this `tars sync`
+ * WIPED the `Stop` (stop-unfinished-work) and the `permissions` block of Tars itself (07/10).
  */
 /**
- * Posse do sync: so' o comando que ELE gera (`bash "$CLAUDE_PROJECT_DIR/.ai/[base/]guards/..."`).
- * Entrada de outro dono no mesmo evento (o `prod-guard` do Tars, hook posto a mao no consumidor)
- * fica — reescrever o evento inteiro derrubava o `prod-guard` calado (SYNC-PRE-TOOL, 14/10).
- * Guard que saiu do manifesto continua sendo do sync: some, como deve.
+ * Sync ownership: only the command IT generates (`bash "$CLAUDE_PROJECT_DIR/.ai/[base/]guards/..."`).
+ * An entry from another owner in the same event (Tars's `prod-guard`, a hook hand-placed in the consumer)
+ * stays — rewriting the whole event took `prod-guard` down silently (SYNC-PRE-TOOL, 14/10).
+ * A guard that left the manifest is still sync's: it disappears, as it should.
  */
 const MANAGED = /^bash "\$CLAUDE_PROJECT_DIR\/\.ai\/((base\/)?guards|base\/gates)\//
 
-/** Entradas de `atual` cujo comando nao e' do sync, no formato de `byMatcher`. */
+/** Entries of `atual` whose command is not sync's, in `byMatcher` format. */
 export function alheios(entries = []) {
   return byMatcher(entries.flatMap((e) => (e.hooks ?? [])
     .filter((h) => !MANAGED.test(h.command ?? ''))
@@ -913,7 +913,7 @@ export function claudeSettings(manifest, project = null, atual = null) {
   }
 }
 
-/** Escreve `<project>/.claude/settings.json` — idempotente (mesmo conteudo, nada muda). */
+/** Writes `<project>/.claude/settings.json` — idempotent (same content, nothing changes). */
 /** The nearest folder with `.ai/tars.toml`, from `start` up to the root of the git repo; null when there is none. */
 export function nearestProject(start) {
   for (let dir = resolve(start); ; dir = dirname(dir)) {
@@ -925,7 +925,7 @@ export function nearestProject(start) {
 const BOOT_INI = '<!-- tars:boot (gerado pelo tars sync; nao edite) -->'
 const BOOT_FIM = '<!-- /tars:boot -->'
 
-/** Poe as regras declaradas no topo do arquivo de boot, entre marcas (BUG-9). Idempotente. */
+/** Puts the declared rules at the top of the boot file, between marks (BUG-9). Idempotent. */
 export function blocoDeBoot(atual, regras) {
   const bloco = `${BOOT_INI}\n${regras.trim()}\n${BOOT_FIM}\n`
   const i = atual.indexOf(BOOT_INI)
@@ -974,8 +974,8 @@ export async function writeWiring(project, manifest) {
     try {
       atual = JSON.parse(await readFile(file, 'utf8'))
     } catch {
-      // Ilegivel NAO autoriza reescrever do zero (R4): o merge viraria perda calada das
-      // chaves do dono. Falha alto nomeando o arquivo — quem quebrou o JSON conserta.
+      // Unreadable does NOT authorize rewriting from scratch (R4): the merge would become silent loss of the
+      // owner's keys. Fails loudly naming the file — whoever broke the JSON fixes it.
       throw new Error(
         `.claude/settings.json ilegivel (JSON invalido, nada sobrescrito): ${file}\n` +
           `Conserte o JSON ou apague o arquivo para o Tars gerar do zero.`,
@@ -990,15 +990,15 @@ export async function writeWiring(project, manifest) {
 }
 
 // ---------------------------------------------------------------------------
-// Hooks do GIT (fatia 3b): o Tars gera `.githooks/{pre-commit,commit-msg,pre-push}`
-// apontando para os gates do manifesto. So' quando o consumidor JA' usa hooks proprios
-// (`.githooks/` existe ou `core.hooksPath` ja' aponta para la'): o Tars nao troca o
-// `core.hooksPath` de quem nao pediu — wiring silencioso quebrado e' pior que ausente.
+// GIT hooks (slice 3b): Tars generates `.githooks/{pre-commit,commit-msg,pre-push}`
+// pointing at the manifest gates. Only when the consumer ALREADY uses its own hooks
+// (`.githooks/` exists or `core.hooksPath` already points there): Tars does not swap the
+// `core.hooksPath` of whoever did not ask — broken silent wiring is worse than absent.
 // ---------------------------------------------------------------------------
 export const GIT_HOOKS = ['pre-commit', 'commit-msg', 'pre-push', 'post-commit']
 export const DEFAULT_HOOKS_PATH = '.githooks'
 
-/** Onde os hooks do git moram: `core.hooksPath` do consumidor, ou `null` se ele nao declarou. */
+/** Where git hooks live: the consumer's `core.hooksPath`, or `null` if it did not declare it. */
 export function hooksPathOf(project) {
   try {
     const p = execFileSync('git', ['-C', project, 'config', '--get', 'core.hooksPath'], {
@@ -1011,31 +1011,31 @@ export function hooksPathOf(project) {
   }
 }
 
-/** Os hooks do git que o manifesto de fato declara (`[gates].pre-commit`, etc.). */
+/** The git hooks the manifest actually declares (`[gates].pre-commit`, etc.). */
 export function declaredGitHooks(manifest) {
   return GIT_HOOKS.filter((h) => (manifest.gates?.[h] ?? []).length)
 }
 
 /**
- * O Tars escreve os hooks do git quando o consumidor DECLAROU um `[gates]` de hook git —
- * o manifesto e' o pedido explicito, e o sync passa a ligar `core.hooksPath` sozinho.
+ * Tars writes the git hooks when the consumer DECLARED a git-hook `[gates]` —
+ * the manifest is the explicit request, and sync starts wiring `core.hooksPath` by itself.
  *
- * Antes o gatilho era a PASTA `.githooks/` ja' existir (ou o `core.hooksPath` ja' apontar
- * para la'): o consumidor novo declarava `pre-commit` e ficava SEM hook nenhum, calado
- * (TARS-BUG-4 / END-SYNC-3, Endurance 14/10). Pedir o gate no manifesto E' pedir o hook.
+ * Before, the trigger was the `.githooks/` FOLDER already existing (or `core.hooksPath` already pointing
+ * there): the new consumer declared `pre-commit` and was left with NO hook at all, silently
+ * (TARS-BUG-4 / END-SYNC-3, Endurance 14/10). Asking for the gate in the manifest IS asking for the hook.
  *
- * Quem nao declara gate de hook git nao ganha pasta nova — o `core.hooksPath` de quem
- * nunca pediu continua intocado. Sem `manifest` (sonda pura) cai no sinal antigo da pasta.
+ * Whoever does not declare a git-hook gate gets no new folder — the `core.hooksPath` of whoever
+ * never asked stays untouched. Without `manifest` (pure probe) it falls back to the old folder signal.
  */
 export function usesGitHooks(project, hooksPath = hooksPathOf(project), manifest = null) {
   if (manifest && declaredGitHooks(manifest).length) return true
   return hooksPath !== null || existsSync(join(project, DEFAULT_HOOKS_PATH))
 }
 
-/** A pasta efetiva dos hooks: o declarado, senao o default do projeto. */
+/** The hooks' effective folder: the declared one, otherwise the project default. */
 /**
- * O que `check` e `doctor` acusam alem da base (Endurance, 01/11): manifesto em versao diferente
- * do lock e gate de hook git declarado com `core.hooksPath` desligado, em que nada roda no commit.
+ * What `check` and `doctor` report beyond the base (Endurance, 01/11): a manifest at a version different
+ * from the lock, and a declared git-hook gate with `core.hooksPath` off, where nothing runs on commit.
  */
 export function divergenciasDeAdocao(project, manifest, lock) {
   const out = []
@@ -1045,10 +1045,13 @@ export function divergenciasDeAdocao(project, manifest, lock) {
   }
   const cited = missingBootPaths(project)
   if (cited.length) out.push(`AVISO: the boot cites items this repo does not declare: ${cited.join(', ')}`)
+  // What git itself reads, not what the sync would fix.
+  const dead = hooksPathOf(project) && deadHooks(project, manifest ?? {}, hooksPathOf(project))
+  if (dead) out.push(dead)
   if (declaredGitHooks(manifest ?? {}).length && hooksPathOf(project) === null) {
     out.push('gates de hook git declarados, mas core.hooksPath esta desligado: o commit nao roda gate nenhum (rode `tars sync`)')
   }
-  // Doutrina `dados-do-projeto`: dado perene mora em `data/` (BUG-18).
+  // Doctrine `dados-do-projeto`: perennial data lives in `data/` (BUG-18).
   if (existsSync(join(project, 'var'))) out.push('AVISO: pasta var/ no repo; dado perene mora em data/ (doutrina dados-do-projeto)')
   const dados = join(project, 'data')
   const finalidades = ['runtime', 'dev', 'poc', 'bench']
@@ -1058,25 +1061,29 @@ export function divergenciasDeAdocao(project, manifest, lock) {
 }
 
 export function effectiveHooksPath(project) {
-  return hooksPathOf(project) ?? DEFAULT_HOOKS_PATH
+  const declared = hooksPathOf(project) ?? DEFAULT_HOOKS_PATH
+  // An absolute path from the other side of a mount (host x container) makes git skip every hook in silence (kerr, 27/11
+  // and 03/12): when it does not exist here and the repo has the same folder, the folder of the repo is the one meant.
+  const here = basename(declared)
+  return isAbsolute(declared) && !existsSync(declared) && here.startsWith('.') && existsSync(join(project, here)) ? here : declared
 }
 
 // ---------------------------------------------------------------------------
-// Poda da saida gerada orfa (familia D). O gerador (rulesync) escreve a saida de cada
-// skill DECLARADA em `.claude/skills/<nome>`, `.agents/skills/<nome>` e
-// `.opencode/skills/<nome>`, mas NAO sabe remover a que deixou de ser declarada — skill
-// renomeada no catalogo (`fabber-root-cause-debugging` -> `root-cause-debugging`, seo-brain
-// 07/10) deixa as DUAS no consumidor. Quem tem a memoria da saida que o gerador criou e' o
-// sync, entao a poda mora aqui.
+// Pruning of orphaned generated output (family D). The generator (rulesync) writes the output of each
+// DECLARED skill into `.claude/skills/<nome>`, `.agents/skills/<nome>` and
+// `.opencode/skills/<nome>`, but does NOT know how to remove the one that ceased to be declared — a skill
+// renamed in the catalog (`fabber-root-cause-debugging` -> `root-cause-debugging`, seo-brain
+// 07/10) leaves BOTH in the consumer. Whoever has the memory of the output the generator created is
+// sync, so the pruning lives here.
 //
-// A prova de posse e' o NOME: o sync so' remove a pasta cujo nome ele conhece como de uma
-// skill (manifesto AGORA + lock de ANTES), nunca uma pasta alheia. Pasta com nome que o sync
-// nunca declarou e' do projeto e so' entra num AVISO — apagar o que nao e' nosso e' o
-// incident 07/10 esperando acontecer de novo.
+// The proof of ownership is the NAME: sync only removes the folder whose name it knows as a
+// skill's (manifest NOW + lock of BEFORE), never a foreign folder. A folder with a name sync
+// never declared belongs to the project and only goes into a WARNING — deleting what is not ours is the
+// 07/10 incident waiting to happen again.
 // ---------------------------------------------------------------------------
 export const SKILL_TARGETS = ['.claude/skills', '.agents/skills', '.opencode/skills']
 
-/** Nomes de skill que o sync conhece como de sua lavra: o manifesto AGORA + o lock de ANTES. */
+/** Skill names sync knows as its own: the manifest NOW + the lock of BEFORE. */
 export function knownSkills(manifest, lock) {
   const nomes = new Set(declare(manifest, { tars: null }).filter((e) => e.area === 'skills').map((e) => e.item))
   for (const key of Object.keys(lock?.files ?? {})) {
@@ -1087,10 +1094,10 @@ export function knownSkills(manifest, lock) {
 }
 
 /**
- * Pastas de skill em cada alvo de ferramenta. Devolve { orphan, foreign }: `orphan` e' a
- * saida de uma skill CONHECIDA que nao esta' mais declarada (poda), `foreign` e' pasta cujo
- * nome o sync nunca declarou (do projeto — nunca se apaga, so' avisa). Olha so' o primeiro
- * nivel: o sync nunca entra numa pasta para decidir apagar.
+ * Skill folders in each tool target. Returns { orphan, foreign }: `orphan` is the
+ * output of a KNOWN skill that is no longer declared (prune), `foreign` is a folder whose
+ * name sync never declared (the project's — never deleted, only warned). Looks only at the first
+ * level: sync never goes into a folder to decide to delete it.
  */
 export function prunePlan(project, manifest, lock) {
   const declaradas = new Set(declare(manifest, { tars: null }).filter((e) => e.area === 'skills').map((e) => e.item))
@@ -1110,15 +1117,15 @@ export function prunePlan(project, manifest, lock) {
   return { orphan, foreign }
 }
 
-/** Remove as pastas orfas; idempotente (nada orfao = nada apagado). */
+/** Removes the orphan folders; idempotent (no orphan = nothing deleted). */
 export async function pruneOrphans(project, orphans) {
   for (const rel of orphans) await rm(join(project, rel), { recursive: true, force: true })
 }
 
 /**
- * Tira as pastas VAZIAS da base copiada, de baixo para cima: remover `.ai/base/guards/x.sh`
- * nao pode deixar `.ai/base/guards/` orfa, senao o consumidor acumula diretorio morto a cada
- * item retirado. So' apaga pasta VAZIA — conteudo do projeto nunca entra na conta.
+ * Removes the EMPTY folders from the copied base, bottom-up: removing `.ai/base/guards/x.sh`
+ * cannot leave `.ai/base/guards/` orphaned, otherwise the consumer piles up dead directories for each
+ * withdrawn item. Only deletes an EMPTY folder — project content never counts.
  */
 export async function pruneEmptyDirs(root) {
   if (!existsSync(root)) return
@@ -1141,25 +1148,25 @@ export async function pruneEmptyDirs(root) {
 }
 
 /**
- * Corpo do hook: chama o motor `tars hooks <hook>` com `$@` (o git passa o arquivo da
- * mensagem no commit-msg). As quatro fontes, na ordem — a mais portatil primeiro:
+ * Hook body: calls the `tars hooks <hook>` engine with `$@` (git passes the message
+ * file on commit-msg). The four sources, in order — the most portable first:
  *
- *   1. `$TARS_HOME/dist/tars` — o binario do catalogo. E' o unico caminho que NAO depende
- *      de PATH nem de Node no consumidor, e o `TARS_HOME` ja' e' a variavel de contrato do
- *      Tars (tars.mjs a le primeiro). Antes o corpo citava `$root/dist/tars` — o binario do
- *      PROPRIO consumidor, que nao existe em quem so' consome o catalogo.
- *   2. `tars` no PATH — instalacao global, tambem sem Node.
- *   3. `$TARS_HOME/tools/framework/tars.mjs` — o fonte do motor NO CATALOGO. O consumidor
- *      NAO tem `tools/framework/`: so' o que o `sync` copiou (`.githooks/`, `.ai/`). Sem
- *      esta fonte o hook so' funcionava em quem tem o fonte do Tars (incident 11/10: o
- *      `prepare-commit-msg` do segtools morria com exit 1 e quebrava TODO commit).
- *   4. `node "$root/tools/framework/tars.mjs"` — o proprio catalogo (modo self) e o
- *      consumidor que por acaso tenha o fonte.
+ *   1. `$TARS_HOME/dist/tars` — the catalog binary. It is the only path that does NOT depend
+ *      on PATH nor Node in the consumer, and `TARS_HOME` already is Tars's contract variable
+ *      (tars.mjs reads it first). Before, the body cited `$root/dist/tars` — the CONSUMER's
+ *      own binary, which does not exist in whoever only consumes the catalog.
+ *   2. `tars` on PATH — global install, also without Node.
+ *   3. `$TARS_HOME/tools/framework/tars.mjs` — the engine source IN THE CATALOG. The consumer
+ *      does NOT have `tools/framework/`: only what `sync` copied (`.githooks/`, `.ai/`). Without
+ *      this source the hook only worked in whoever has the Tars source (incident 11/10: segtools's
+ *      `prepare-commit-msg` died with exit 1 and broke EVERY commit).
+ *   4. `node "$root/tools/framework/tars.mjs"` — the catalog itself (self mode) and the
+ *      consumer that happens to have the source.
  *
- * `TARS_HOME` cai em `/projects/tars` (o mesmo default do `.githooks/pre-commit`): e' por
- * la' que o hook acha o catalogo quando o git nao exporta a variavel.
+ * `TARS_HOME` falls back to `/projects/tars` (the same default as `.githooks/pre-commit`): that is
+ * where the hook finds the catalog when git does not export the variable.
  *
- * Falha ALTA nomeando as quatro: hook que sai 0 calado e' o commit sem gate que a R4 proibe.
+ * LOUD failure naming the four: a hook that exits 0 silently is the commit without gate that R4 forbids.
  */
 export function hookBody(hook) {
   return (
@@ -1174,36 +1181,36 @@ export function hookBody(hook) {
     // is one-shot (not exported), so the pre-commit body's `exec tars ...` sees it as a command
     // variable and hands it to the engine, and it dies with this hook.
     'TARS_PROJECT="$root"\n' +
-    // O default mora numa variavel porque a mensagem de erro cita o caminho PROCURADO:
-    // com `$TARS_HOME` cru ela sairia vazia justo quando a variavel nao existe.
+    // The default lives in a variable because the error message cites the SOUGHT path:
+    // with raw `$TARS_HOME` it would come out empty exactly when the variable does not exist.
     'tars_home="${TARS_HOME:-/projects/tars}"\n' +
     'if [ -x "$tars_home/dist/tars" ]; then exec "$tars_home/dist/tars" hooks ' + hook + ' "$@"; fi\n' +
     'if command -v tars >/dev/null 2>&1; then exec tars hooks ' + hook + ' "$@"; fi\n' +
     'if [ -f "$root/tools/framework/tars.mjs" ]; then exec node "$root/tools/framework/tars.mjs" hooks ' + hook + ' "$@"; fi\n' +
-    // Aspas SIMPLES no texto citado: crase dentro de `"..."` e' substituicao de comando —
-    // o `sh` EXECUTARIA `tars sync` ao so' MONTAR a mensagem de erro (Incident: hook mudo).
+    // SINGLE quotes in the cited text: a backtick inside `"..."` is command substitution —
+    // `sh` would EXECUTE `tars sync` while merely BUILDING the error message (Incident: hook mudo).
     'echo "hook ' + hook + ': nao achei o binario do Tars — ponha \'tars\' no PATH deste shell; procurei $tars_home/dist/tars, \'tars\' no PATH e $root/tools/framework/tars.mjs" >&2\n' +
     'exit 1\n'
   )
 }
 
 /**
- * A marca de autoria: o corpo que o sync gera traz esta linha. Arquivo SEM ela e' do dono —
- * o sync nunca o sobrescreve (incident 07/10: `.githooks/pre-commit` de 319 linhas do
- * segtools foi trocado pelo corpo generico, calado). Posse e' declarada no proprio arquivo,
- * nunca inferida pela existencia da pasta.
+ * The authorship mark: the body sync generates carries this line. A file WITHOUT it belongs to the owner —
+ * sync never overwrites it (incident 07/10: segtools's 319-line `.githooks/pre-commit`
+ * was swapped for the generic body, silently). Ownership is declared in the file itself,
+ * never inferred from the folder's existence.
  */
 export const OWNED = '# Gerado por `tars sync`'
 
 /**
- * Garante o bit de execucao do hook TAMBEM no INDICE do git (`100755`), quando o arquivo ja'
- * esta' versionado. O git decide se roda o hook pelo modo do INDICE, nao do disco: um
- * consumidor que commitou `.githooks/prepare-commit-msg` como `100644` continua com o commit
- * engolido calado ("was ignored because it's not set as executable") mesmo depois de o sync
- * reescrever o conteudo e o disco ficar executavel — o `checkout` restaura o `100644`.
+ * Ensures the hook's execution bit ALSO in the git INDEX (`100755`), when the file is already
+ * versioned. Git decides whether to run the hook by the INDEX mode, not the disk's: a
+ * consumer that committed `.githooks/prepare-commit-msg` as `100644` keeps the commit
+ * swallowed silently ("was ignored because it's not set as executable") even after sync
+ * rewrites the content and the disk becomes executable — `checkout` restores `100644`.
  *
- * Fora de um repositorio git, ou com o hook ainda nao rastreado, nao ha' o que consertar (o
- * disco ja' basta): silencio, nao falha — `git ls-files` devolve vazio nesses casos.
+ * Outside a git repository, or with the hook not tracked yet, there is nothing to fix (the
+ * disk is enough): silence, not failure — `git ls-files` returns empty in those cases.
  */
 async function writeGitHookMode(project, hooksPath, hook, file) {
   const rel = posix(join(hooksPath, hook))
@@ -1211,44 +1218,44 @@ async function writeGitHookMode(project, hooksPath, hook, file) {
   try {
     tracked = execFileSync('git', ['-C', project, 'ls-files', '-s', '--', rel], {
       encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'], // fora de repo: o git grita no stderr; aqui e' so' a sonda
+      stdio: ['ignore', 'pipe', 'ignore'], // outside a repo: git yells on stderr; here it is only the probe
     })
   } catch {
-    return // fora de um repo git: o disco e' a unica testemunha
+    return // outside a git repo: the disk is the only witness
   }
-  if (!tracked.trim()) return // nao rastreado: quem versiona decide o modo depois
-  if (tracked.trim().split(/\s+/)[0] === '100755') return // ja' esta' certo
+  if (!tracked.trim()) return // not tracked: whoever versions it decides the mode later
+  if (tracked.trim().split(/\s+/)[0] === '100755') return // already right
   try {
     execFileSync('git', ['-C', project, 'update-index', '--chmod=+x', '--', rel], { stdio: 'ignore' })
   } catch {
-    // Indice somente-leitura ou git ausente no PATH: o disco ja' esta' executavel e o
-    // `deadHooks` (POSIX) nao reprova. Nao viramos erro para nao quebrar o sync inteiro.
+    // Read-only index or git missing from PATH: the disk is already executable and
+    // `deadHooks` (POSIX) does not fail. We do not turn it into an error so as not to break the whole sync.
     await chmod(file, 0o755)
   }
 }
 
 /**
- * Liga `core.hooksPath` ao diretorio dos hooks quando o consumidor DECLAROU um gate de hook
- * git e o `core.hooksPath` ainda nao aponta para la'. Sem isso o sync gera os arquivos e o
- * git continua rodando o `.git/hooks` vazio — hook no disco, commit sem gate (TARS-BUG-4).
+ * Wires `core.hooksPath` to the hooks directory when the consumer DECLARED a git-hook gate
+ * and `core.hooksPath` does not point there yet. Without this sync generates the files and
+ * git keeps running the empty `.git/hooks` — hook on disk, commit without gate (TARS-BUG-4).
  *
- * So' mexe quando: (a) ha' gate git declarado, (b) o consumidor NAO tem `core.hooksPath`
- * proprio apontando para outro lugar (idempotente: se ja' aponta, nada muda), e (c) o dir
- * de destino e' o DESTE projeto (`.git` presente). Fora de um repo git, silencio: nao ha' o
- * que ligar.
+ * Only touches it when: (a) there is a declared git gate, (b) the consumer does NOT have its own
+ * `core.hooksPath` pointing elsewhere (idempotent: if it already points there, nothing changes), and (c) the target
+ * dir is THIS project's (`.git` present). Outside a git repo, silence: there is nothing
+ * to wire.
  */
 async function wireHooksPath(project, hooksPath) {
-  if (hooksPathOf(project) === hooksPath) return false // ja' aponta (idempotente)
-  if (!existsSync(join(project, '.git'))) return false // fora de repo git: nada a ligar
+  if (hooksPathOf(project) === hooksPath) return false // already points there (idempotent)
+  if (!existsSync(join(project, '.git'))) return false // outside a git repo: nothing to wire
   try {
     execFileSync('git', ['-C', project, 'config', 'core.hooksPath', hooksPath], { stdio: 'ignore' })
     return true
   } catch {
-    return false // git ausente/indice somente-leitura: o disco ja' tem os hooks
+    return false // git missing/read-only index: the disk already has the hooks
   }
 }
 
-/** Gera os hooks do git declarados; idempotente (mesmo conteudo, nada muda). */
+/** Generates the declared git hooks; idempotent (same content, nothing changes). */
 export async function writeGitHooks(
   project,
   manifest,
@@ -1256,15 +1263,15 @@ export async function writeGitHooks(
   adopt = [],
 ) {
   if (!usesGitHooks(project, hooksPathOf(project), manifest)) return []
-  const dir = join(project, hooksPath)
+  const dir = resolve(project, hooksPath)
   const wrote = []
   await mkdir(dir, { recursive: true })
-  // Declarar o gate E' pedir o hook: o `core.hooksPath` passa a apontar para ca' sem o
-  // consumidor ter de configurar o git a mao (era o buraco do TARS-BUG-4).
+  // Declaring the gate IS asking for the hook: `core.hooksPath` starts pointing here without the
+  // consumer having to configure git by hand (that was the TARS-BUG-4 hole).
   if (await wireHooksPath(project, hooksPath)) wrote.push(`git config core.hooksPath=${hooksPath}`)
-  // `prepare-commit-msg` acompanha o `commit-msg`: e' quem INJETA o emoji do tipo (o
-  // `validate-commit.mjs --inject`), sem o qual o `commit-msg` reprova a mensagem escrita
-  // a mao sem emoji. Declarar `commit-msg` traz os dois — o par e' uma coisa so'.
+  // `prepare-commit-msg` accompanies `commit-msg`: it is who INJECTS the type emoji (the
+  // `validate-commit.mjs --inject`), without which `commit-msg` fails a message written
+  // by hand without an emoji. Declaring `commit-msg` brings both — the pair is a single thing.
   const alvos = declaredGitHooks(manifest)
   if (alvos.includes('commit-msg')) alvos.push('prepare-commit-msg')
   const alheios = []
@@ -1274,17 +1281,17 @@ export async function writeGitHooks(
     const existe = existsSync(file)
     const atual = existe ? await readFile(file, 'utf8') : null
     if (existe && atual === body) {
-      // Idempotente no CONTEUDO — mas o bit de execucao pode estar errado (o consumidor
-      // commitou o hook como 644, ou o disco perdeu o bit). Sem consertar AQUI, o `continue`
-      // deixa o hook morto e o `deadHooks` reprova logo abaixo; e o git engole o commit
-      // calado ("was ignored because it's not set as executable"). Conserta o disco E o
-      // indice: sao duas testemunhas, e o git so' olha a do indice.
+      // Idempotent in CONTENT — but the execution bit may be wrong (the consumer
+      // committed the hook as 644, or the disk lost the bit). Without fixing it HERE, the `continue`
+      // leaves the hook dead and `deadHooks` fails right below; and git swallows the commit
+      // silently ("was ignored because it's not set as executable"). Fixes the disk AND the
+      // index: two witnesses, and git only looks at the index one.
       if (!hookVivo(file)) await chmod(file, 0o755)
       await writeGitHookMode(project, hooksPath, hook, file)
       continue
     }
     if (existe && !atual.includes(OWNED)) {
-      // Arquivo do dono: so' escreve com `--adopt` (e guarda o original em `.bak`).
+      // Owner's file: only writes with `--adopt` (and keeps the original in `.bak`).
       if (!adopt.includes(hook)) {
         alheios.push(`${hooksPath}/${hook}`)
         continue
@@ -1292,13 +1299,13 @@ export async function writeGitHooks(
       await writeFile(file + '.bak', atual)
     }
     await writeFile(file, body, { mode: 0o755 })
-    // `writeFile` com `mode` NAO muda o bit de quem JA' existe: adotar um hook do projeto
-    // (0644) sem chmod deixaria o hook morto e o `deadHooks` reprovaria o sync logo abaixo.
+    // `writeFile` with `mode` does NOT change the bit of one that ALREADY exists: adopting a project hook
+    // (0644) without chmod would leave the hook dead and `deadHooks` would fail the sync right below.
     await chmod(file, 0o755)
     await writeGitHookMode(project, hooksPath, hook, file)
     wrote.push(`${hooksPath}/${hook}`)
   }
-  // R4: falha alta nomeando cada arquivo e as duas saidas — adotar, ou declarar o gate como local.
+  // R4: loud failure naming each file and the two ways out — adopt, or declare the gate as local.
   if (alheios.length) {
     const names = alheios.map((f) => `  - ${f}`).join('\n')
     throw new Error(
@@ -1310,14 +1317,14 @@ export async function writeGitHooks(
 }
 
 /**
- * O hook esta' VIVO — o git consegue executa-lo? O bit de execucao e' a prova no POSIX.
+ * Is the hook ALIVE — can git execute it? The execution bit is the proof on POSIX.
  *
- * No win32 ele NAO EXISTE: o NTFS guarda so' o atributo de leitura, e o `statSync().mode`
- * volta 0666 para todo mundo — exigir `0o111` reprovava TODO hook do consumidor Windows
- * dizendo "nao executavel" e o `tars sync` morria logo depois de escrever os hooks certos
- * (Incident: `HOOKS MORTOS` com o hook no lugar). La' quem executa o hook e' o `sh` do
- * Git for Windows, e o que faz o arquivo ser um script — nao um binario qualquer — e' o
- * shebang. Mesma cobertura, outra testemunha: existe + `#!`.
+ * On win32 it does NOT EXIST: NTFS keeps only the read-only attribute, and `statSync().mode`
+ * returns 0666 for everyone — requiring `0o111` failed EVERY hook of the Windows consumer
+ * saying "nao executavel" and `tars sync` died right after writing the correct hooks
+ * (Incident: `HOOKS MORTOS` with the hook in place). There, what runs the hook is the `sh` of
+ * Git for Windows, and what makes the file a script — not just any binary — is the
+ * shebang. Same coverage, another witness: exists + `#!`.
  */
 export function hookVivo(file, { win32 = process.platform === 'win32' } = {}) {
   if (!existsSync(file) || !statSync(file).isFile()) return false
@@ -1330,15 +1337,15 @@ export function hookVivo(file, { win32 = process.platform === 'win32' } = {}) {
 }
 
 /**
- * O consumidor USA hooks proprios mas nenhum hook do manifesto esta' VIVO no disco: o git
- * engole o commit calado (foi a falha do proprio Tars, 07/10 — `.githooks` apontado mas
- * inexistente). Devolve a mensagem de erro (R4) ou `null` quando esta' tudo certo.
+ * The consumer USES its own hooks but no manifest hook is ALIVE on disk: git
+ * swallows the commit silently (it was Tars's own failure, 07/10 — `.githooks` pointed at but
+ * nonexistent). Returns the error message (R4) or `null` when all is well.
  */
 export function deadHooks(project, manifest, hooksPath = effectiveHooksPath(project)) {
   if (!usesGitHooks(project, hooksPathOf(project), manifest)) return null
   const esperados = declaredGitHooks(manifest)
   if (!esperados.length) return null
-  const dir = join(project, hooksPath)
+  const dir = resolve(project, hooksPath)
   if (!existsSync(dir)) return `HOOKS MORTOS: core.hooksPath=${hooksPath} nao existe — nenhum gate roda (rode \`tars sync\`)`
   const faltando = esperados.filter((h) => !hookVivo(join(dir, h)))
   return faltando.length
@@ -1347,16 +1354,16 @@ export function deadHooks(project, manifest, hooksPath = effectiveHooksPath(proj
 }
 
 // ---------------------------------------------------------------------------
-// init — porta de entrada do consumidor (docs/TARS.md §Catalogo-alvo: "a porta de
-// entrada e' `tars init`"). Cria o manifesto minimo e a memoria vazia, e ja' roda o
-// sync: projeto que nao consome nada nao precisa de `tars.toml`.
+// init — the consumer's entry door (docs/TARS.md §Catalogo-alvo: "the entry
+// door is `tars init`"). Creates the minimal manifest and the empty memory, and already runs
+// sync: a project that consumes nothing does not need `tars.toml`.
 // ---------------------------------------------------------------------------
 export const MANIFEST_TEMPLATE = `# Manifesto do consumidor do Tars (docs/TARS.md §Modelo). So' o DECLARADO vem.
 # As listas abaixo estao vazias de proposito: descomente e preencha o que este projeto
 # usa. O MOTOR vem sempre (ai-memory, ai-layer-check, o sync e os hooks), sem declarar.
 [tars]
 version = "\${version}"
-skills  = []                                        # ex.: ["agent-coordination", "segtools-sdd"]
+skills  = ["tars-adoption"]                         # roteiro de adoção; ex. de outras: "agent-coordination", "segtools-sdd"
 rules   = []                                        # ex.: ["base"]
 memory  = []                                        # fatias da memoria base por tema, ex.: ["git", "db"]
 guards  = []                                        # ex.: ["block-secret-dump", "sessionstart-context-digest"]
@@ -1388,19 +1395,19 @@ pre-push   = []                                     # do catalogo: full-check
 local      = []                                     # do PROJETO (moradia propria, nao entra no lock): ex.: ["tools/gates/meu.sh"]
 `
 
-/** Cria o manifesto minimo e a memoria vazia, e sincroniza. */
+/** Creates the minimal manifest and the empty memory, and syncs. */
 export async function init({ tars = findTars(), project = process.cwd(), log = console.log } = {}) {
   const manifestPath = join(project, '.ai', 'tars.toml')
-  // Falha RUIDOSA antes de escrever: projeto que ja' tem manifesto nao e' inicializado
-  // por cima (o `init` nunca adivinha o que era do projeto).
+  // LOUD failure before writing: a project that already has a manifest is not initialized
+  // over it (`init` never guesses what belonged to the project).
   if (existsSync(manifestPath)) throw new Error(`ja' existe ${relative(project, manifestPath)} — projeto ja' inicializado (edite a mao)`)
   const version = readVersion(tars) ?? 'v0.0'
   await mkdir(join(project, '.ai', 'memory'), { recursive: true })
   await writeFile(manifestPath, MANIFEST_TEMPLATE.replace('${version}', version))
   const r = await sync({ tars, project, log })
   log(`init: ${relative(project, manifestPath)} + .ai/memory/ criados (Tars ${version}); rode \`tars sync\` apos declarar itens.`)
-  // O `init` NAO avisava que sem gate de hook git nao ha' commit-msg/pre-commit: o
-  // consumidor novo comitava sem gate nenhum achando que estava coberto (TARS-BUG-4).
+  // `init` did NOT warn that without a git-hook gate there is no commit-msg/pre-commit: the
+  // new consumer committed with no gate at all thinking it was covered (TARS-BUG-4).
   const manifest2 = await readManifest(project)
   if (!declaredGitHooks(manifest2).length)
     log('init: nenhum gate de hook git declarado — sem `[gates].commit-msg`/`pre-commit` o repo comita SEM GATE (declare e rode `tars sync`).')
@@ -1415,10 +1422,10 @@ function arg(name) {
   return i === -1 ? null : process.argv[i + 1]
 }
 
-// `bun build --compile`: EM TODO modulo embutido o `import.meta.url` vira o do entrypoint
-// (`/$bunfs/root/tars`), entao este guarda passaria a ser verdadeiro tambem quando o
-// `tars.mjs` apenas importa o modulo — o `dist/tars --help` respondia com o main daqui.
-// `tars` marcado no argv desativa o auto-run (tars.mjs) sem tirar o uso direto do arquivo.
+// `bun build --compile`: in EVERY embedded module `import.meta.url` becomes the entrypoint's
+// (`/$bunfs/root/tars`), so this guard would also become true when
+// `tars.mjs` merely imports the module — `dist/tars --help` answered with the main from here.
+// `tars` marked in argv disables the auto-run (tars.mjs) without removing the file's direct use.
 if (!process.env.TARS_AS_MODULE && process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
   const [cmd = 'sync'] = process.argv.slice(2).filter((a) => !a.startsWith('--'))
   const check = process.argv.includes('--check')
