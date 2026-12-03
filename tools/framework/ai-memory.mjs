@@ -18,10 +18,35 @@ if (process.env.SHOW_REPO) process.stderr.write("REPO=" + REPO + " ARGV1=" + pro
 const FILE = path.join(REPO, ".ai", "memory", "operational-memory.jsonl");
 // SEG-862: o ledger de INCIDENTES (erro/recorrencia) tem schema proprio e mais curto.
 export const LEDGER_FILE = path.join(REPO, ".ai", "memory", "incident-ledger.jsonl");
-export const LEDGER_KEYS = ["id", "data", "titulo", "o_que", "causa", "correcao", "recorrencia", "fonte", "tags"];
+export const LEDGER_KEYS = ["id", "date", "title", "what", "cause", "fix", "recurrence", "source", "tags"];
 // TARS-TAGS-1 (fatia F1): `classe`/`destino` ja' existiam; entram `prompt_rule` (o que
 // vira linha no template do worker), `ambiente` (onde a licao vale) e `shell` (a faceta).
-export const OPTIONAL_LEDGER_KEYS = ["source_id", "repo", "classe", "destino", "contorno", "prompt_rule", "ambiente", "shell"];
+/** The Portuguese keys the ledger had until dev.30: refused, and renamed by `tars memory migrate`. */
+export const OLD_LEDGER_KEYS = {
+  data: "date", titulo: "title", o_que: "what", causa: "cause", correcao: "fix", recorrencia: "recurrence", fonte: "source",
+  classe: "class", destino: "destination", contorno: "workaround", ambiente: "environment", origem: "origin",
+  hipoteses: "hypotheses", propagacao: "propagation",
+};
+const renameKeys = (e) => Object.fromEntries(Object.entries(e).map(([k, v]) => [OLD_LEDGER_KEYS[k] ?? k, v]));
+
+/** Renames the old keys of a JSONL file, keeping order and values. Returns how many entries changed (0 = nothing written). */
+export function migrateKeys(file) {
+  if (!fs.existsSync(file)) return 0;
+  let changed = 0;
+  const lines = fs.readFileSync(file, "utf8").split("\n").map((l, i) => {
+    if (!l.trim()) return l;
+    let e;
+    try { e = JSON.parse(l); } catch (err) { throw new Error(`${file}:${i + 1}: ${err.message}`); }
+    const clash = Object.keys(e).filter((k) => k in OLD_LEDGER_KEYS && OLD_LEDGER_KEYS[k] in e);
+    if (clash.length) throw new Error(`${file}:${i + 1}: both ${clash.map((k) => `${k} and ${OLD_LEDGER_KEYS[k]}`).join(", ")}; keep one`);
+    if (!Object.keys(e).some((k) => k in OLD_LEDGER_KEYS)) return l;
+    changed++;
+    return JSON.stringify(renameKeys(e));
+  });
+  if (changed) fs.writeFileSync(file, lines.join("\n"));
+  return changed;
+}
+export const OPTIONAL_LEDGER_KEYS = ["source_id", "repo", "class", "destination", "workaround", "prompt_rule", "environment", "shell", "origin", "hypotheses", "propagation"];
 // O doc dos campos e a outra metade do contrato: a lista de la tem de ser a MESMA de
 // SCHEMA_KEYS. Antes da SEG-5 o doc listava `expires_at`/`supersedes_entry_id`/
 // `promoted_from`, que este gate recusa — uma entrada documentada reprovava.
@@ -39,7 +64,7 @@ export const SCHEMA_KEYS = [
 ];
 // SOFON-MEM-1: o boot le SO' o INDEX; a memoria carrega sob demanda (o mapa em
 // `.ai/memory/memory.index.json`). Opcionais, so' nas entradas federadas.
-export const OPTIONAL_KEYS = ["source_id", "repo", "source", "tags", "ambiente", "shell"];
+export const OPTIONAL_KEYS = ["source_id", "repo", "source", "tags", "environment", "shell"];
 
 // ---- TARS-TAGS-1 (F1): vocabulario CONTROLADO de tags ---------------------------
 // `.ai/memory/tags.toml` e' a lista FECHADA (SSOT): tag fora dela nao entra no ledger.
@@ -125,8 +150,8 @@ export function validateTags(e, kind = "ledger", catalogo = loadTags()) {
       }
     }
   }
-  if (e.ambiente !== undefined && !catalogo.ambientes.includes(e.ambiente)) {
-    errs.push(`ambiente='${e.ambiente}' invalido (${catalogo.ambientes.join("|")})`);
+  if (e.environment !== undefined && !catalogo.ambientes.includes(e.environment)) {
+    errs.push(`environment='${e.environment}' invalido (${catalogo.ambientes.join("|")})`);
   }
   if (kind === "ledger" && e.shell !== undefined && !catalogo.shells.includes(e.shell)) {
     errs.push(`shell='${e.shell}' invalido (${catalogo.shells.join("|")})`);
@@ -135,11 +160,11 @@ export function validateTags(e, kind = "ledger", catalogo = loadTags()) {
   // outra fatia (F3): reprovar `c/x` aqui quebraria o ledger ja' em uso. So' se reprova o
   // que COLIDE com o catalogo novo — a fatia A-D ja' e' usada por `classe` em CONTAGEM,
   // entao um valor de 1 caractere fora de A-D e' migracao pendente, nao erro novo.
-  if (kind === "ledger" && e.classe !== undefined) {
-    const c = String(e.classe);
+  if (kind === "ledger" && e.class !== undefined) {
+    const c = String(e.class);
     const ehCurto = c.length === 1;
     if (ehCurto && catalogo.classes.length && !catalogo.classes.includes(c)) {
-      errs.push(`classe='${e.classe}' invalida (${catalogo.classes.join("|")} — catalogo failure-modes.toml)`);
+      errs.push(`class='${e.class}' invalida (${catalogo.classes.join("|")} — catalogo failure-modes.toml)`);
     }
   }
   return errs;
@@ -197,9 +222,9 @@ export function entryIdentity(e = {}) {
   // quando existe, entra; sem ele a identidade e' (tipo, escopo, conteudo, fonte).
   const kind = e.kind ?? e.durability ?? "mem";
   const scope = e.scope ?? "";
-  const title = e.title ?? e.titulo ?? "";
-  const content = e.content ?? e.statement ?? e.o_que ?? "";
-  const source = [...(e.source ?? e.source_refs ?? e.fonte ?? [])].map(String).sort().join("\n");
+  const title = e.title ?? "";
+  const content = e.content ?? e.statement ?? e.what ?? "";
+  const source = [...(e.source ?? e.source_refs ?? [])].map(String).sort().join("\n");
   return crypto.createHash("sha256").update([kind, scope, title, content, source].join("\u001f")).digest("hex");
 }
 
@@ -211,7 +236,7 @@ export function entryIdentity(e = {}) {
 export function survivorRank(e = {}) {
   const dur = { durable: 0, ephemeral: 1, operational: 1 };
   const org = { human: 0, imported: 1, derived: 2, ia: 3, ai: 3 };
-  return [dur[String(e.durability)] ?? 9, org[String(e.origin)] ?? 4, String(e.ts ?? e.data ?? "9999")];
+  return [dur[String(e.durability)] ?? 9, org[String(e.origin)] ?? 4, String(e.ts ?? e.date ?? "9999")];
 }
 
 /** Entre entradas do mesmo assunto, devolve a que sobrevive. */
@@ -224,20 +249,22 @@ export function pickSurvivor(entries) {
 export function validateLedgerEntry(e, avisos = [], catalogo = loadTags()) {
   const errs = [];
   if (!e || typeof e !== "object" || Array.isArray(e)) return ["entrada nao e um objeto JSON"];
+  const old = Object.keys(e).filter((k) => k in OLD_LEDGER_KEYS);
+  if (old.length) return [`Portuguese keys (${old.map((k) => `${k} -> ${OLD_LEDGER_KEYS[k]}`).join(", ")}); run \`tars memory migrate\``];
   for (const k of LEDGER_KEYS) if (!(k in e)) errs.push(`falta a chave '${k}'`);
   for (const k of Object.keys(e)) if (!LEDGER_KEYS.includes(k) && !OPTIONAL_LEDGER_KEYS.includes(k)) errs.push(`chave desconhecida '${k}'`);
   if (typeof e.id !== "string" || !/^inc-[a-z0-9-]+$/.test(e.id)) errs.push("id invalido (esperado inc-<slug>)");
-  if (typeof e.data !== "string" || !/^\d{4}-\d{2}-\d{2}/.test(e.data)) errs.push("data invalida (ISO-8601)");
-  if (typeof e.titulo !== "string" || e.titulo.trim().length < 10) errs.push("titulo curto");
+  if (typeof e.date !== "string" || !/^\d{4}-\d{2}-\d{2}/.test(e.date)) errs.push("date invalida (ISO-8601)");
+  if (typeof e.title !== "string" || e.title.trim().length < 10) errs.push("title curto");
   // TARS-REC-1: `recorrencia` virou CONTAGEM (>= 1). O booleano antigo ainda passa, mas
   // AVISA migracao: `true` = ja' repetiu (2), `false` = primeira vez (1). Contar e' o que
   // permite `tars doctor` acusar a classe que repetiu; booleano nao distingue 2 de 20.
-  if (typeof e.recorrencia === "boolean") {
-    avisos.push("recorrencia booleana (migrar para numero: true->2, false->1)");
-  } else if (typeof e.recorrencia !== "number" || !Number.isInteger(e.recorrencia) || e.recorrencia < 1) {
-    errs.push("recorrencia invalida (numero inteiro >= 1; booleano legado = aviso)");
+  if (typeof e.recurrence === "boolean") {
+    avisos.push("recurrence booleana (migrar para numero: true->2, false->1)");
+  } else if (typeof e.recurrence !== "number" || !Number.isInteger(e.recurrence) || e.recurrence < 1) {
+    errs.push("recurrence invalida (numero inteiro >= 1; booleano legado = aviso)");
   }
-  if (!Array.isArray(e.fonte) || e.fonte.length === 0) errs.push("fonte vazio (a prova tem de existir)");
+  if (!Array.isArray(e.source) || e.source.length === 0) errs.push("source vazio (a prova tem de existir)");
   if (!Array.isArray(e.tags)) errs.push("tags invalido (array)");
   else errs.push(...validateTags(e, "ledger", catalogo));
   const hits = findSecrets(JSON.stringify(e));
@@ -283,16 +310,16 @@ export function ensureLedger(file = LEDGER_FILE) {
 export function classesRecorrentes(entries) {
   const porClasse = new Map();
   for (const e of entries) {
-    if (!e || typeof e !== "object" || Array.isArray(e) || !e.classe) continue;
-    const n = typeof e.recorrencia === "number" ? e.recorrencia : e.recorrencia === true ? 2 : 1;
-    const cur = porClasse.get(e.classe) ?? { classe: e.classe, ocorrencias: 0, destino: null, entradas: [] };
+    if (!e || typeof e !== "object" || Array.isArray(e) || !e.class) continue;
+    const n = typeof e.recurrence === "number" ? e.recurrence : e.recurrence === true ? 2 : 1;
+    const cur = porClasse.get(e.class) ?? { class: e.class, ocorrencias: 0, destination: null, entradas: [] };
     cur.ocorrencias += n;
-    if (!cur.destino && e.destino) cur.destino = e.destino;
+    if (!cur.destination && e.destination) cur.destination = e.destination;
     cur.entradas.push(e.id);
-    porClasse.set(e.classe, cur);
+    porClasse.set(e.class, cur);
   }
-  const todas = [...porClasse.values()].sort((a, b) => b.ocorrencias - a.ocorrencias || a.classe.localeCompare(b.classe));
-  const falhas = todas.filter((c) => c.ocorrencias >= 2 && !c.destino);
+  const todas = [...porClasse.values()].sort((a, b) => b.ocorrencias - a.ocorrencias || a.class.localeCompare(b.class));
+  const falhas = todas.filter((c) => c.ocorrencias >= 2 && !c.destination);
   return { classes: todas, falhas };
 }
 
@@ -333,7 +360,7 @@ export function doctor(files) {
   const { classes, falhas } = classesRecorrentes(ledgerEntries);
   for (const c of falhas) {
     errors.push(
-      `classe '${c.classe}' repetiu ${c.ocorrencias}x sem 'destino' (id do item de backlog que fecha a classe)`,
+      `classe '${c.class}' repetiu ${c.ocorrencias}x sem 'destination' (id do item de backlog que fecha a classe)`,
     );
   }
   return { errors, avisos, counts, classes };
@@ -521,7 +548,7 @@ export function renderIndex(memoryFile = FILE, opts = {}) {
 /** O INDICE do ledger (fora do boot): `- [id] titulo curto`. */
 export function renderLedgerIndex(ledgerFile = LEDGER_FILE) {
   const { entries } = readJsonl(ledgerFile);
-  const rows = entries.filter((e) => e && typeof e === "object" && !Array.isArray(e)).map((e) => `- [${e.id}] ${shortTitle(e.titulo)}`);
+  const rows = entries.filter((e) => e && typeof e === "object" && !Array.isArray(e)).map((e) => `- [${e.id}] ${shortTitle(e.title)}`);
   return `# Indice do ledger de incidentes\n\nGerado por \`node tools/framework/ai-memory.mjs index\` — nao editar a mao.\n\n${rows.length ? rows.join("\n") : "(vazio)"}\n`;
 }
 
@@ -672,26 +699,27 @@ export function mergeFederated({ memoryFile = FILE, ledgerFile = LEDGER_FILE, in
   }
   const led = readJsonl(ledgerFile).entries.filter((e) => e && typeof e === "object" && !Array.isArray(e));
   const ledIds = new Set(led.map((e) => e.id));
-  const ledStatements = new Set(led.map((e) => norm(e.o_que)));
+  const ledStatements = new Set(led.map((e) => norm(e.what)));
   const novosInc = [];
-  for (const e of readJsonl(sourceLedger).entries) {
-    if (!e || typeof e !== "object" || Array.isArray(e) || e.repo === "segtools") continue;
+  for (const raw of readJsonl(sourceLedger).entries) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw) || raw.repo === "segtools") continue;
+    const e = renameKeys(raw); // the source repo may not have migrated
     const id = /^inc-/.test(String(e.id)) ? sourceIdOf(e, "inc") : slugId(e.id, "inc");
     // 154 registros do farmega.v2 sao eventos de teste VAZIOS (titulo/o_que/causa
     // em branco) — nao ha' fato para portar, e o gate os recusaria por titulo curto.
-    if (String(e.titulo ?? "").trim().length < 10 || String(e.o_que ?? "").trim().length < 10) { report.vazias++; continue; }
+    if (String(e.title ?? "").trim().length < 10 || String(e.what ?? "").trim().length < 10) { report.vazias++; continue; }
     const stat = (report.byRepo[e.repo] ??= { memory: 0, ledger: 0, dup: 0 });
-    if (ledIds.has(id) || ledStatements.has(norm(e.o_que))) { stat.dup++; report.dup++; continue; }
+    if (ledIds.has(id) || ledStatements.has(norm(e.what))) { stat.dup++; report.dup++; continue; }
     const novo = compact({
-      id, data: e.data, titulo: e.titulo, o_que: e.o_que, causa: e.causa, correcao: e.correcao,
-      recorrencia: e.recorrencia, fonte: [refDe(e.repo, "incident-ledger.jsonl")], tags: e.tags ?? [],
+      id, date: e.date, title: e.title, what: e.what, cause: e.cause, fix: e.fix,
+      recurrence: e.recurrence, source: [refDe(e.repo, "incident-ledger.jsonl")], tags: e.tags ?? [],
       source_id: e.id, repo: e.repo,
     });
     const errs = validateLedgerEntry(novo);
     if (errs.length) throw new Error(`incidente federado recusado (${e.repo}/${e.id}): ${errs.join("; ")}`);
-    ledIds.add(id); ledStatements.add(norm(e.o_que));
+    ledIds.add(id); ledStatements.add(norm(e.what));
     let i = led.length;
-    while (i > 0 && String(led[i - 1].data ?? "") > String(e.data ?? "")) i--;
+    while (i > 0 && String(led[i - 1].date ?? "") > String(e.date ?? "")) i--;
     led.splice(i, 0, novo);
     stat.ledger++; novosInc.push(novo);
   }
@@ -770,7 +798,7 @@ if (isMain && process.argv.includes("--check")) {
   const resumo = Object.entries(counts).map(([f, n]) => `${f}:${n}`).join(", ");
   for (const a of avisos ?? []) console.error(`ai-memory doctor: AVISO — ${a}`);
   for (const c of classes ?? []) {
-    console.log(`classe ${c.classe ?? "(sem classe)"}: ${c.ocorrencias} ocorrencia(s)` + (c.destino ? ` -> ${c.destino}` : ""));
+    console.log(`classe ${c.class ?? "(sem classe)"}: ${c.ocorrencias} ocorrencia(s)` + (c.destination ? ` -> ${c.destination}` : ""));
   }
   if (errors.length) {
     console.error(`ai-memory doctor: ${errors.length} problema(s) (${resumo}):`);

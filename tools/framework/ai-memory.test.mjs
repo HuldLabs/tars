@@ -5,7 +5,7 @@ import fs from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { SCHEMA_KEYS, parseSchemaDoc, validateSchemaDoc, validateMemoryEntry, validateMemoryFile, addEntry, doctor, ensureLedger, entryIdentity, pickSurvivor, validateLedgerEntry, renderIndex, renderLedgerIndex, capIndexEntries, mergeFederated, mergeLayers, resolveBaseDir, loadTags, resolveTag, assertNotClobberingEmpty, assertCapNotZero } from "./ai-memory.mjs";
+import { SCHEMA_KEYS, parseSchemaDoc, validateSchemaDoc, validateMemoryEntry, validateMemoryFile, addEntry, doctor, ensureLedger, entryIdentity, pickSurvivor, validateLedgerEntry, renderIndex, renderLedgerIndex, capIndexEntries, mergeFederated, mergeLayers, resolveBaseDir, loadTags, resolveTag, assertNotClobberingEmpty, assertCapNotZero, migrateKeys } from "./ai-memory.mjs";
 
 // Gate da memoria operacional (regra sem teste = sugestao). Portado da ideia do
 // contract test do Fabber, adaptado ao nosso schema reduzido. NEGATIVO (as regras
@@ -160,23 +160,23 @@ describe("SEG-862 — sobrevivente (funcao pura) nos 3 casos", () => {
 });
 
 describe("SEG-862 — ledger de incidentes", () => {
-  const inc = { id: "inc-x", data: "2026-10-03", titulo: "job travou no retry", o_que: "o job parou", causa: "sem backoff", correcao: "adicionar backoff", recorrencia: 1, fonte: ["tools/framework/ai-memory.mjs"], tags: ["jobs"] };
+  const inc = { id: "inc-x", date: "2026-10-03", title: "job travou no retry", what: "o job parou", cause: "sem backoff", fix: "adicionar backoff", recurrence: 1, source: ["tools/framework/ai-memory.mjs"], tags: ["jobs"] };
 
   it("schema minimo ok", () => expect(validateLedgerEntry(inc)).toEqual([]));
-  it("recusa chave faltando", () => { const e = { ...inc }; delete e.causa; expect(validateLedgerEntry(e)).not.toEqual([]); });
-  it("recusa recorrencia nao-numerica", () => expect(validateLedgerEntry({ ...inc, recorrencia: "talvez" })).not.toEqual([]));
-  it("recusa recorrencia zero (1 = primeira ocorrencia)", () => expect(validateLedgerEntry({ ...inc, recorrencia: 0 })).not.toEqual([]));
+  it("recusa chave faltando", () => { const e = { ...inc }; delete e.cause; expect(validateLedgerEntry(e)).not.toEqual([]); });
+  it("recusa recorrencia nao-numerica", () => expect(validateLedgerEntry({ ...inc, recurrence: "talvez" })).not.toEqual([]));
+  it("recusa recorrencia zero (1 = primeira ocorrencia)", () => expect(validateLedgerEntry({ ...inc, recurrence: 0 })).not.toEqual([]));
   it("booleano legado passa, mas AVISA a migracao (true->2, false->1)", () => {
     const avisos = [];
-    expect(validateLedgerEntry({ ...inc, recorrencia: true }, avisos)).toEqual([]);
+    expect(validateLedgerEntry({ ...inc, recurrence: true }, avisos)).toEqual([]);
     expect(avisos.join(" ")).toMatch(/booleana/);
   });
   it("aceita `classe` e `destino` (campos da recorrencia)", () =>
-    expect(validateLedgerEntry({ ...inc, classe: "gate/commit-msg", destino: "TARS-99" })).toEqual([]));
+    expect(validateLedgerEntry({ ...inc, class: "gate/commit-msg", destination: "TARS-99" })).toEqual([]));
   // ITIL known error: o contorno vale ate o `destino` fechar a classe (nutrelu, 21/11).
   it("aceita `contorno` (o que fazer enquanto a classe nao fecha)", () =>
-    expect(validateLedgerEntry({ ...inc, classe: "fonte/captcha-200", contorno: "baixar no navegador do dono" })).toEqual([]));
-  it("recusa segredo", () => expect(validateLedgerEntry({ ...inc, o_que: "AKIA" + "A".repeat(16) })).not.toEqual([]));
+    expect(validateLedgerEntry({ ...inc, class: "fonte/captcha-200", workaround: "baixar no navegador do dono" })).toEqual([]));
+  it("recusa segredo", () => expect(validateLedgerEntry({ ...inc, what: "AKIA" + "A".repeat(16) })).not.toEqual([]));
   it("ensureLedger cria o arquivo vazio", () => {
     const f = path.join(path.dirname(fixture("x", "")), "novo-ledger.jsonl");
     expect(fs.existsSync(f)).toBe(false);
@@ -208,47 +208,47 @@ describe("SEG-862 — doctor acusa linha invalida e duplicata", () => {
 // destino. O limiar e' 2 (decisao do dono, 07/10): 1a ocorrencia e' episodio; 2 e' classe.
 describe("TARS-REC-1 — recorrencia conta e o doctor cobra o destino", () => {
   const led = (over = {}) =>
-    JSON.stringify({ id: "inc-x", data: "2026-10-03", titulo: "um incidente suficientemente longo", o_que: "fato", causa: "causa", correcao: "correcao", recorrencia: 1, fonte: ["HANDOFF.md"], tags: ["t"], ...over });
+    JSON.stringify({ id: "inc-x", date: "2026-10-03", title: "um incidente suficientemente longo", what: "fato", cause: "causa", fix: "correcao", recurrence: 1, source: ["HANDOFF.md"], tags: ["t"], ...over });
 
   it("classe com 2 ocorrencias sem destino -> FALHA nomeando a classe", () => {
-    const f = fixture("led.jsonl", `${led({ id: "inc-a", classe: "gate/sem-teste", recorrencia: 2 })}\n`);
+    const f = fixture("led.jsonl", `${led({ id: "inc-a", class: "gate/sem-teste", recurrence: 2 })}\n`);
     const { errors } = doctor([{ file: f, kind: "ledger" }]);
-    expect(errors.some((e) => /classe 'gate\/sem-teste' repetiu 2x sem 'destino'/.test(e))).toBe(true);
+    expect(errors.some((e) => /classe 'gate\/sem-teste' repetiu 2x sem 'destination'/.test(e))).toBe(true);
   });
 
   it("duas entradas da MESMA classe com 1 ocorrencia cada somam 2 -> FALHA", () => {
-    const f = fixture("led.jsonl", `${led({ id: "inc-a", classe: "c/x", recorrencia: 1 })}\n${led({ id: "inc-b", classe: "c/x", recorrencia: 1 })}\n`);
+    const f = fixture("led.jsonl", `${led({ id: "inc-a", class: "c/x", recurrence: 1 })}\n${led({ id: "inc-b", class: "c/x", recurrence: 1 })}\n`);
     const { errors } = doctor([{ file: f, kind: "ledger" }]);
     expect(errors.some((e) => /classe 'c\/x' repetiu 2x/.test(e))).toBe(true);
   });
 
   it("classe recorrente COM destino -> sem erro (a divida esta' nomeada)", () => {
-    const f = fixture("led.jsonl", `${led({ id: "inc-a", classe: "c/x", recorrencia: 3, destino: "TARS-99" })}\n`);
+    const f = fixture("led.jsonl", `${led({ id: "inc-a", class: "c/x", recurrence: 3, destination: "TARS-99" })}\n`);
     expect(doctor([{ file: f, kind: "ledger" }]).errors).toEqual([]);
   });
 
   it("classe com 1 ocorrencia sem destino -> sem erro (episodio, nao classe)", () => {
-    const f = fixture("led.jsonl", `${led({ id: "inc-a", classe: "c/x", recorrencia: 1 })}\n`);
+    const f = fixture("led.jsonl", `${led({ id: "inc-a", class: "c/x", recurrence: 1 })}\n`);
     expect(doctor([{ file: f, kind: "ledger" }]).errors).toEqual([]);
   });
 
   it("booleano legado conta como 2 -> FALHA se sem destino (migracao honesta)", () => {
-    const f = fixture("led.jsonl", `${led({ id: "inc-a", classe: "c/y", recorrencia: true })}\n`);
+    const f = fixture("led.jsonl", `${led({ id: "inc-a", class: "c/y", recurrence: true })}\n`);
     const { errors, avisos } = doctor([{ file: f, kind: "ledger" }]);
     expect(errors.some((e) => /classe 'c\/y' repetiu 2x/.test(e))).toBe(true);
     expect(avisos.join(" ")).toMatch(/booleana/);
   });
 
   it("o resumo por classe sai ordenado por ocorrencias", () => {
-    const f = fixture("led.jsonl", `${led({ id: "inc-a", classe: "c/a", recorrencia: 1 })}\n${led({ id: "inc-b", classe: "c/b", recorrencia: 5, destino: "X-1" })}\n`);
+    const f = fixture("led.jsonl", `${led({ id: "inc-a", class: "c/a", recurrence: 1 })}\n${led({ id: "inc-b", class: "c/b", recurrence: 5, destination: "X-1" })}\n`);
     const { classes } = doctor([{ file: f, kind: "ledger" }]);
-    expect(classes.map((c) => c.classe)).toEqual(["c/b", "c/a"]);
+    expect(classes.map((c) => c.class)).toEqual(["c/b", "c/a"]);
   });
 });
 
 describe("SEG-869 — indices do boot (operacional e ledger em arquivos separados)", () => {
   const mem = (over = {}) => JSON.stringify({ ...base, ...over });
-  const inc = (over = {}) => JSON.stringify({ id: "inc-x", data: "2026-09-26", titulo: "um incidente suficientemente longo", o_que: "fato", causa: "causa", correcao: "correcao", recorrencia: false, fonte: ["HANDOFF.md"], tags: ["t"], ...over });
+  const inc = (over = {}) => JSON.stringify({ id: "inc-x", date: "2026-09-26", title: "um incidente suficientemente longo", what: "fato", cause: "causa", fix: "correcao", recurrence: false, source: ["HANDOFF.md"], tags: ["t"], ...over });
   it("o INDEX do boot tem so a operacional, uma linha por entrada", () => {
     const m = fixture("mem.jsonl", `${mem({ id: "mem-a", statement: "fato A longo o bastante" })}\n${mem({ id: "mem-b" })}\n`);
     const md = renderIndex(m);
@@ -529,7 +529,7 @@ describe("TARS-MEM-2 — duas camadas (base + projeto)", () => {
 // aqui a entrada SEM tag continua valida.
 describe("tags controladas (TARS-TAGS-1)", () => {
   const cat = loadTags();
-  const baseInc = { id: "inc-x", data: "2026-10-03", titulo: "job travou no retry", o_que: "o job parou", causa: "sem backoff", correcao: "adicionar backoff", recorrencia: 1, fonte: ["tools/framework/ai-memory.mjs"], tags: ["banco"] };
+  const baseInc = { id: "inc-x", date: "2026-10-03", title: "job travou no retry", what: "o job parou", cause: "sem backoff", fix: "adicionar backoff", recurrence: 1, source: ["tools/framework/ai-memory.mjs"], tags: ["banco"] };
   const inc = (extra) => ({ ...baseInc, ...extra });
 
   it("1) alias sugere o id: `db`/`postgres` resolvem para `banco` e PASSAM", () => {
@@ -553,15 +553,15 @@ describe("tags controladas (TARS-TAGS-1)", () => {
   });
 
   it("4) ambiente invalido REPROVA; o valido (e a faceta shell) passa", () => {
-    expect(validateLedgerEntry(inc({ tags: ["banco"], ambiente: "solaris" }), [], cat)[0]).toMatch(/ambiente='solaris' invalido/);
-    expect(validateLedgerEntry(inc({ tags: ["banco"], ambiente: "any" }), [], cat)).toEqual([]);
-    expect(validateLedgerEntry(inc({ tags: ["banco"], ambiente: "posix", shell: "fish" }), [], cat)[0]).toMatch(/shell='fish' invalido/);
-    expect(validateLedgerEntry(inc({ tags: ["prompt"], ambiente: "posix", shell: "bash", prompt_rule: "heredoc <<'EOF'" }), [], cat)).toEqual([]);
+    expect(validateLedgerEntry(inc({ tags: ["banco"], environment: "solaris" }), [], cat)[0]).toMatch(/environment='solaris' invalido/);
+    expect(validateLedgerEntry(inc({ tags: ["banco"], environment: "any" }), [], cat)).toEqual([]);
+    expect(validateLedgerEntry(inc({ tags: ["banco"], environment: "posix", shell: "fish" }), [], cat)[0]).toMatch(/shell='fish' invalido/);
+    expect(validateLedgerEntry(inc({ tags: ["prompt"], environment: "posix", shell: "bash", prompt_rule: "heredoc <<'EOF'" }), [], cat)).toEqual([]);
   });
 
   it("5) classe invalida REPROVA (catalogo fechado A-D)", () => {
-    expect(validateLedgerEntry(inc({ tags: ["banco"], classe: "Z" }), [], cat)[0]).toMatch(/classe='Z' invalida/);
-    expect(validateLedgerEntry(inc({ tags: ["banco"], classe: "D" }), [], cat)).toEqual([]);
+    expect(validateLedgerEntry(inc({ tags: ["banco"], class: "Z" }), [], cat)[0]).toMatch(/class='Z' invalida/);
+    expect(validateLedgerEntry(inc({ tags: ["banco"], class: "D" }), [], cat)).toEqual([]);
   });
 
   it("6) entrada ANTIGA sem tag continua VALIDA nesta fatia (a migracao e' F3)", () => {
@@ -609,4 +609,35 @@ describe("ai-memory como BIBLIOTECA (nao roda o main no import)", () => {
     expect(r.stdout).toContain("uso: tars <comando>");
     fs.rmSync(dir, { recursive: true, force: true });
   });
+});
+
+describe("ledger keys in English", () => {
+  const old = { id: "inc-x", data: "2026-10-03", titulo: "job travou no retry", o_que: "o job parou", causa: "c", correcao: "r", recorrencia: 1, fonte: ["a"], tags: [], origem: "o", propagacao: "p" };
+  it("refuses the Portuguese keys naming the swap", () => {
+    expect(validateLedgerEntry(old)[0]).toMatch(/data -> date.*tars memory migrate/);
+  });
+  it("migrates keeping order and values, and is idempotent", () => {
+    const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "led-")), "l.jsonl");
+    fs.writeFileSync(f, JSON.stringify(old) + "\n");
+    expect(migrateKeys(f)).toBe(1);
+    const e = JSON.parse(fs.readFileSync(f, "utf8"));
+    expect(Object.values(e)).toEqual(Object.values(old));
+    expect(validateLedgerEntry(e)).toEqual([]);
+    expect(migrateKeys(f)).toBe(0);
+  });
+  it("stops on an entry that has both names", () => {
+    const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "led-")), "l.jsonl");
+    fs.writeFileSync(f, JSON.stringify({ ...old, date: "2026-10-04" }) + "\n");
+    expect(() => migrateKeys(f)).toThrow(/both data and date/);
+  });
+});
+
+it("tars memory migrate --project renames in that project", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mig-"));
+  fs.mkdirSync(path.join(dir, ".ai", "memory"), { recursive: true });
+  const f = path.join(dir, ".ai", "memory", "incident-ledger.jsonl");
+  fs.writeFileSync(f, '{"titulo":"x"}\n');
+  const r = spawnSync("node", [path.join(import.meta.dirname, "tars.mjs"), "memory", "migrate", "--project", dir], { encoding: "utf8" });
+  expect(r.stdout).toMatch(/incident-ledger.jsonl: 1 entries renamed/);
+  expect(fs.readFileSync(f, "utf8")).toBe('{"title":"x"}\n');
 });

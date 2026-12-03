@@ -13,18 +13,18 @@
 // >= 50% das palavras em comum (`palavrasIguais`), e a 2a ocorrencia imprime o lembrete.
 //
 // Uso:
-//   node tools/framework/tars-incident.mjs add --titulo T --o-que X --causa C --correcao R \
-//        [--tags a,b] [--fonte F] [--repo N] [--file <jsonl>] [--json]
+//   node tools/framework/tars-incident.mjs add --title T --what X --cause C --fix R \
+//        [--tags a,b] [--source F] [--repo N] [--file <jsonl>] [--json]
 //   tars incident add ... (o wrapper despacha para ca')
 import fs from 'node:fs'
 import path from 'node:path'
 import { entryIdentity, LEDGER_FILE, readJsonl, validateLedgerEntry } from './ai-memory.mjs'
 
 /** Os campos que o CLI preenche sozinho (nao vem por flag). */
-export const CAMPOS_DERIVADOS = ['id', 'data', 'repo']
+export const CAMPOS_DERIVADOS = ['id', 'date', 'repo']
 
 /** As flags obrigatorias de `add`, na ordem em que o erro as nomeia (R4: o erro diz o campo). */
-export const CAMPOS_OBRIGATORIOS = ['titulo', 'o_que', 'causa', 'correcao']
+export const CAMPOS_OBRIGATORIOS = ['title', 'what', 'cause', 'fix']
 
 /** `--o-que` virou chave do schema `o_que`; as demais trocam `-` por `_` sem mais nada. */
 export function chaveDaFlag(flag) {
@@ -98,23 +98,23 @@ export function nomeRepo(repo) {
  * Monta a entrada do ledger. Puro: quem chama passa `hoje` e `repo`. Recusa campo vazio
  * NOMEANDO o campo (R4 — o erro grita qual falta, nunca "uso incorreto").
  */
-export function montaEntrada({ titulo, o_que, causa, correcao, tags, fonte, repo, hoje, idsExistentes = new Set() }) {
-  const vals = { titulo, o_que, causa, correcao }
+export function montaEntrada({ title, what, cause, fix, tags, source, repo, hoje, idsExistentes = new Set() }) {
+  const vals = { title, what, cause, fix }
   for (const campo of CAMPOS_OBRIGATORIOS) {
     if (typeof vals[campo] !== 'string' || !vals[campo].trim()) {
       throw new Error(`campo obrigatorio vazio: --${campo.replace(/_/g, '-')}`)
     }
   }
-  const base = slugify(titulo)
+  const base = slugify(title)
   const e = {
     id: idUnico(base, idsExistentes),
-    data: hoje,
-    titulo: String(titulo).trim(),
-    o_que: String(o_que).trim(),
-    causa: String(causa).trim(),
-    correcao: String(correcao).trim(),
-    recorrencia: 1,
-    fonte: fontes(fonte),
+    date: hoje,
+    title: String(title).trim(),
+    what: String(what).trim(),
+    cause: String(cause).trim(),
+    fix: String(fix).trim(),
+    recurrence: 1,
+    source: fontes(source),
     tags: normalizaTags(tags),
   }
   const r = nomeRepo(repo)
@@ -130,10 +130,10 @@ export function montaEntrada({ titulo, o_que, causa, correcao, tags, fonte, repo
 export function recorrenciaDe(entrada, existentes) {
   const tags = new Set(entrada.tags ?? [])
   const parecidas = existentes.filter(
-    (x) => x && typeof x === 'object' && !Array.isArray(x) && (x.tags ?? []).some((t) => tags.has(t)) && palavrasIguais(entrada.titulo, x.titulo) >= 0.5,
+    (x) => x && typeof x === 'object' && !Array.isArray(x) && (x.tags ?? []).some((t) => tags.has(t)) && palavrasIguais(entrada.title, x.title) >= 0.5,
   )
-  const n = typeof entrada.recorrencia === 'number' && entrada.recorrencia > 1 ? entrada.recorrencia : 1 + parecidas.length
-  return { ids: parecidas.map((x) => x.id), recorrencia: Math.max(1, n) }
+  const n = typeof entrada.recurrence === 'number' && entrada.recurrence > 1 ? entrada.recurrence : 1 + parecidas.length
+  return { ids: parecidas.map((x) => x.id), recurrence: Math.max(1, n) }
 }
 
 /** Append ATOMICO: escreve o arquivo inteiro em `.tmp` e renomeia (crash nao deixa meia linha). */
@@ -149,17 +149,17 @@ export function appendAt(f, texto) {
  * Devolve a entrada gravada + a recorrencia + a saida que o CLI imprime.
  */
 export function incidentAdd(
-  { titulo, o_que, causa, correcao, tags, fonte, repo, file = LEDGER_FILE, hoje = new Date().toISOString().slice(0, 10) },
+  { title, what, cause, fix, tags, source, repo, file = LEDGER_FILE, hoje = new Date().toISOString().slice(0, 10) },
   { le = (f) => readJsonl(f).entries.filter((e) => e && typeof e === 'object' && !Array.isArray(e)), escreve = appendAt } = {},
 ) {
   const existentes = le(file)
   const entrada = montaEntrada({
-    titulo,
-    o_que,
-    causa,
-    correcao,
+    title,
+    what,
+    cause,
+    fix,
     tags,
-    fonte,
+    source,
     repo,
     hoje,
     idsExistentes: new Set(existentes.map((e) => e.id)),
@@ -168,19 +168,19 @@ export function incidentAdd(
   // da recorrencia: registrar de novo o MESMO incidente (tudo igual, ate' a prova) tem de
   // RECUSAR, nao virar um "recorrente" — a identidade do ledger nao conta a contagem. E' o
   // mesmo `duplicata exata` do `addEntry` do ai-memory, agora alcancavel pelo CLI.
-  const base = { ...entrada, recorrencia: 1 }
+  const base = { ...entrada, recurrence: 1 }
   const errs = validateLedgerEntry(base)
   if (errs.length) throw new Error(`incidente recusado: ${errs.join('; ')}`)
   const ident = entryIdentity(base)
   const dup = existentes.find((e) => entryIdentity(e) === ident)
   if (dup) throw new Error(`duplicata exata (id '${dup.id}') — o incidente ja esta no ledger`)
   const rec = recorrenciaDe(entrada, existentes)
-  entrada.recorrencia = rec.recorrencia
+  entrada.recurrence = rec.recurrence
   const texto = existentes.map((e) => JSON.stringify(e)).join('\n') + (existentes.length ? '\n' : '') + JSON.stringify(entrada) + '\n'
   escreve(file, texto)
-  const saida = [`incidente registrado: ${entrada.id} (${entrada.data}) em ${file}`]
+  const saida = [`incidente registrado: ${entrada.id} (${entrada.date}) em ${file}`]
   if (rec.ids.length) saida.push(`RECORRENTE: ${rec.ids.join(', ')}`)
-  if (rec.recorrencia >= 2) saida.push('harness-postmortem: proponha mudanca de guarda/hook (1-5 linhas)')
+  if (rec.recurrence >= 2) saida.push('harness-postmortem: proponha mudanca de guarda/hook (1-5 linhas)')
   return { entrada, ...rec, file, saida: saida.join('\n') }
 }
 

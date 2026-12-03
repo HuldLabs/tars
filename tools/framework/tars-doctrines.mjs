@@ -216,7 +216,7 @@ export function citaGuarda(correcao) {
  * recorrente; numero >= 2 idem (TARS-REC-1 tornou `recorrencia` contagem).
  */
 export function incidentesSemGuarda(entries) {
-  return (entries ?? []).filter((e) => e && typeof e === 'object' && !Array.isArray(e) && (e.recorrencia === true || (typeof e.recorrencia === 'number' && e.recorrencia >= 2)) && !citaGuarda(e.correcao))
+  return (entries ?? []).filter((e) => e && typeof e === 'object' && !Array.isArray(e) && (e.recurrence === true || (typeof e.recurrence === 'number' && e.recurrence >= 2)) && !citaGuarda(e.fix))
 }
 
 /** A doutrina nao esta' sendo cobrada: o doctor sai != 0 (R4 — falha alta). */
@@ -340,11 +340,11 @@ export function doctor({ tars, project, env = process.env } = {}) {
   const recorrencia = classesRecorrentes(ledgerEntries)
   const semGuarda = incidentesSemGuarda(ledgerEntries)
   const classesFalha = recorrencia.falhas.map((c) => ({
-    id: `recorrencia/${c.classe}`,
+    id: `recorrencia/${c.class}`,
     status: 'FALHA',
     onde: 'ci',
     gate: 'doctor',
-    detalhe: `classe repetiu ${c.ocorrencias}x sem 'destino' (id do item de backlog) — ${c.entradas.join(', ')}`,
+    detalhe: `classe repetiu ${c.ocorrencias}x sem 'destination' (id do item de backlog) — ${c.entradas.join(', ')}`,
   }))
   // S3: so' julga quando o projeto declara `[secrets]`/`[identity]` (senao `null`). Cada linha
   // reprovada vira uma FALHA nomeada — a mesma forma das doutrinas, para o exit code e o
@@ -398,10 +398,10 @@ export function format({ itens, porStatus, tars, project, wiring, classes, incid
   // TARS-REC-1: a recorrencia por classe vem ANTES do resumo — e' o sinal que promove a
   // backlog; a classe que REPETIU (>= 2) sem destino aparece com FALHA.
   for (const c of classes ?? []) {
-    const faltaDestino = c.ocorrencias >= 2 && !c.destino
+    const faltaDestino = c.ocorrencias >= 2 && !c.destination
     log(
-      `${(faltaDestino ? 'FALHA' : 'OK').padEnd(9)} recorrencia/${c.classe}  [ci]  gate=doctor` +
-        `  ${c.ocorrencias} ocorrencia(s)${c.destino ? ` -> ${c.destino}` : faltaDestino ? " sem 'destino'" : ''}`,
+      `${(faltaDestino ? 'FALHA' : 'OK').padEnd(9)} recorrencia/${c.class}  [ci]  gate=doctor` +
+        `  ${c.ocorrencias} ocorrencia(s)${c.destination ? ` -> ${c.destination}` : faltaDestino ? " sem 'destination'" : ''}`,
     )
   }
   // TARS-INCIDENTE-AUTO: a linha que o dono pediu — `INCIDENTES: N recorrentes sem guarda`.

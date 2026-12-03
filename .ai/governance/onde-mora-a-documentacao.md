@@ -34,7 +34,7 @@ as provam, padrão segtools/kerr) e `features/` (uma ficha por funcionalidade).
 ## 3. Regras
 
 1. **Um nome, um lugar.** Incidente e erro conhecido moram **só** no `.ai/memory/incident-ledger.jsonl`: a linha é o
-   episódio, `classe` é o problema (ITIL *problem*), `destino` o item que o fecha, `contorno` o que fazer até lá
+   episódio, `class` é o problema (ITIL *problem*), `destination` o item que o fecha, `workaround` o que fazer até lá
    (ITIL *known error*). Não existem pastas `incidents/` nem `problems/`. O postmortem é anexo, nomeado pelo id e
    apontado pelo `fonte` da linha.
 2. **RFC é *Request for Change*.** Não há RFC no sentido *Request for Comments*: a ADR com status `proposto` cumpre

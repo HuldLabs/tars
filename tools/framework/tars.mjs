@@ -33,6 +33,7 @@ import * as gitMod from './tars-git.mjs'
 import * as doctorMod from './tars-doctrines.mjs'
 import * as verifyMod from './tars-verify.mjs'
 import * as memoryMod from './tars-memory.mjs'
+import * as aiMemory from './ai-memory.mjs'
 import * as refsMod from './tars-check-refs.mjs'
 import * as handoffMod from './tars-handoff.mjs'
 import { sessionAudit } from './tars-session-audit.mjs'
@@ -162,10 +163,11 @@ const USAGE = [
   '                             intencao opcional); exit != 0 quando o cursor esta morto',
   '  memory audit [--file]      cobra a FONTE de cada fato (arquivo/ancora/hash): reprova em',
   '                             MISSING, ancora ausente ou DRIFT do trecho; sem hash = aviso',
-  '  incident add --titulo T    registra a falha no ledger de incidentes do PROJETO (id/data/repo',
-  '    --o-que X --causa C        gerados; recusa campo vazio nomeando-o). Marca `recorrencia` e',
-  '    --correcao R               imprime RECORRENTE: <ids> quando ja repetiu (>= 2 -> lembrete',
-  '    [--tags a,b] [--fonte F]   de harness-postmortem). Tudo em uma linha so.',
+  '  memory migrate             renames the Portuguese keys of the ledger and of the memory',
+  '  incident add --title T     registra a falha no ledger de incidentes do PROJETO (id/data/repo',
+  '    --what X --cause C         gerados; recusa campo vazio nomeando-o). Marca `recurrence` e',
+  '    --fix R                    imprime RECORRENTE: <ids> quando ja repetiu (>= 2 -> lembrete',
+  '    [--tags a,b] [--source F]  de harness-postmortem). Tudo em uma linha so.',
   '',
   '  secrets init [--refs <f>]  monta o bloco [secrets] do .ai/tars.toml do arquivo de refs',
   '  secrets refresh            abre o cofre (1Password) e regrava o cache cifrado do projeto',
@@ -367,7 +369,12 @@ async function verifyCommand(rest) {
 /** `tars memory audit [--file <jsonl>] [--json]` — despacho fino (o julgamento mora no modulo dono). */
 async function memoryCommand(rest, project) {
   const sub = rest[0]
-  if (sub !== 'audit') throw new Error(`use \`tars memory audit [--file <jsonl>] [--json]\` (recebi '${sub ?? ''}')`)
+  if (sub === 'migrate') {
+    const memory = join(resolve(argValue(rest, '--project') ?? project ?? process.env.TARS_PROJECT ?? process.cwd()), '.ai', 'memory')
+    for (const f of ['incident-ledger.jsonl', 'operational-memory.jsonl']) console.log(`${f}: ${aiMemory.migrateKeys(join(memory, f))} entries renamed`)
+    return
+  }
+  if (sub !== 'audit') throw new Error(`use \`tars memory migrate\` or \`tars memory audit [--file <jsonl>] [--json]\` (recebi '${sub ?? ''}')`)
   const raiz = resolve(project ?? process.env.TARS_PROJECT ?? process.cwd())
   const file = resolve(argValue(rest, '--file') ?? join(raiz, '.ai', 'memory', 'operational-memory.jsonl'))
   const r = memoryMod.auditMemory(file, { root: raiz })
@@ -379,19 +386,19 @@ async function memoryCommand(rest, project) {
 /** `tars incident add ...` — despacho fino: o julgamento mora no modulo dono (tars-incident). */
 async function incidentCommand(rest, project) {
   const sub = rest[0]
-  if (sub !== 'add') throw new Error(`use \`tars incident add --titulo T --o-que X --causa C --correcao R [--tags a,b] [--fonte F]\` (recebi '${sub ?? ''}')`)
+  if (sub !== 'add') throw new Error(`use \`tars incident add --title T --what X --cause C --fix R [--tags a,b] [--source F]\` (recebi '${sub ?? ''}')`)
   const raiz = resolve(project ?? process.env.TARS_PROJECT ?? process.cwd())
   // O ledger e' do PROJETO consumidor (`.ai/memory/incident-ledger.jsonl`), nunca o do catalogo.
   const file = resolve(argValue(rest, '--file') ?? join(raiz, '.ai', 'memory', 'incident-ledger.jsonl'))
   const r = incidentMod.incidentAdd({
-    titulo: argValue(rest, '--titulo'),
-    o_que: argValue(rest, '--o-que'),
-    causa: argValue(rest, '--causa'),
-    correcao: argValue(rest, '--correcao'),
+    title: argValue(rest, '--title'),
+    what: argValue(rest, '--what'),
+    cause: argValue(rest, '--cause'),
+    fix: argValue(rest, '--fix'),
     tags: argValue(rest, '--tags'),
-    fonte: argValue(rest, '--fonte'),
+    source: argValue(rest, '--source'),
     repo: argValue(rest, '--repo') ?? basename(raiz),
-    hoje: argValue(rest, '--data') ?? new Date().toISOString().slice(0, 10),
+    hoje: argValue(rest, '--date') ?? new Date().toISOString().slice(0, 10),
     file,
   })
   if (rest.includes('--json')) console.log(JSON.stringify(r, null, 2))
