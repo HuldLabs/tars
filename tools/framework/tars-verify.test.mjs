@@ -1,11 +1,11 @@
-// `tars verify` — o contrato desta fatia: a claim so' e' VERIFIED quando um TERCEIRO roda o
-// `verify` e a saida casa o `expect`. Cada caso roda a classificacao com um `spawn` controlado
-// (nao se le o codigo, roda-se o julgamento) — e um caso de ponta usa o `spawn` real.
+// `tars verify` — the contract of this slice: a claim is only VERIFIED when a THIRD PARTY runs
+// `verify` and the output matches the `expect`. Each case runs the classification with a controlled `spawn`
+// (the code is not read, the judgment is run) — and an end-to-end case uses the real `spawn`.
 import { describe, expect, it } from 'vitest'
 import { classify, matchesExpect, parseClaims, verify } from './tars-verify.mjs'
 
 const claim = (over = {}) => ({ claim: 'x', verify: 'echo ok', expect: 'ok', tag: 'VERIFIED', negativo: false, forte: false, ...over })
-/** `spawn` falso: rc fixo ou por comando. */
+/** Fake `spawn`: fixed rc or by command. */
 const comRc = (rc) => () => ({ rc, out: rc === 0 ? 'ok' : 'falhou', ok: rc === 0 })
 
 describe('parseClaims — o bloco vira dado', () => {
@@ -83,7 +83,7 @@ describe('verify — o exit code', () => {
 
   it('claim de "corrigido" COM prova negativa que falha de verdade = VERIFIED', () => {
     const texto = 'claim: o bug foi corrigido [DERIVED] | verify: echo ok | expect: ok | verify-negativo: exit 1'
-    // O `verify` casa (rc 0); a prova negativa FALHA (rc != 0) => convergencia comprovada.
+    // The `verify` matches (rc 0); the negative proof FAILS (rc != 0) => proven convergence.
     const spawn = (cmd) => (cmd === 'exit 1' ? { rc: 1, out: '', ok: false } : { rc: 0, out: 'ok', ok: true })
     expect(verify({ texto, spawn }).falhas).toHaveLength(0)
   })
