@@ -4,6 +4,28 @@ Toda versao `0.0.1-dev.N` traz as 4 subsecoes abaixo (formato parseavel por `tar
 upgrade-notes`). O consumidor roda `tars upgrade-notes` depois de um `tars sync` que subiu a
 versao: o comando imprime SO' as notas entre a versao do `.ai/tars.lock` e a atual.
 
+## 0.0.1-dev.31
+
+### O que mudou
+- **`no-foreign-runtime`: o escape `tars:runtime-ok` exige motivo.** Marcador sozinho, uma letra ou um nome de
+  arquivo não isentam mais; o motivo é prosa (duas palavras de 3+ letras) depois do marcador.
+- **`no-foreign-runtime`: bloco `tars:nao-copia` fecha na cerca de fechamento.** Uma cerca de fechamento com info
+  string (\`\`\`md) não fechava o bloco isento e deixava o resto do arquivo sem julgamento.
+- **vitest do Tars:** os testes que importavam `tars-embedded.mjs` (gerado no build, fora do git) passam a gerá-lo
+  antes (`vitest-embed.mjs`); a suíte não depende de build prévio.
+
+### Por que
+Bugs reportados em 03/12: um worker passou pelo guard com `tars:runtime-ok` sem motivo (Kerr, missão do corte A);
+2 arquivos do vitest falhavam na `main` por `tars-embedded.mjs` ausente (Tars, 03/12). Bugs fechados: os dois, e o
+fechamento da cerca achado no caminho (HuldLabs/tars#90).
+
+### Arquivos impactados
+- `.ai/gates/no-foreign-runtime/{gate.mjs,GATE.md,gate.test.mjs}`
+- `tools/framework/{tars-embed-catalog.mjs,vitest-embed.mjs,tars-embedded.test.mjs}`, `vitest.config.mjs`
+
+### O que o consumidor faz
+`tars sync`. Linha com `tars:runtime-ok` sem motivo passa a reprovar: escreva o motivo depois do marcador.
+
 ## 0.0.1-dev.30
 
 ### O que mudou
