@@ -93,6 +93,29 @@ cobram o que cada um enxerga. Nada obriga a ler o roteiro inteiro, e nada reprov
 pesquisa em `tomo/docs/PESQUISA-ROTEADOR-SKILLS.md`. O roteador obriga a ler a skill da área antes de editar; a
 INIT-SKILL é a primeira rota dele, a da adoção. Desenhar os dois juntos, para não nascerem dois mecanismos.
 
+### INIT-SKILL, insumo do SELD (03/12/2026, nao-refinado)
+
+Falhas medidas na adoção do SELD, em três tentativas (`17afc5a`, HuldLabs/seld#79, HuldLabs/seld#80), e o que cada uma pede:
+
+| Falha | Por que passou | O que pede |
+|---|---|---|
+| Adoção declarada com hooks desligados (11/10 a 03/12) | nada liga a afirmação à prova | `tars adopt --prove` grava um recibo (passo, comando, exit, hash do manifesto); `check` reprova recibo velho ou ausente |
+| Item decidido sem ler a ficha inteira | `catalogo-decisoes.json` aceita qualquer texto e o adotado não exige motivo | decisão com `porque`, `evidencia` (arquivo do repo) e o hash da ficha; ficha mudou, a decisão volta a pendente |
+| Recusa errada (`segtools-content`) e adoção errada (skills da loja Fabber) | ficha sem aplicabilidade | `serve_quando` e `nao_serve_quando` no frontmatter, e nome sem produto em skill genérica |
+| Checkout além da tag com a mesma versão | versão sozinha no lock | lock com origem e commit; canal `next` explícito, para adotar antes da release sem o `check` reprovar |
+| `rules`, `memory` e `contracts` sem avaliação | `AREAS` do catalog tem 4 de 7 | já pedido (CATALOG-AREAS) |
+| Matriz que só espelhava a árvore | o gate passa com qualquer matriz | `adopt` exige doc de taxonomia e caso negativo por família; família de raiz inteira avisa |
+| Régua de outro repo usada neste | a definição de módulo não tem dono por repo | modelo `TAXONOMY.tpl.md` obrigatório e citado no boot |
+| `.cache/` fora do `.gitignore` | `adopt` não olha | item novo do `adopt` |
+| Aviso tratado como decidido | `adopt` sai 0 com aviso sem motivo | aviso sem motivo escrito reprova |
+| Comando inexistente no roteiro (`memory tags --check`) | doc sem teste | teste que roda todo comando citado nos docs |
+| Como operar o Tars e o devcontainer | `adocao.md` fala de instalar; não diz container, usuário, identidade nem worktree | bloco `[runtime]` no manifesto (container, usuário, caminho, identidade, push); o digest o imprime e um guard nega fora dele |
+| Boot longo e igual para tudo | 19,7 KB de `rules` em toda sessão; roteiro não entra | roteador por área (`PESQUISA-ROTEADOR-SKILLS.md` do tomo): núcleo curto mais leitura exigida por caminho, com hook que nega a edição sem leitura |
+| Digest não diz o estado da adoção | só branch e BACKLOG | digest com versão, recibo, pendentes e avisos |
+
+Vizinhos ainda fora da main: `wip/2026-11-13` (HuldLabs/tars#93, B1, B3, B5, B10) repete parte; `boot-git-method` cobre o push;
+HuldLabs/tars#92 traz padrões de API e dados sem gate. Os três conflitam ou esperam o dono.
+
 ## Mudança de doutrina pedida pelo dono (20/11)
 
 - [ ] **Idioma do sistema: tudo em inglês** (dono, 20/11/2026, vale para todos os projetos). Código, rotas de API,
