@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# SessionStart (matcher: startup|resume|clear|compact) — injeta um resumo curto do
-# estado no inicio da sessao (stdout e contexto VISIVEL). <= 30 linhas. Nunca falha.
-# Inclui as entradas DURABLE+VERIFIED da memoria operacional (.ai/memory) que nao expiraram.
+# SessionStart (matcher: startup|resume|clear|compact) — injects a short summary of the
+# state at session start (stdout is VISIBLE context). <= 30 lines. Never fails.
+# Includes the DURABLE+VERIFIED entries of the operational memory (.ai/memory) that have not expired.
 set -uo pipefail
 
 MAX_LINES=30; LINES=0; OUT=""
@@ -14,7 +14,7 @@ SOURCE="$(jget source)"; CWD="$(jget cwd)"
 ROOT="${CLAUDE_PROJECT_DIR:-$CWD}"; [ -z "$ROOT" ] && ROOT="$(pwd)"; [ -d "$ROOT" ] || ROOT="$(pwd)"
 
 print_line "[context-digest] ($SOURCE) segredos/estado ficam em disco; o resumo abaixo evita re-descobrir."
-# Texto do projeto vem do proprio projeto (BUG-8): o catalogo nao conhece nenhum consumidor.
+# The project text comes from the project itself (BUG-8): the catalog knows no consumer.
 if [ -f "$ROOT/.ai/context-digest.txt" ]; then
   while IFS= read -r l; do print_line "$l"; done < "$ROOT/.ai/context-digest.txt"
 fi
@@ -45,7 +45,7 @@ BRANCH=""; command -v git >/dev/null 2>&1 && BRANCH="$(git -C "$ROOT" rev-parse 
 [ -z "$BRANCH" ] && BRANCH="(nao-git)"
 print_line "estado: branch $BRANCH | cursor -> HANDOFF.md | fila -> BACKLOG.md | entregue -> DELIVERED.md"
 
-# --- memoria operacional (SES-02): durable + verified + nao expirada, com teto ---
+# --- operational memory (SES-02): durable + verified + not expired, with a cap ---
 MEM="$ROOT/.ai/memory/operational-memory.jsonl"
 if [ -f "$MEM" ]; then
   MEM_LINES="$(node -e '

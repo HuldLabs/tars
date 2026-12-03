@@ -1,31 +1,31 @@
 #!/usr/bin/env node
-// `tars git prune` — tira do repo as branches JA' incorporadas (governanca `.ai/governance/git.md`).
-// Por que existe: no segtools isso foi feito a mao (43 locais + 44 remotas incorporadas
-// apagadas); e' "como trabalhamos", entao mora no catalogo e vai por padrao a todos.
+// `tars git prune` — takes out of the repo the ALREADY merged branches (governanca `.ai/governance/git.md`).
+// Why it exists: in segtools this was done by hand (43 local + 44 merged remote
+// branches deleted); it is "how we work", so it lives in the catalog and goes to everyone by default.
 //
-// REGRAS (a policy desta fatia):
-//   * apaga branch LOCAL incorporada na branch atual E na `main` (as duas sao poda);
-//   * NUNCA apaga a `main` nem a branch atual (destas nao ha volta);
-//   * `git branch -d` (nunca `-D`): o `-d` barra o que nao esta incorporado — e' o
-//     travao que torna a poda segura mesmo se a checagem de merge errar;
-//   * `--remote` estende ao `origin` e SO' ao `origin` (nunca outro remote);
-//   * SEMPRE imprime o que vai apagar; `--dry-run` nao apaga;
-//   * idempotente: rodar de novo sem novidade nao muda nada.
+// RULES (the policy of this slice):
+//   * deletes a LOCAL branch merged into the current branch AND into `main` (both are pruneable);
+//   * NEVER deletes `main` nor the current branch (these have no way back);
+//   * `git branch -d` (never `-D`): `-d` blocks what is not merged — it is the
+//     latch that makes the prune safe even if the merge check errs;
+//   * `--remote` extends to `origin` and ONLY to `origin` (never another remote);
+//   * ALWAYS prints what it will delete; `--dry-run` does not delete;
+//   * idempotent: running again with nothing new changes nothing.
 import { spawnSync } from 'node:child_process'
 
-/** `git <args>` na pasta `cwd`; devolve `{ ok, out }` (nunca lanca — o caller decide). */
+/** `git <args>` in folder `cwd`; returns `{ ok, out }` (never throws — the caller decides). */
 function git(args, cwd) {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8' })
   return { ok: r.status === 0, out: `${r.stdout ?? ''}${r.stderr ?? ''}`.trim() }
 }
 
-/** Branches locais (nomes) via `for-each-ref` — sem `* `/`+ ` do `git branch`. */
+/** Local branches (names) via `for-each-ref` — without the `* `/`+ ` of `git branch`. */
 function localBranches(cwd) {
   const r = git(['for-each-ref', '--format=%(refname:short)', 'refs/heads'], cwd)
   return r.ok ? r.out.split('\n').filter(Boolean) : []
 }
 
-/** Branches do remote (nomes) via `git ls-remote --heads`. */
+/** Remote branches (names) via `git ls-remote --heads`. */
 function remoteHeads(remote, cwd) {
   const r = git(['ls-remote', '--heads', remote], cwd)
   if (!r.ok) return []
@@ -37,11 +37,11 @@ function remoteHeads(remote, cwd) {
     .map((ref) => ref.slice('refs/heads/'.length))
 }
 
-/** `true` se a branch foi incorporada nalgum dos `targets` (merge-base ja' e' ancestral). */
+/** `true` if the branch was merged into any of the `targets` (merge-base is already an ancestor). */
 function mergedInto(sha, targets, cwd) {
   return targets.some((t) => {
     const r = git(['merge-base', '--is-ancestor', sha, t], cwd)
-    // exit 0 = incorporada; 1 = nao; 128 = ref ausente (target nao existe aqui).
+    // exit 0 = merged; 1 = not; 128 = ref absent (target does not exist here).
     return r.ok
   })
 }
@@ -52,12 +52,12 @@ export async function gitPrune({ project = process.cwd(), remote = false, dryRun
   if (!top.ok) throw new Error(`nao achei um repo git em ${cwd}`)
 
   const current = git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd).out
-  // Branches de poda: a `main` quando EXISTE aqui, e a atual.
+  // Prune branches: `main` when it EXISTS here, and the current one.
   const targets = []
   if (localBranches(cwd).includes('main')) targets.push('main')
   if (current && current !== 'HEAD') targets.push(current)
 
-  // --- locais ---------------------------------------------------------------
+  // --- local ----------------------------------------------------------------
   const locals = []
   for (const b of localBranches(cwd)) {
     if (b === 'main') continue
@@ -67,15 +67,15 @@ export async function gitPrune({ project = process.cwd(), remote = false, dryRun
     locals.push(b)
   }
 
-  // --- remotas (so' `origin`) ----------------------------------------------
+  // --- remote (only `origin`) ----------------------------------------------
   const remotes = []
   if (remote) {
     const known = new Set(localBranches(cwd))
     for (const b of remoteHeads('origin', cwd)) {
       if (b === 'main') continue
-      // Ja' existe uma local de mesmo nome? Se for podavel, a poda local ja' a
-      // resolve; se NAO for (A tem commits so' no origin), apagar o origin perderia
-      // trabalho — entao a local manda e a remota fica.
+      // Does a local one of the same name already exist? If it is pruneable, the local prune already
+      // resolves it; if it is NOT (A has commits only on origin), deleting origin would lose
+      // work — so the local one rules and the remote stays.
       if (known.has(b)) continue
       const sha = git(['ls-remote', '--heads', 'origin', b], cwd).out.split('\t')[0]
       if (!sha || !mergedInto(sha, targets, cwd)) continue
@@ -89,14 +89,14 @@ export async function gitPrune({ project = process.cwd(), remote = false, dryRun
     return { locals: [], remotes: [], dryRun }
   }
 
-  // SEMPRE imprime o que vai apagar, antes de apagar.
+  // ALWAYS prints what it will delete, before deleting.
   for (const b of locals) log(`branch local: ${dryRun ? 'apagaria' : 'apagando'} ${b}`)
   for (const b of remotes) log(`branch origin: ${dryRun ? 'apagaria' : 'apagando'} ${b}`)
   if (dryRun) return { locals, remotes, dryRun }
 
   for (const b of locals) {
-    // `-d` de proposito: se nao estiver incorporada (corrida entre o calculo e o
-    // delete), o git barra em vez de perder a branch.
+    // `-d` on purpose: if it is not merged (race between the computation and the
+    // delete), git blocks instead of losing the branch.
     const r = git(['branch', '-d', b], cwd)
     if (!r.ok) log(`  (nao apaguei ${b}: ${r.out.split('\n')[0]})`)
   }

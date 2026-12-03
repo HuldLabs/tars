@@ -1,7 +1,7 @@
-// Testes do gate no-foreign-runtime (B1.5). Prova-se pelo EXIT CODE e pela mensagem, com
-// arquivo e repo REAIS — nao pela leitura do codigo. O par obrigatorio: positivo (regra que
-// so' fala Node passa; runtime DECLARADO no manifesto passa; escape nomeado passa) e negativo
-// (skill copiada que manda `python3 x.py` REPROVA com arquivo:linha).
+// Tests of the no-foreign-runtime gate (B1.5). It is proven by the EXIT CODE and by the message, with
+// a REAL file and repo — not by reading the code. The mandatory pair: positive (a rule that
+// only speaks Node passes; a runtime DECLARED in the manifest passes; a named escape passes) and negative
+// (a copied skill that tells `python3 x.py` FAILS with arquivo:linha).
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -12,7 +12,7 @@ import { julgaTexto, runtimesDeclarados } from "../../.ai/gates/no-foreign-runti
 
 const GATE = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", ".ai", "gates", "no-foreign-runtime", "gate.mjs");
 
-/** Repo minimo com os arquivos dados, ja' staged (o gate julga o STAGED). */
+/** Minimal repo with the given files, already staged (the gate judges the STAGED set). */
 function repo(arquivos) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tars-nfr-"));
   spawnSync("git", ["init", "-q"], { cwd: dir });

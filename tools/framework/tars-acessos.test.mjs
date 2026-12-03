@@ -1,19 +1,19 @@
-// `tars acessos daneel` — o contrato. Os dois casos que importam sao NEGATIVOS:
-//   1. nenhuma saida pode conter padrao de segredo (o inventario e' read-only sobre o cofre);
-//   2. falta de credencial NAO pode virar um inventario mentiroso (vira "(indisponivel)").
-// Tudo roda SEM REDE: os coletores recebem `gh`/`op`/`ssh`/`run` falsos.
+// `tars acessos daneel` — the contract. The two cases that matter are NEGATIVE:
+//   1. no output may contain a secret pattern (the inventory is read-only over the vault);
+//   2. a missing credential must NOT become a lying inventory (it becomes "(indisponivel)").
+// Everything runs WITHOUT NETWORK: the collectors receive fake `gh`/`op`/`ssh`/`run`.
 import { describe, expect, it } from 'vitest'
 import { assertSemSegredo, checarDrift, coletar1Password, coletarGitHub, coletarHosts, compararDrift, depsReais, gerarAcessos, HOSTS_PADRAO, montarInventario, renderInventario } from './tars-acessos.mjs'
 
-/** `gh` falso: responde por rota da API; rota fora do mapa = falha (o que o caso negativo quer). */
+/** Fake `gh`: answers by API route; a route outside the map = failure (what the negative case wants). */
 const ghFalso = (rotas) => (args) => {
   const rota = args.slice(1).filter((a) => a !== '--paginate' && !a.startsWith('--jq')).join(' ')
-  // `gh api user --jq .login` imprime TEXTO puro; as demais rotas, JSON.
+  // `gh api user --jq .login` prints plain TEXT; the other routes, JSON.
   const v = Object.entries(rotas).find(([k]) => rota === k || rota.startsWith(`${k}?`) || rota.startsWith(`${k} `))?.[1]
   if (v === undefined) return { ok: true, out: 'null' }
   return { ok: true, out: args.includes('--jq') ? String(v.login ?? v) : JSON.stringify(v) }
 }
-/** `gh` que so' responde `user` (sem orgs) — o caso "auth ok, nada visivel". */
+/** `gh` that only answers `user` (no orgs) — the "auth ok, nothing visible" case. */
 const ghSemCredencial = () => () => ({ ok: false, out: '' })
 
 const GH_OK = {
@@ -123,9 +123,9 @@ describe('Hosts SSH e ferramentas', () => {
 
 describe('depsReais — PAT/SA por ENV, helper SSH', () => {
   it('o gh le GH_TOKEN do ambiente (nunca arquivo/URL)', () => {
-    // Espia o env passado ao runner: sem rede, so' conferimos o roteamento do token.
+    // Spies on the env passed to the runner: without network, we only check the token routing.
     const d = depsReais({ GH_TOKEN: 'ghp_x' })
-    expect(typeof d.gh).toBe('function') // a presenca do token nao vaza na assinatura
+    expect(typeof d.gh).toBe('function') // the presence of the token does not leak in the signature
     expect(JSON.stringify(Object.keys(d)).includes('ghp_x')).toBe(false)
   })
   it('DANEEL_SSH roteia o ssh pelo helper em vez do ssh direto', () => {

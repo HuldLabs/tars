@@ -1,11 +1,11 @@
-// FATIA 2A, item 2 — "binario sem checkout": o `dist/tars` compilado tem de funcionar num
-// diretorio SEM o repo do Tars e SEM `TARS_HOME`, para onde ele for publicado (asset da
-// release / imagem `FROM scratch` com so' `/tars`). A prova e' rodar o BINARIO de verdade
-// num tmpdir — nao uma funcao isolada.
+// SLICE 2A, item 2 — "binary without checkout": the compiled `dist/tars` must work in a
+// directory WITHOUT the Tars repo and WITHOUT `TARS_HOME`, wherever it is published (release
+// asset / `FROM scratch` image with only `/tars`). The proof is to run the REAL BINARY
+// in a tmpdir — not an isolated function.
 //
-// O que dependia do checkout (`--version`, `doctor`, `sync --check`) era BUG: a correcao e'
-// EMBUTIR o catalogo no binario em build (`tars-embed-catalog.mjs` -> `tars-embedded.mjs`) e
-// materializa-lo num cache no primeiro uso (`tars-embedded-runtime.mjs`).
+// What depended on the checkout (`--version`, `doctor`, `sync --check`) was a BUG: the fix is to
+// EMBED the catalog in the binary at build (`tars-embed-catalog.mjs` -> `tars-embedded.mjs`) and
+// materialize it into a cache on first use (`tars-embedded-runtime.mjs`).
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -25,10 +25,10 @@ const tmp = () => mkdtempSync(join(tmpdir(), 'tars-embed-'))
 describe('catalogo embutido — geracao', () => {
   it('traz a versao do catalogo e os assets que o binario precisa', () => {
     expect(VERSION).toMatch(/^\d+\.\d+\.\d+/)
-    // Os arquivos que `sync`/`doctor`/`hooks` leem: o manifesto, a versao e os gates.
+    // The files that `sync`/`doctor`/`hooks` read: the manifest, the version and the gates.
     expect(Object.keys(ARQUIVOS)).toContain('.ai/VERSION')
     expect(Object.keys(ARQUIVOS)).toContain('.ai/tars.toml')
-    // O `upgrade-notes` do binario le o CHANGELOG do catalogo embutido (Kipp, 14/10).
+    // The binary's `upgrade-notes` reads the embedded catalog's CHANGELOG (Kipp, 14/10).
     expect(Object.keys(ARQUIVOS)).toContain('CHANGELOG.md')
     expect(Object.keys(ARQUIVOS).some((p) => p.startsWith('.ai/gates/'))).toBe(true)
     expect(Object.keys(ARQUIVOS).some((p) => p.startsWith('.ai/guards/'))).toBe(true)
@@ -65,31 +65,31 @@ describe('materializar — o catalogo embutido vira um TARS_HOME', () => {
     const raiz = materializar({ env })
     expect(raiz).toBe(raizCache(env))
     expect(existsSync(join(raiz, '.ai', 'VERSION'))).toBe(true)
-    // Roda de novo: nao reescreve (a sentinela ja' esta' la') e devolve a MESMA raiz.
+    // Runs again: does not rewrite (the sentinel is already there) and returns the SAME root.
     expect(materializar({ env })).toBe(raiz)
   })
 })
 
-// O binario: compila UMA vez (o `bun build --compile` gasta ~3s) e os testes rodam contra ele.
+// The binary: compiles ONCE (`bun build --compile` takes ~3s) and the tests run against it.
 describe('binario compilado SEM checkout (fatia 2a, item 2)', () => {
   let dir // tmpdir onde o binario e' COPIADO (fora do repo) e o cache embutido e' isolado
 
   beforeAll(() => {
     dir = tmp()
-    // Regenera o modulo embutido a partir do catalogo corrente e compila — a prova usa o
-    // binario que a release publica, nao um `dist/tars` velho.
+    // Regenerates the embedded module from the current catalog and compiles — the proof uses the
+    // binary that the release publishes, not an old `dist/tars`.
     execFileSync('node', [join(TARS, 'tools', 'framework', 'tars-embed-catalog.mjs'), '--tars', TARS, '--out', join(TARS, 'tools', 'framework', 'tars-embedded.mjs')], { stdio: 'ignore' })
     execFileSync('bun', ['build', '--compile', join(TARS, 'tools', 'framework', 'tars.mjs'), '--outfile', BIN], { stdio: 'ignore' })
   }, 60_000)
 
-  /** Roda o binario COPIADO para fora do repo, sem TARS_HOME, com o cache embutido isolado. */
+  /** Runs the binary COPIED outside the repo, without TARS_HOME, with the embedded cache isolated. */
   const rodarBin = (args, cwd = dir) => {
     const bin = join(dir, 'tars')
     if (!existsSync(bin)) execFileSync('cp', [BIN, bin])
     return spawnSync(bin, args, {
       cwd,
       encoding: 'utf8',
-      // `TARS_HOME` AUSENTE de proposito (o cenario do bug); o cache embutido fica em `dir`.
+      // `TARS_HOME` ABSENT on purpose (the bug scenario); the embedded cache stays in `dir`.
       env: { PATH: process.env.PATH, TARS_EMBED_CACHE: join(dir, 'cache') },
     })
   }
@@ -105,13 +105,13 @@ describe('binario compilado SEM checkout (fatia 2a, item 2)', () => {
     const r = rodarBin(['doctor', '--project', dir, '--json'])
     expect(r.stderr).not.toMatch(/nao achei a raiz do Tars/)
     expect(r.stdout).toMatch(/catalogo /)
-    // O CATALOGO veio do binario: as doutrinas do catalogo foram carregadas e NENHUMA ficou
-    // PHANTOM (a prova roda contra a raiz materializada). O exit != 0 aqui e' so' o projeto
-    // tmpdir sem `.claude/settings.json` (wiring) — nao e' o defeito do "sem checkout".
+    // The CATALOG came from the binary: the catalog doctrines were loaded and NONE was left
+    // PHANTOM (the proof runs against the materialized root). The exit != 0 here is only the tmpdir
+    // project without `.claude/settings.json` (wiring) — it is not the "without checkout" defect.
     const r2 = rodarBin(['doctor', '--project', dir])
     const catalogo = (r2.stdout.match(/catalogo (.+)/) ?? [])[1]
     expect(catalogo).toBeTruthy()
-    // A saida vai na falha: o PHANTOM intermitente so' aparece com a suite inteira em paralelo.
+    // The output goes into the failure: the intermittent PHANTOM only shows with the whole suite in parallel.
     expect(r2.stdout, r2.stdout + r2.stderr).toMatch(/PHANTOM 0/)
     expect(r2.stdout).not.toMatch(/nao achei a raiz do Tars/)
   })

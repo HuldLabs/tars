@@ -1,37 +1,37 @@
 #!/usr/bin/env node
-// `tars incident add` — o LEDGER de incidentes deixa de ser editado a mao (TARS-INCIDENTE-AUTO
-// fatia 1). Hoje o agente escreve o JSON a mao e esquece; aqui o proprio agente registra a
-// falha no fim do item, com id/data/repo gerados e o MESMO esquema do gate.
+// `tars incident add` — the incident LEDGER stops being edited by hand (TARS-INCIDENTE-AUTO
+// slice 1). Today the agent writes the JSON by hand and forgets; here the agent itself records the
+// failure at the end of the item, with generated id/date/repo and the SAME gate schema.
 //
-// R3 (SSOT): a lista de campos e a validacao NAO moram aqui — vem de `ai-memory.mjs`
-// (`validateLedgerEntry`/`LEDGER_KEYS`), que e' quem o `--check` do pre-commit usa. Duplicar a
-// lista aqui daria duas verdades.
+// R3 (SSOT): the field list and the validation do NOT live here — they come from `ai-memory.mjs`
+// (`validateLedgerEntry`/`LEDGER_KEYS`), which is what the pre-commit `--check` uses. Duplicating the
+// list here would give two truths.
 //
-// A recorrencia e' porte da IDEIA do tokenhood (`.ai/workflows/harness-postmortem.md`, lido em
-// /workspace/.cache/seg-33/incauto-pesq.md §C): defeito que RECORRE 2x exige mudanca no
-// harness, nao mais um registro. Aqui o detector e' barato e declarado: mesma tag + titulo com
-// >= 50% das palavras em comum (`palavrasIguais`), e a 2a ocorrencia imprime o lembrete.
+// The recurrence is a port of the tokenhood IDEA (`.ai/workflows/harness-postmortem.md`, read in
+// /workspace/.cache/seg-33/incauto-pesq.md §C): a defect that RECURS 2x demands a change in the
+// harness, not one more record. Here the detector is cheap and declared: same tag + title with
+// >= 50% of the words in common (`palavrasIguais`), and the 2nd occurrence prints the reminder.
 //
-// Uso:
+// Usage:
 //   node tools/framework/tars-incident.mjs add --title T --what X --cause C --fix R \
 //        [--tags a,b] [--source F] [--repo N] [--file <jsonl>] [--json]
-//   tars incident add ... (o wrapper despacha para ca')
+//   tars incident add ... (the wrapper dispatches here)
 import fs from 'node:fs'
 import path from 'node:path'
 import { entryIdentity, LEDGER_FILE, readJsonl, validateLedgerEntry } from './ai-memory.mjs'
 
-/** Os campos que o CLI preenche sozinho (nao vem por flag). */
+/** The fields the CLI fills by itself (they do not come by flag). */
 export const CAMPOS_DERIVADOS = ['id', 'date', 'repo']
 
-/** As flags obrigatorias de `add`, na ordem em que o erro as nomeia (R4: o erro diz o campo). */
+/** The mandatory flags of `add`, in the order the error names them (R4: the error says the field). */
 export const CAMPOS_OBRIGATORIOS = ['title', 'what', 'cause', 'fix']
 
-/** `--o-que` virou chave do schema `o_que`; as demais trocam `-` por `_` sem mais nada. */
+/** `--o-que` became the schema key `o_que`; the others swap `-` for `_` and nothing else. */
 export function chaveDaFlag(flag) {
   return String(flag).replace(/^--/, '').trim().replace(/-/g, '_')
 }
 
-/** Slug do titulo: minusculas, sem acento, nao-alfanumerico vira `-`, cortado em 48. */
+/** Slug of the title: lowercase, no accent, non-alphanumeric becomes `-`, cut at 48. */
 export function slugify(titulo) {
   const s = String(titulo ?? '')
     .toLowerCase()
@@ -44,7 +44,7 @@ export function slugify(titulo) {
   return s
 }
 
-/** `inc-<slug>`, unico contra os ids ja' no ledger (sufixo -2, -3... — sem numero ja' e' o 1o). */
+/** `inc-<slug>`, unique against the ids already in the ledger (suffix -2, -3... — without a number it is the 1st). */
 export function idUnico(base, ids) {
   let id = `inc-${base}`
   let n = 1
@@ -52,7 +52,7 @@ export function idUnico(base, ids) {
   return id
 }
 
-/** As palavras comparaveis de um texto: minusculas, sem acento, so' [a-z0-9], len > 2. */
+/** The comparable words of a text: lowercase, no accent, only [a-z0-9], len > 2. */
 export function palavras(texto) {
   return String(texto ?? '')
     .toLowerCase()
@@ -63,9 +63,9 @@ export function palavras(texto) {
 }
 
 /**
- * A fracao do titulo NOVO que ja' aparece no titulo antigo (0..1). Simetrica na pratica porque
- * o denominador e' o menor dos dois conjuntos: `>= 0.5` = o pedido da issue ("metade das
- * palavras"). Titulo sem palavra comparavel da 0 (nada a comparar nao vira recorrencia).
+ * The fraction of the NEW title that already appears in the old title (0..1). Symmetric in practice because
+ * the denominator is the smaller of the two sets: `>= 0.5` = the issue's request ("half the
+ * words"). A title with no comparable word gives 0 (nothing to compare does not become recurrence).
  */
 export function palavrasIguais(a, b) {
   const A = new Set(palavras(a))
@@ -77,26 +77,26 @@ export function palavrasIguais(a, b) {
   return comuns / menor
 }
 
-/** `fonte` da flag: string -> [string]; lista -> lista. Vazio nao passa no schema do ledger. */
+/** `fonte` from the flag: string -> [string]; list -> list. Empty does not pass the ledger schema. */
 export function fontes(fonte) {
   const lista = Array.isArray(fonte) ? fonte : fonte ? [fonte] : []
   return lista.map(String).filter((s) => s.trim())
 }
 
-/** `tags` da flag: `a,b` ou lista; sem acento e sem espaco. */
+/** `tags` from the flag: `a,b` or list; no accent and no space. */
 export function normalizaTags(tags) {
   const lista = Array.isArray(tags) ? tags : tags ? String(tags).split(',') : []
   return lista.map((t) => slugify(t)).filter(Boolean)
 }
 
-/** Normaliza o `--repo`: sem ele, o nome da pasta do projeto (`slug-do-repo`). */
+/** Normalizes `--repo`: without it, the project folder name (`slug-do-repo`). */
 export function nomeRepo(repo) {
   return repo ? String(repo).trim().replace(/-/g, '_') : ''
 }
 
 /**
- * Monta a entrada do ledger. Puro: quem chama passa `hoje` e `repo`. Recusa campo vazio
- * NOMEANDO o campo (R4 — o erro grita qual falta, nunca "uso incorreto").
+ * Builds the ledger entry. Pure: the caller passes `hoje` and `repo`. Refuses an empty field
+ * NAMING the field (R4 — the error shouts which one is missing, never "incorrect usage").
  */
 export function montaEntrada({ title, what, cause, fix, tags, source, repo, hoje, idsExistentes = new Set() }) {
   const vals = { title, what, cause, fix }
@@ -123,9 +123,9 @@ export function montaEntrada({ title, what, cause, fix, tags, source, repo, hoje
 }
 
 /**
- * Julga a recorrencia contra as entradas JA' existentes. Regra: mesma tag + titulo com >= 50%
- * das palavras em comum. `recorrencia` vira a CONTAGEM (2 na 2a vez, 3 na 3a): e' o numero que
- * o `tars doctor` usa para acusar a classe que repetiu (TARS-REC-1).
+ * Judges the recurrence against the ALREADY existing entries. Rule: same tag + title with >= 50%
+ * of the words in common. `recorrencia` becomes the COUNT (2 the 2nd time, 3 the 3rd): it is the number
+ * `tars doctor` uses to accuse the class that repeated (TARS-REC-1).
  */
 export function recorrenciaDe(entrada, existentes) {
   const tags = new Set(entrada.tags ?? [])
@@ -136,7 +136,7 @@ export function recorrenciaDe(entrada, existentes) {
   return { ids: parecidas.map((x) => x.id), recurrence: Math.max(1, n) }
 }
 
-/** Append ATOMICO: escreve o arquivo inteiro em `.tmp` e renomeia (crash nao deixa meia linha). */
+/** ATOMIC append: writes the whole file to `.tmp` and renames (a crash does not leave half a line). */
 export function appendAt(f, texto) {
   fs.mkdirSync(path.dirname(f), { recursive: true })
   const tmp = `${f}.tmp`
@@ -145,8 +145,8 @@ export function appendAt(f, texto) {
 }
 
 /**
- * `tars incident add`. `le`/`escreve` injetaveis (o teste roda em tmpdir sem tocar o repo).
- * Devolve a entrada gravada + a recorrencia + a saida que o CLI imprime.
+ * `tars incident add`. `le`/`escreve` injectable (the test runs in a tmpdir without touching the repo).
+ * Returns the recorded entry + the recurrence + the output the CLI prints.
  */
 export function incidentAdd(
   { title, what, cause, fix, tags, source, repo, file = LEDGER_FILE, hoje = new Date().toISOString().slice(0, 10) },
@@ -164,10 +164,10 @@ export function incidentAdd(
     hoje,
     idsExistentes: new Set(existentes.map((e) => e.id)),
   })
-  // O gate julga a entrada BASE (com `recorrencia` decidido) e a identidade e' conferida ANTES
-  // da recorrencia: registrar de novo o MESMO incidente (tudo igual, ate' a prova) tem de
-  // RECUSAR, nao virar um "recorrente" — a identidade do ledger nao conta a contagem. E' o
-  // mesmo `duplicata exata` do `addEntry` do ai-memory, agora alcancavel pelo CLI.
+  // The gate judges the BASE entry (with `recorrencia` decided) and the identity is checked BEFORE
+  // the recurrence: recording the SAME incident again (all equal, down to the proof) must
+  // REFUSE, not become a "recurring" one — the ledger identity does not count the count. It is the
+  // same `exact duplicate` as ai-memory's `addEntry`, now reachable from the CLI.
   const base = { ...entrada, recurrence: 1 }
   const errs = validateLedgerEntry(base)
   if (errs.length) throw new Error(`incidente recusado: ${errs.join('; ')}`)
@@ -184,7 +184,7 @@ export function incidentAdd(
   return { entrada, ...rec, file, saida: saida.join('\n') }
 }
 
-/** Le `--nome valor` da lista de args (a mesma forma do `argValue` do tars.mjs). */
+/** Reads `--nome value` from the args list (the same shape as tars.mjs' `argValue`). */
 export function argValue(list, name) {
   const i = list.indexOf(name)
   return i === -1 ? null : list[i + 1]

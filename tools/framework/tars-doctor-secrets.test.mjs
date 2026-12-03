@@ -1,9 +1,9 @@
-// `tars doctor` de segredos (S3, dev.9) — o contrato: o que o `check` ja' julga entra
-// INTACTO, e so' o que o ATOR e o TEMPO explicam e' acrescentado (idade do cache, transporte
-// e push por ator, scan rapido). Um caso VERDE e um VERMELHO por item; nenhum abre o cofre.
+// `tars doctor` for secrets (S3, dev.9) — the contract: what `check` already judges comes in
+// INTACT, and only what the ACTOR and TIME explain is added (cache age, transport
+// and push per actor, quick scan). One GREEN case and one RED per item; neither opens the vault.
 //
-// Segredo falso e' montado em RUNTIME (`['AKIA','IOSF...'].join('')`): um literal no FONTE
-// seria barrado pelo proprio guard de conteudo do pre-commit.
+// The fake secret is assembled at RUNTIME (`['AKIA','IOSF...'].join('')`): a literal in the SOURCE
+// would be blocked by the pre-commit content guard itself.
 import { afterEach, describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -30,7 +30,7 @@ afterEach(() => {
   for (const d of bases.splice(0)) fs.rmSync(d, { recursive: true, force: true })
 })
 
-/** A config do projeto de teste: `TARS_SECRETS_DIR` isola perfil e caminhos no tmp. */
+/** The test project's config: `TARS_SECRETS_DIR` isolates profile and paths in the tmp. */
 const cfgDe = (secrets, dir) =>
   lerConfig(
     { age_key_ref: 'op://tars/age-key/ref', source: 'owner', ...secrets },
@@ -38,7 +38,7 @@ const cfgDe = (secrets, dir) =>
   )
 
 const ENV_LIMPO = {}
-/** `git` falso: responde so' o que o caso pergunta. */
+/** Fake `git`: answers only what the case asks. */
 const gitFalso = (mapa) => (bin, args) => ({ status: mapa[args.join(' ')] === undefined ? 1 : 0, stdout: mapa[args.join(' ')] ?? '' })
 
 describe('S3/1 — o doctor herda TUDO do check', () => {
@@ -165,7 +165,7 @@ describe('S3 — doctorDoProjeto so age com opt-in', () => {
     fs.writeFileSync(path.join(dir, '.ai', 'tars.toml'), '[secrets]\nage_key_ref = "op://tars/age-key/ref"\n')
     const r = doctorDoProjeto(dir, { env: { ...process.env, TARS_SECRETS_DIR: path.dirname(dir) } })
     expect(Array.isArray(r.linhas)).toBe(true)
-    // Sem `source` o `lerConfig` GRITA — o doctor transforma isso na linha `secrets`.
+    // Without `source` `lerConfig` SHOUTS — the doctor turns that into the `secrets` line.
     expect(r.ok).toBe(false)
     expect(r.linhas[0].nome).toBe('secrets')
   })

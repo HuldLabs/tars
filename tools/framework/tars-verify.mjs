@@ -1,32 +1,32 @@
 #!/usr/bin/env node
-// `tars verify <arquivo>` — as CLAIMS de um bloco de entrega viram DADO e cada uma e'
-// RE-EXECUTADA contra a arvore (fabber `ai-layer-benchmark.md:250-270`, item 11 do
-// relatorio do Tars). O `doctor` cobra a doutrina; o `verify` cobra a ENTREGA.
+// `tars verify <arquivo>` — the CLAIMS of a delivery block become DATA and each one is
+// RE-EXECUTED against the tree (fabber `ai-layer-benchmark.md:250-270`, item 11 of
+// the Tars report). `doctor` enforces the doctrine; `verify` enforces the DELIVERY.
 //
-// PORQUE EXISTE: "rodou sem erro" nao e' evidencia de convergencia (fabber
-// `architectural-premises.md:75-115`, INV-IAC-1). Uma claim so' e' VERIFIED quando um
-// TERCEIRO roda o `verify` e a saida casa com o `expect` — saida nao rodada nesta sessao
-// nunca conta. Um `verify` que nao casa (ou ausente) e' PHANTOM: a claim nao tem prova.
+// WHY IT EXISTS: "ran without error" is not evidence of convergence (fabber
+// `architectural-premises.md:75-115`, INV-IAC-1). A claim is only VERIFIED when a
+// THIRD PARTY runs the `verify` and the output matches the `expect` — output not run in this session
+// never counts. A `verify` that does not match (or is missing) is PHANTOM: the claim has no proof.
 //
-// FORMATO (uma claim por linha do bloco de entrega):
+// FORMAT (one claim per line of the delivery block):
 //   claim: o adapter sobe no host do MCP | verify: node x.mjs | expect: [DERIVED] rc=0
-//   - `claim:`  o que se afirma ser verdade (texto livre)
-//   - `verify:` o comando que um TERCEIRO roda (shell)
-//   - `expect:` saida literal que o comando deve produzir (substring), ou `/regex/`
-//   - tag       `[VERIFIED]` | `[DERIVED]` | `[ASSUMED]` | `[UNKNOWN]`, no `claim:` ou no
-//               `expect:`. Ausente = [UNKNOWN] (o mais fraco: nunca confiavel por omissao)
+//   - `claim:`  what is asserted to be true (free text)
+//   - `verify:` the command that a THIRD PARTY runs (shell)
+//   - `expect:` literal output the command must produce (substring), or `/regex/`
+//   - tag       `[VERIFIED]` | `[DERIVED]` | `[ASSUMED]` | `[UNKNOWN]`, on the `claim:` or the
+//               `expect:`. Missing = [UNKNOWN] (the weakest: never trusted by omission)
 //
-// REPROVA (exit != 0):
-//   PHANTOM  — o `verify` rodou e nao casou o `expect`, ou o campo falta
-//   UNKNOWN  — claim sem tag (ausente = UNKNOWN) bloqueia incondicional
-//   ASSUMED  — mais de 3 claims [ASSUMED] no bloco (teto do fabber)
-//   NEGATIVO — claim de "corrigido/testado" sem uma prova NEGATIVA (um `verify` que
-//              DEVERIA falhar e falha; ver §negativo). O caso que "so' passa" nao distingue
-//              quem convergiu de quem nunca testou o alvo certo.
+// REJECTS (exit != 0):
+//   PHANTOM  — the `verify` ran and did not match the `expect`, or the field is missing
+//   UNKNOWN  — claim without tag (missing = UNKNOWN) blocks unconditionally
+//   ASSUMED  — more than 3 [ASSUMED] claims in the block (fabber cap)
+//   NEGATIVO — "fixed/tested" claim without a NEGATIVE proof (a `verify` that
+//              SHOULD fail and fails; see §negativo). The case that "just passes" does not distinguish
+//              who converged from who never tested the right target.
 //
-// Uso:
+// Usage:
 //   node <tars>/tools/framework/tars-verify.mjs <arquivo> [--cwd <dir>] [--json]
-//   <arquivo> = `-` le o bloco da entrada padrao.
+//   <arquivo> = `-` reads the block from standard input.
 import { readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { dirname, resolve } from 'node:path'
@@ -34,18 +34,18 @@ import { fileURLToPath } from 'node:url'
 
 export const HERE = dirname(fileURLToPath(import.meta.url))
 
-/** As quatro tags de confianca (fabber): a mais fraca e' o DEFAULT. */
+/** The four confidence tags (fabber): the weakest is the DEFAULT. */
 export const TAGS = ['VERIFIED', 'DERIVED', 'ASSUMED', 'UNKNOWN']
-/** Teto de [ASSUMED] por bloco: acima disso a entrega se auto-bloqueia. */
+/** Cap of [ASSUMED] per block: above that the delivery self-blocks. */
 export const MAX_ASSUMED = 3
-/** Claim cujo texto casa isto promete conserto/teste — exige prova NEGATIVA. */
+/** Claim whose text matches this promises a fix/test — requires a NEGATIVE proof. */
 const CLAIM_FORTE = /\b(corrig\w*|fixed|conserta\w*|testad\w*|tested|validado|validated)\b/i
-/** Comando de prova negativa: marca `verify-negativo:` ou `verify:` que DEVE falhar. */
+/** Negative proof command: `verify-negativo:` marker or `verify:` that MUST fail. */
 const NEGATIVO_RE = /\b(?:falha|falhar|fail|fails|deve falhar|expect[- ]fail)\b/i
 
 /**
- * Extrai as claims do texto. Aceita o par `|` (formato do fabber) e o par `||`.
- * Campos ausentes entram como null — quem julga (classify) decide, nao o parser.
+ * Extracts the claims from the text. Accepts the `|` pair (fabber format) and the `||` pair.
+ * Missing fields come in as null — the judge (classify) decides, not the parser.
  */
 export function parseClaims(text) {
   const out = []
@@ -58,7 +58,7 @@ export function parseClaims(text) {
       if (atual) out.push(fecha(atual))
       dentro = true
       atual = { campos: {} }
-      // A linha inteira (a partir do `claim:`) traz os campos, varios por `|`.
+      // The whole line (from the `claim:`) carries the fields, several per `|`.
       atual = absorve(atual, linha.slice(i))
       continue
     }
@@ -69,26 +69,26 @@ export function parseClaims(text) {
       atual = absorve(atual, j === -1 ? linha : linha.slice(j + 1))
       continue
     }
-    break // linha fora do formato = fim do bloco
+    break // line outside the format = end of the block
   }
   if (atual) out.push(fecha(atual))
   return out
 }
 
-/** Absorve `| campo: valor` (varios por linha) no acumulador; devolve o acumulador. */
+/** Absorbs `| field: value` (several per line) into the accumulator; returns the accumulator. */
 function absorve(acc, trecho) {
   for (const parte of String(trecho).split('|')) {
     const m = parte.match(/\s*(claim|verify|expect|tag|verify-negativo)\s*:\s*(.*)$/i)
     if (!m) continue
     const campo = m[1].toLowerCase()
-    // `claim:` so' abre; um novo `claim:` no meio da mesma linha e' ignorado aqui.
+    // `claim:` only opens; a new `claim:` in the middle of the same line is ignored here.
     if (campo === 'claim' && acc.campos.claim !== undefined) continue
     acc.campos[campo] = m[2].trim()
   }
   return acc
 }
 
-/** Normaliza a tag: explicita > embutida no claim/expect > UNKNOWN (default fraco). */
+/** Normalizes the tag: explicit > embedded in claim/expect > UNKNOWN (weak default). */
 function fecha(acc) {
   const c = acc.campos
   const fonte = `${c.claim ?? ''} ${c.expect ?? ''}`
@@ -99,21 +99,21 @@ function fecha(acc) {
   return {
     claim: limpa(c.claim),
     verify: (c.verify ?? '').trim() || null,
-    // `expect:` presente e vazio e' VALIDO (so' o exit 0 importa): preserva '' para nao
-    // virar "sem expect". Ausente de verdade continua null.
+    // `expect:` present and empty is VALID (only exit 0 matters): keeps '' so it does not
+    // become "no expect". Truly missing stays null.
     expect: c.expect === undefined ? null : limpa(c.expect),
     tag: TAGS.includes(tag) ? tag : 'UNKNOWN',
-    // Claim de conserto/teste exige prova negativa: marcador `verify-negativo:` (o
-    // comando que DEVE falhar) ou `verify:` cujo texto pede a falha (`| fail`).
+    // Fix/test claim requires a negative proof: `verify-negativo:` marker (the
+    // command that MUST fail) or `verify:` whose text asks for failure (`| fail`).
     'verify-negativo': c['verify-negativo'] ?? null,
     negativo: c['verify-negativo'] != null || (c.verify ? NEGATIVO_RE.test(c.verify) : false),
     forte,
   }
 }
 
-/** `expect` literal = substring; `/re/` = regex. Casamento normaliza espacos das bordas. */
+/** Literal `expect` = substring; `/re/` = regex. Matching normalizes edge spaces. */
 export function matchesExpect(expect, saida) {
-  // `expect` vazio = "so' o exit 0": nao ha saida a casar, o rc manda.
+  // Empty `expect` = "only exit 0": there is no output to match, the rc rules.
   if (expect == null || expect.trim() === '') return true
   const rev = expect.match(/^\/(.*)\/[a-z]*$/)
   if (rev) {
@@ -126,7 +126,7 @@ export function matchesExpect(expect, saida) {
   return saida.includes(expect.replace(/^`|`$/g, ''))
 }
 
-/** Roda o `verify` (shell, no cwd do projeto). Timeout generoso: a entrega inteira e' < 30 s. */
+/** Runs the `verify` (shell, in the project cwd). Generous timeout: the whole delivery is < 30 s. */
 function roda(comando, cwd) {
   const r = spawnSync(comando, { shell: true, cwd, encoding: 'utf8', timeout: 30_000 })
   if (r.error) return { rc: 127, out: r.error.message, ok: false }
@@ -134,18 +134,18 @@ function roda(comando, cwd) {
 }
 
 /**
- * Classifica UMA claim contra o alvo:
- *   VERIFIED — o `verify` rodou e casou o `expect`
- *   PHANTOM  — o `verify` nao casou, ou falta `verify`/`expect`
- *   UNKNOWN  — sem tag propria (default): bloqueia sem rodar
+ * Classifies ONE claim against the target:
+ *   VERIFIED — the `verify` ran and matched the `expect`
+ *   PHANTOM  — the `verify` did not match, or `verify`/`expect` is missing
+ *   UNKNOWN  — no own tag (default): blocks without running
  */
 export function classify(claim, { cwd = process.cwd(), spawn = roda } = {}) {
-  // `expect: null` = campo ausente (sem prova); `expect: ''` = presente e vazio = so' o exit 0.
+  // `expect: null` = missing field (no proof); `expect: ''` = present and empty = only exit 0.
   if (!claim.verify || claim.expect == null) {
     return { ...claim, status: 'PHANTOM', detalhe: claim.verify ? 'sem `expect`' : 'sem `verify` (a claim nao tem prova)' }
   }
-  // Prova negativa: o comando que DEVE falhar. Se ele PASSA, a claim nao distingue quem
-  // convergiu de quem nunca testou o alvo certo (INV-IAC-1) — PHANTOM, sem nem rodar o positivo.
+  // Negative proof: the command that MUST fail. If it PASSES, the claim does not distinguish who
+  // converged from who never tested the right target (INV-IAC-1) — PHANTOM, without even running the positive.
   if (claim.negativo) {
     const rn = spawn(negativoComando(claim), cwd)
     if (rn.ok) {
@@ -170,32 +170,32 @@ export function classify(claim, { cwd = process.cwd(), spawn = roda } = {}) {
 }
 
 /**
- * Julga o bloco inteiro. `faltando` e' o que derruba o exit code: PHANTOM, UNKNOWN,
- * NEGATIVO (claim forte sem prova negativa) — e, se passar do teto, o ASSUMED excedente.
+ * Judges the whole block. `faltando` is what drops the exit code: PHANTOM, UNKNOWN,
+ * NEGATIVO (strong claim without negative proof) — and, if over the cap, the excess ASSUMED.
  */
 export function verify({ caminho, cwd = process.cwd(), texto, spawn = roda } = {}) {
   const bruto = texto ?? readFileSync(caminho, 'utf8')
   const claims = parseClaims(bruto).map((c) => classify(c, { cwd, spawn }))
   const falhas = []
 
-  // Claim de conserto/teste SEM prova negativa no bloco = nao distingue quem convergiu de
-  // quem nunca testou o alvo certo. A prova negativa pode estar em QUALQUER claim do bloco.
+  // Fix/test claim WITHOUT negative proof in the block = does not distinguish who converged from
+  // who never tested the right target. The negative proof may be in ANY claim of the block.
   if (!claims.some((c) => c.negativo) && claims.some((c) => c.forte && c.status === 'VERIFIED')) {
     const alvo = claims.find((c) => c.forte && c.status === 'VERIFIED')
     alvo.status = 'NEGATIVO'
     alvo.detalhe = 'claim de corrigido/testado sem prova NEGATIVA (um `verify` que DEVERIA falhar e falha)'
     falhas.push(alvo)
   }
-  // UNKNOWN bloqueia INCONDICIONAL (fabber): mesmo que o `verify` case, "saida nao rodada
-  // nesta sessao nunca conta como [VERIFIED]" — a tag mais fraca nunca fecha uma entrega.
+  // UNKNOWN blocks UNCONDITIONALLY (fabber): even if the `verify` matches, "output not run
+  // in this session never counts as [VERIFIED]" — the weakest tag never closes a delivery.
   for (const c of claims) {
     if (c.tag === 'UNKNOWN' && c.status === 'VERIFIED') {
       c.status = 'UNKNOWN'
       c.detalhe = 'sem tag propria ([VERIFIED]/[DERIVED]/[ASSUMED]): saida nao rodada NESTA sessao nao conta'
     }
   }
-  // Cada claim nao-VERIFIED entra em `falhas` exatamente uma vez, com o status mais grave
-  // ja' carimbado (PHANTOM/NEGATIVO/ASSUMED/UNKNOWN), sem duplicar.
+  // Each non-VERIFIED claim goes into `falhas` exactly once, with the most severe status
+  // already stamped (PHANTOM/NEGATIVO/ASSUMED/UNKNOWN), without duplicating.
   for (const c of claims) if (c.status !== 'VERIFIED' && !falhas.includes(c)) falhas.push(c)
 
   const assumed = claims.filter((c) => c.tag === 'ASSUMED')
@@ -209,16 +209,16 @@ export function verify({ caminho, cwd = process.cwd(), texto, spawn = roda } = {
   return { claims, falhas, assumed: assumed.length, negativos: claims.filter((c) => c.negativo).length }
 }
 
-/** O comando que a prova negativa roda: o `verify-negativo:` declarado, ou o proprio `verify`. */
+/** The command the negative proof runs: the declared `verify-negativo:`, or the `verify` itself. */
 function negativoComando(c) {
   const cmd = c['verify-negativo'] ?? c.verify
-  // Falha ALTA (R4): sem comando, o spawn devolveria erro e contaria como "falhou" — a prova
-  // negativa passaria de graca.
+  // LOUD failure (R4): without a command, spawn would return an error and count it as "failed" — the
+  // negative proof would pass for free.
   if (!cmd) throw new Error('prova negativa sem comando (`verify-negativo:` ou `verify:` vazio)')
   return cmd
 }
 
-/** Uma linha por claim: `STATUS  tag  claim`, com o detalhe abaixo quando ha' o que dizer. */
+/** One line per claim: `STATUS  tag  claim`, with the detail below when there is something to say. */
 export function format({ claims, falhas, assumed }, log = console.log) {
   for (const c of claims) {
     log(`${(c.status || 'UNKNOWN').padEnd(9)} [${c.tag}] ${c.claim || '(sem claim)'}`)

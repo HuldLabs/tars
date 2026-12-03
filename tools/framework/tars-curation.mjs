@@ -1,32 +1,32 @@
 #!/usr/bin/env node
-// `tars curation` — a rotina de curadoria por PONTEIRO (docs/CURATION.md).
+// `tars curation` — the curation routine by POINTER (docs/CURATION.md).
 //
-// O que ele faz (e so' isso — nada de ler conteudo de projeto):
-//   1. le o estado em `.ai/curation.json` (o ponteiro: ultimo commit curado por repo);
-//   2. para cada repo VIZINHO no disco, le so' o DELTA `git log/diff <ponteiro>..HEAD` dos
-//      caminhos de conhecimento (`.ai/memory/**`, `HANDOFF*`, `*-lessons.md`,
+// What it does (and only that — no reading of project content):
+//   1. reads the state in `.ai/curation.json` (the pointer: last curated commit per repo);
+//   2. for each NEIGHBOR repo on disk, reads only the DELTA `git log/diff <pointer>..HEAD` of the
+//      knowledge paths (`.ai/memory/**`, `HANDOFF*`, `*-lessons.md`,
 //      `docs/estudos/**`, `estudos/**`, `docs/adr{,_s}/**`, `docs/engineering/**`, `BACKLOG.md`);
-//   3. imprime o que ANDOU (commits + arquivos) e o que NAO andou (silencio = ja' curado);
-//   4. com `--advance`, grava o HEAD de cada repo andado no ponteiro — mas SO' quem foi
-//      declaradamente lido por inteiro (`--reviewed`). Leitura parcial (amostra) nao avanca:
-//      avancar sobre amostra apaga para sempre o delta entre a amostra e a leitura completa.
+//   3. prints what MOVED (commits + files) and what did not move (silence = already curated);
+//   4. with `--advance`, writes the HEAD of each moved repo into the pointer — but ONLY those
+//      explicitly read in full (`--reviewed`). A partial read (sample) does not advance:
+//      advancing over a sample erases forever the delta between the sample and the full read.
 //
-// IDEMPOTENTE por construcao: sem commit novo nos repos, o delta e' vazio e ele nao faz
-// nada. O ponteiro e' DADO (`.ai/curation.json`), nao codigo — o mesmo desenho do
-// `.ai/tars.lock`: arquivo de conteudo, revisavel, versionado.
+// IDEMPOTENT by construction: with no new commit in the repos, the delta is empty and it does
+// nothing. The pointer is DATA (`.ai/curation.json`), not code — the same design as
+// `.ai/tars.lock`: content file, reviewable, versioned.
 //
-// Ele NAO generaliza nada sozinho: ler o delta e' DETERMINISTICO (git); decidir o que entra
-// no catalogo e' julgamento (LLM) e continua sendo a chamada `tars promote` + o registro em
-// `docs/CURATION.md` (origem -> destino -> situacao, com "o que nao entra e por que").
+// It does NOT generalize anything by itself: reading the delta is DETERMINISTIC (git); deciding what enters
+// the catalog is judgment (LLM) and remains the `tars promote` call + the record in
+// `docs/CURATION.md` (origin -> destination -> situation, with "what does not enter and why").
 //
-// Uso:
+// Usage:
 //   node tools/framework/tars-curation.mjs [--repos <dir>] [--state <arquivo>] [--advance] [--json]
-//   --repos    pasta com os repos vizinhos (default: o irmao do Tars, `..`)
-//   --state    arquivo de estado (default: <tars>/.ai/curation.json)
-//   --advance  avanca o ponteiro (grava o HEAD lido); sem `--reviewed`, NAO avanca nada
-//   --reviewed lista de repos LIDOS por inteiro (`a,b`; `*` para "todos os que andaram") —
-//              so' esses avancam. A rodada que leu so' uma amostra declara so' o que leu.
-//   --json     saida em JSON (para o coordenador/dashboard)
+//   --repos    folder with the neighbor repos (default: the Tars sibling, `..`)
+//   --state    state file (default: <tars>/.ai/curation.json)
+//   --advance  advances the pointer (writes the HEAD read); without `--reviewed`, advances nothing
+//   --reviewed list of repos read in full (`a,b`; `*` for "all that moved") —
+//              only those advance. The round that read only a sample declares only what it read.
+//   --json     JSON output (for the coordinator/dashboard)
 
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
@@ -36,9 +36,9 @@ import { findTars } from './tars-sync.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 
-// Os caminhos de CONHECIMENTO — a unica coisa que a curadoria olha. Um commit que so' mexeu
-// em codigo de produto nao entra: o alvo e' a memoria/estudo/handoff, nao o diff inteiro.
-// (`estudos/` na raiz cobre o repo que tem essa pasta fora de `docs/` — ha' os dois padroes.)
+// The KNOWLEDGE paths — the only thing curation looks at. A commit that only touched
+// product code does not enter: the target is memory/study/handoff, not the whole diff.
+// (`estudos/` at the root covers the repo that has that folder outside `docs/` — both patterns exist.)
 export const KNOWLEDGE_PATHS = [
   '.ai/memory',
   'HANDOFF*',
@@ -51,7 +51,7 @@ export const KNOWLEDGE_PATHS = [
   'BACKLOG.md',
 ]
 
-/** git so' leitura; `-C <repo>`. Falha -> null (repo sem git, sha desconhecido). */
+/** read-only git; `-C <repo>`. Failure -> null (repo without git, unknown sha). */
 function git(repo, args) {
   try {
     return execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
@@ -62,7 +62,7 @@ function git(repo, args) {
 
 const isRepo = (dir) => existsSync(join(dir, '.git'))
 
-/** HEAD atual (sha curto + ISO) ou null se nao for repo git. */
+/** Current HEAD (short sha + ISO) or null if not a git repo. */
 export function headOf(repo) {
   const sha = git(repo, ['rev-parse', '--short', 'HEAD'])
   if (!sha) return null
@@ -71,16 +71,16 @@ export function headOf(repo) {
 }
 
 /**
- * O delta de UM repo desde o ponteiro `from` (sha). Sem `from` (ou sha desconhecido) o repo
- * e' tratado como NOVO: lista os commits de conhecimento do HEAD mas avisa que nao ha' base.
- * Retorna { repo, head, from, novel, commits, files } — `novel` e' o sinal da curadoria.
+ * The delta of ONE repo since the pointer `from` (sha). Without `from` (or an unknown sha) the repo
+ * is treated as NEW: lists the knowledge commits of HEAD but warns that there is no base.
+ * Returns { repo, head, from, novel, commits, files } — `novel` is the curation signal.
  */
 export function deltaOf(repo, from) {
   const head = headOf(repo)
   if (!head) return { repo, head: null, from, novel: false, commits: [], files: [], reason: 'sem .git' }
   if (!from) {
-    // Repo novo no ponteiro: sem base, nao da' para medir delta — entrega o HEAD do estado
-    // inicial (a §3 do inventario) e deixa o dono aprovar. Nao inventa delta.
+    // New repo in the pointer: without a base, the delta cannot be measured — it hands over the HEAD of the
+    // initial state (inventory §3) and lets the owner approve. It does not invent a delta.
     return { repo, head, from: null, novel: false, commits: [], files: [], reason: 'sem ponteiro (estado inicial)' }
   }
   if (from === head.sha) {
@@ -98,14 +98,14 @@ export function deltaOf(repo, from) {
   return { repo, head, from, novel: commits.length > 0 || files.length > 0, commits, files, reason: null }
 }
 
-/** Le o estado (`{ "<nome-do-repo>": { "sha": ..., "iso": ... } }`); ausente -> `{ repos: {} }`. */
+/** Reads the state (`{ "<repo-name>": { "sha": ..., "iso": ... } }`); absent -> `{ repos: {} }`. */
 export function readState(file) {
   if (!existsSync(file)) return { repos: {} }
   const raw = JSON.parse(readFileSync(file, 'utf8'))
   return { repos: raw.repos ?? {} }
 }
 
-/** Descobre os repos vizinhos (uma pasta por repo) em `reposDir`, ORDENADOS por nome. */
+/** Discovers the neighbor repos (one folder per repo) in `reposDir`, SORTED by name. */
 export function siblingRepos(reposDir) {
   if (!existsSync(reposDir) || !statSync(reposDir).isDirectory()) return []
   return readdirSync(reposDir)
@@ -115,7 +115,7 @@ export function siblingRepos(reposDir) {
     .sort()
 }
 
-/** A curadoria inteira: mede todos os repos, opcionalmente avanca o ponteiro. */
+/** The whole curation: measures every repo, optionally advances the pointer. */
 export function curate({ reposDir, stateFile, advance = false, reviewed = [] }) {
   const state = readState(stateFile)
   const repos = siblingRepos(reposDir).map((dir) => {
@@ -125,10 +125,10 @@ export function curate({ reposDir, stateFile, advance = false, reviewed = [] }) 
     return { name, ...d }
   })
   const moved = repos.filter((r) => r.novel)
-  // Leitura PARCIAL nunca avanca (regra da rodada de 13/10): so' avanca o repo que o
-  // chamador declarou LIDO por inteiro em `reviewed`. `*` = todos os que andaram. Sem
-  // `reviewed`, `--advance` mede e avisa — nao grava. Avancar sobre amostra apagaria o
-  // delta entre a amostra e a leitura completa, e ele nunca voltaria.
+  // A PARTIAL read never advances (rule of the 13/10 round): only the repo that the
+  // caller declared READ in full in `reviewed` advances. `*` = all that moved. Without
+  // `reviewed`, `--advance` measures and warns — it does not write. Advancing over a sample would erase the
+  // delta between the sample and the full read, and it would never come back.
   const wants = (name) => reviewed.includes('*') || reviewed.includes(name)
   const advanced = []
   let nextState = state
@@ -140,7 +140,7 @@ export function curate({ reposDir, stateFile, advance = false, reviewed = [] }) 
         nextState.repos[r.name] = { sha: r.head.sha, iso: r.head.iso }
         advanced.push(r.name)
       } else if (!state.repos[r.name] && wants(r.name)) {
-        // Repo novo no ponteiro: ganha o inicial — mas so' se declarado lido.
+        // New repo in the pointer: gets the initial one — but only if declared read.
         nextState.repos[r.name] = { sha: r.head.sha, iso: r.head.iso }
         advanced.push(r.name)
       }
@@ -150,7 +150,7 @@ export function curate({ reposDir, stateFile, advance = false, reviewed = [] }) 
   return { repos, moved, stateFile, advance, reviewed, advanced }
 }
 
-/** Grava o estado com chaves ORDENADAS (diff limpo a cada rodada — idempotencia visivel). */
+/** Writes the state with SORTED keys (clean diff each round — visible idempotency). */
 export function writeState(file, state) {
   const repos = {}
   for (const name of Object.keys(state.repos).sort()) repos[name] = state.repos[name]
@@ -189,11 +189,11 @@ export function report({ repos, moved, stateFile, advance, reviewed = [], advanc
   console.log('# a linha origem→destino→situacao em docs/CURATION.md — com "o que nao entra e por que".')
 }
 
-// `TARS_AS_MODULE` (posto por `tars.mjs` ANTES dos modulos donos, ver `tars-as-module.mjs`):
-// no `bun build --compile` o `import.meta.url` de TODO modulo embutido vira o do entrypoint,
-// entao este guard ficava verdadeiro quando `tars.mjs` apenas IMPORTAVA o modulo — e o main
-// da curadoria rodava no import (`tars --help` respondia "nao achei a raiz do Tars").
-// E' o mesmo Incident que ja' tinha guarda nos outros donos; este ficou de fora.
+// `TARS_AS_MODULE` (set by `tars.mjs` BEFORE the owner modules, see `tars-as-module.mjs`):
+// in `bun build --compile` the `import.meta.url` of EVERY embedded module becomes the entrypoint's,
+// so this guard became true when `tars.mjs` merely IMPORTED the module — and the curation main
+// ran on import (`tars --help` answered "nao achei a raiz do Tars").
+// It is the same Incident that already had a guard in the other owners; this one was left out.
 if (!process.env.TARS_AS_MODULE && process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
   try {
     const tars = resolve(arg('--tars') ?? process.env.TARS_HOME ?? findTars())

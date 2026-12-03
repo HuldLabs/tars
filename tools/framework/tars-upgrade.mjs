@@ -1,30 +1,30 @@
 #!/usr/bin/env node
-// `tars upgrade-notes` — as NOTAS DE UPGRADE entre a versao do consumidor e a atual.
+// `tars upgrade-notes` — the UPGRADE NOTES between the consumer's version and the current one.
 //
-// Por que existe: o agente do seo-brain gastou turnos decifrando o que mudou no Tars
-// (07/10). O consumidor precisa de notas ACIONAVEIS: o que mudou, por que, quais arquivos
-// no projeto sao tocados e o comando exato a rodar. A fonte e' o `CHANGELOG.md` do catalogo:
-//   `## 0.0.1-dev.N` + as 4 subsecoes fixas (`O que mudou` / `Por que` / `Arquivos
+// Why it exists: the seo-brain agent spent turns deciphering what changed in Tars
+// (07/10). The consumer needs ACTIONABLE notes: what changed, why, which files
+// in the project are touched and the exact command to run. The source is the catalog's `CHANGELOG.md`:
+//   `## 0.0.1-dev.N` + the 4 fixed subsections (`O que mudou` / `Por que` / `Arquivos
 //   impactados no consumidor` / `O que o consumidor faz`).
 //
-// Uso (dentro do projeto consumidor):
+// Usage (inside the consumer project):
 //   tars upgrade-notes [--tars <dir>] [--project <dir>] [--from <versao>] [--json]
 //
-// Sem `--from`, compara o `.ai/tars.lock` do consumidor com a versao atual do catalogo e
-// imprime SO' as notas das versoes estritamente entre as duas. O `tars sync` chama isto no
-// fim quando a versao subiu (uma linha apontando `tars upgrade-notes`).
+// Without `--from`, it compares the consumer's `.ai/tars.lock` with the catalog's current version and
+// prints ONLY the notes of the versions strictly between the two. `tars sync` calls this at
+// the end when the version went up (a line pointing to `tars upgrade-notes`).
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { findTars, readVersion } from './tars-sync.mjs'
 
-/** Versao `0.0.1-dev.N` -> comparavel por N; `0.0.1` (release) vem depois de todo dev. */
+/** Version `0.0.1-dev.N` -> comparable by N; `0.0.1` (release) comes after every dev. */
 export function versionKey(v) {
   const m = /^(\d+)\.(\d+)\.(\d+)(?:-dev\.(\d+)(?:-rc\.(\d+))?)?$/.exec(String(v ?? '').trim())
   if (!m) return null
   const [, major, minor, patch, dev, rc] = m
-  // Sem sufixo `-dev` = release final: dev N fica logo abaixo (soma fracionaria). O candidato
-  // `dev.N-rc.M` fica entre dev.(N-1) e dev.N.
+  // Without the `-dev` suffix = final release: dev N stays just below (fractional sum). The candidate
+  // `dev.N-rc.M` stays between dev.(N-1) and dev.N.
   const devPart = dev === undefined ? 1 : rc === undefined ? Number(dev) / 1000 : (Number(dev) - 1 + Number(rc) / 1000) / 1000
   return Number(major) * 1e6 + Number(minor) * 1e3 + Number(patch) + devPart
 }
@@ -37,8 +37,8 @@ export const compareVersions = (a, b) => {
 }
 
 /**
- * Le o CHANGELOG e separa por versao. Cada bloco vai da linha `## <versao>` ate' a proxima
- * `## `. Ordem preservada do arquivo (mais nova no topo, convencao do Keep a Changelog).
+ * Reads the CHANGELOG and splits it by version. Each block goes from the `## <version>` line to the next
+ * `## `. Order preserved from the file (newest at the top, Keep a Changelog convention).
  */
 export function parseChangelog(text) {
   const blocos = []
@@ -55,14 +55,14 @@ export function parseChangelog(text) {
   return blocos.map((b) => ({ version: b.version, corpo: b.corpo.join('\n').trim() }))
 }
 
-/** Notas entre `from` (exclusivo) e `to` (inclusivo), mais novas primeiro. */
+/** Notes between `from` (exclusive) and `to` (inclusive), newest first. */
 export function notesBetween(blocos, from, to) {
   const kf = from ? versionKey(from) : null
   const out = []
   for (const b of blocos) {
     const kv = versionKey(b.version)
     if (kv === null) continue // cabecalho sem versao (ex.: `## [Unreleased]`)
-    // Candidato `dev.N-rc.M` traz as notas da dev.N, que ele antecipa.
+    // Candidate `dev.N-rc.M` brings the dev.N notes, which it anticipates.
     if (compareVersions(b.version, String(to).replace(/-rc\.\d+$/, '')) > 0) continue
     if (kf !== null && compareVersions(b.version, from) <= 0) continue
     out.push(b)
@@ -70,7 +70,7 @@ export function notesBetween(blocos, from, to) {
   return out.sort((a, b) => compareVersions(b.version, a.version))
 }
 
-/** Le a versao travada no `.ai/tars.lock` do consumidor (null quando nao ha lock). */
+/** Reads the version locked in the consumer's `.ai/tars.lock` (null when there is no lock). */
 export function lockVersion(project) {
   const file = join(project, '.ai', 'tars.lock')
   if (!existsSync(file)) return null
@@ -82,7 +82,7 @@ export function lockVersion(project) {
   }
 }
 
-/** Junta tudo: a versao de origem, a atual e as notas entre elas. */
+/** Joins everything: the origin version, the current one and the notes between them. */
 export function upgradeNotes({ tars, project, from } = {}) {
   const catalogo = resolve(tars ?? findTars())
   const root = resolve(project ?? process.cwd())
@@ -93,16 +93,16 @@ export function upgradeNotes({ tars, project, from } = {}) {
   const blocos = parseChangelog(readFileSync(changelogPath, 'utf8'))
   if (origem && compareVersions(origem, version) === null)
     return { version, from: origem, notas: [], faltando: `versao do lock ilegivel: '${origem}' (esperado X.Y.Z[-dev.N[-rc.M]])` }
-  // Versao do lock que o CHANGELOG nao conhece (esquema antigo, ex.: `1.0.0` antes do
-  // `0.0.1-dev.N`): comparar diria "ja' em dia" e esconderia tudo (seo-brain, 14/10). Sem
-  // ponto de partida conhecido, mostra TODAS as notas ate' a atual e diz por que.
+  // Lock version the CHANGELOG does not know (old scheme, e.g.: `1.0.0` before
+  // `0.0.1-dev.N`): comparing would say "already up to date" and hide everything (seo-brain, 14/10). Without
+  // a known starting point, it shows ALL the notes up to the current one and says why.
   if (origem && !blocos.some((b) => b.version === origem))
     return { version, from: origem, notas: notesBetween(blocos, null, version), faltando: null, aviso: `versao do lock '${origem}' nao consta do CHANGELOG (esquema antigo?) — mostrando todas as notas ate' ${version}` }
   const notas = notesBetween(blocos, origem, version)
   return { version, from: origem, notas, faltando: null }
 }
 
-/** Imprime as notas: um bloco por versao, na ordem mais nova -> mais antiga. */
+/** Prints the notes: one block per version, in newest -> oldest order. */
 export function format(r, log = console.log) {
   if (r.faltando) {
     log(`tars upgrade-notes: ${r.faltando}`)

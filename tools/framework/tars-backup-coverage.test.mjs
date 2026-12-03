@@ -1,7 +1,7 @@
-// Testes do gate backup-coverage (B2.6), fatia da curadoria/g3. Prova-se pelo EXIT CODE e
-// pela mensagem — nao pela leitura do codigo. O par obrigatorio do achado 14: o mesmo
-// caminho COM o defeito REPROVA nomeando `arquivo:campo`, e SEM o defeito nao reprova
-// (o gate nao pode passar por vacuidade).
+// Tests of the backup-coverage gate (B2.6), a slice of the curadoria/g3. It is proven by the EXIT CODE and
+// by the message — not by reading the code. The mandatory pair of finding 14: the same
+// path WITH the defect FAILS naming `arquivo:campo`, and WITHOUT the defect does not fail
+// (the gate cannot pass by vacuity).
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -12,7 +12,7 @@ import { julgaArquivo } from "../../.ai/gates/backup-coverage/gate.mjs";
 
 const GATE = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", ".ai", "gates", "backup-coverage", "gate.mjs");
 
-/** Repo minimo com os arquivos dados, ja' staged (o gate julga o STAGED). */
+/** Minimal repo with the given files, already staged (the gate judges the STAGED set). */
 function repo(arquivos) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tars-bc-"));
   spawnSync("git", ["init", "-q"], { cwd: dir });

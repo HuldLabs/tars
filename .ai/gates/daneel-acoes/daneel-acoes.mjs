@@ -1,26 +1,26 @@
-// daneel-acoes — cobra as 3 CONDICOES DE PARADA da Daneel que so' viviam como prosa na
-// skill (`daneel/stop-conditions`): force-push, push em repo PUBLICO e escrita no cofre.
-// Sem gate, "parar e reportar" era ordem escrita sem prova que reprove (divida nomeada no
-// `.ai/doctrines.toml`); aqui vira hook PreToolUse que BLOQUEIA o comando antes do dano.
+// daneel-acoes — charges Daneel's 3 STOP CONDITIONS that only existed as prose in the
+// skill (`daneel/stop-conditions`): force-push, push to a PUBLIC repo and vault write.
+// Without a gate, "stop and report" was a written order without proof that fails (named debt in
+// `.ai/doctrines.toml`); here it becomes a PreToolUse hook that BLOCKS the command before the damage.
 //
-// PORQUE (R1): e' o mesmo mecanismo do `no-add-all` — o checkout e' compartilhado e o agente
-// nao decide sobre si. A DHO (doutrina das acoes da Daneel) exige ORDEM EXPRESSA do dono para
-// as tres: force-push reescreve historia (INV: o `HuldLabs/.github` so' saiu por force-push
-// AUTORIZADO — `HANDOFF.md:22`); repo publico ja' recebeu commit indevido; `op item edit`
-// grava no cofre e a SA no dia a dia e' de LEITURA.
+// WHY (R1): it is the same mechanism as `no-add-all` — the checkout is shared and the agent
+// does not decide about itself. The DHO (doctrine of Daneel's actions) requires an EXPRESS ORDER from the owner for
+// the three: force-push rewrites history (INV: `HuldLabs/.github` only went out through an AUTHORIZED
+// force-push — `HANDOFF.md:22`); a public repo already received an undue commit; `op item edit`
+// writes to the vault and the SA day to day is for READING.
 //
-// Contrato do hook (igual aos guards de `.ai/guards/`): stdin = JSON do harness
-// {hook_event_name, tool_name, tool_input:{command}}; exit 2 = block (stderr = motivo);
-// FALHA ABERTA em payload ruim (guarda-corpo, nao barreira).
+// Hook contract (same as the `.ai/guards/` guards): stdin = harness JSON
+// {hook_event_name, tool_name, tool_input:{command}}; exit 2 = block (stderr = reason);
+// FAILS OPEN on a bad payload (a safety belt, not a barrier).
 //
-// OVERRIDE: so' o OPERADOR, por invocacao — `DANEEL_ALLOW=1 <cmd>`. Um agente setar a variavel
-// por conta propria e' exatamente o comportamento que este hook existe para impedir (mesma
-// regra do `block-destructive-commands`).
+// OVERRIDE: only the OPERATOR, per invocation — `DANEEL_ALLOW=1 <cmd>`. An agent setting the variable
+// on its own is exactly the behavior this hook exists to prevent (same
+// rule as `block-destructive-commands`).
 import { soComando } from '../lib-comando.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 
-/** [regex, nome, o que fazer no lugar]. As tres condicoes de parada + o `-T` obrigatorio. */
+/** [regex, name, what to do instead]. The three stop conditions + the mandatory `-T`. */
 export const REGRAS = [
   [
     /\bgit\s+push\b[^;&|]*(\s--force(-with-lease)?\b|\s-f(?=\s|$)|\s\+[^\s;&|]+|\s--mirror\b)/,
@@ -49,10 +49,10 @@ export const REGRAS = [
   ],
 ]
 
-/** Override do OPERADOR: `DANEEL_ALLOW=1` na linha (nunca o agente decide). */
+/** OPERATOR override: `DANEEL_ALLOW=1` on the line (the agent never decides). */
 export const OVERRIDE_VAR = 'DANEEL_ALLOW'
 
-/** Bloqueia se o comando casa alguma condicao de parada. Devolve o motivo, ou null. */
+/** Blocks if the command matches any stop condition. Returns the reason, or null. */
 export function julga(command) {
   const cmd = soComando(String(command ?? ''))
   if (!cmd.trim()) return null
@@ -64,13 +64,13 @@ export function julga(command) {
   return null
 }
 
-// --- CLI (mesmo contrato do PreToolUse) ------------------------------------
+// --- CLI (same contract as PreToolUse) ------------------------------------
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
   const lerPayload = () => {
     try {
       return JSON.parse(fs.readFileSync(0, 'utf8') || '{}')
     } catch {
-      return null // FALHA ABERTA: payload ilegivel = guarda-corpo, nao barreira
+      return null // FAILS OPEN: unreadable payload = safety belt, not a barrier
     }
   }
   const payload = lerPayload()

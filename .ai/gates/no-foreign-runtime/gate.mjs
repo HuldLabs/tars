@@ -1,18 +1,18 @@
-// no-foreign-runtime — o `.ai/` copiado nao pode exigir runtime que o consumidor nao usa.
+// no-foreign-runtime — the copied `.ai/` cannot require a runtime the consumer does not use.
 //
-// B1.5 (plano de release do Tars, 14/10): "nada no ecossistema exige runtime de quem nao usa
-// (transversal = binario unico)". A fonte e' o ego.md 2.2 (R4 do Endurance: "Runtime e' feature,
-// nunca base") e o coleta-eco 5.6. O catalogo fala Node; uma regra/skill que manda `python3
-// script.py` faz o consumidor instalar Python para SEGUIR a doutrina — o defeito exato.
+// B1.5 (Tars release plan, 14/10): "nothing in the ecosystem requires the runtime of whoever does not use it
+// (transversal = single binary)". The source is ego.md 2.2 (Endurance's R4: "Runtime is a feature,
+// never a base") and coleta-eco 5.6. The catalog speaks Node; a rule/skill that orders `python3
+// script.py` makes the consumer install Python to FOLLOW the doctrine — the exact defect.
 //
-// Julga o STAGED (git diff --cached) e so' o que o sync COPIA para o consumidor. O motor
-// (tools/, bin/, .githooks/) fica de fora: o Tars e' do dono e roda o que precisar. As pastas de
-// metodo do catalogo (docs/) tambem: o que o sync joga fora nao chega em quem consome.
+// Judges the STAGED (git diff --cached) and only what sync COPIES to the consumer. The engine
+// (tools/, bin/, .githooks/) stays out: Tars is the owner's and runs whatever it needs. The catalog's
+// method folders (docs/) too: what sync throws away does not reach whoever consumes.
 //
-// O que PASSAR pela regra nao pode ser silencio:
-//   - `runtimes = ["python"]` em .ai/tars.toml e' a PROVA de que quem copia declarou o runtime;
-//   - a linha com `tars:runtime-ok — <motivo>` e' isencao NOMEADA;
-//   - o bloco cercado por ```tars:nao-copia``` e' receita que o leitor adapta, nao comando que roda.
+// What PASSES through the rule cannot be silence:
+//   - `runtimes = ["python"]` in .ai/tars.toml is the PROOF that whoever copies declared the runtime;
+//   - the line with `tars:runtime-ok — <reason>` is a NAMED exemption;
+//   - the block fenced by ```tars:nao-copia``` is a recipe the reader adapts, not a command that runs.
 
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
@@ -22,14 +22,14 @@ const project = process.env.TARS_PROJECT ?? process.cwd()
 const params = JSON.parse(process.env.TARS_GATE_PARAMS || '{}')
 const allow = Array.isArray(params.allow) ? params.allow : []
 
-// --- o que o sync COPIA para o consumidor ------------------------------------
-// O criterio e' a pasta que existe no consumidor depois do sync; `.ai/base` e' o proprio
-// destino. `.ai/tars.toml` fica de fora: e' o manifesto do PROJETO, ele DECLARA o runtime.
+// --- what sync COPIES to the consumer ------------------------------------
+// The criterion is the folder that exists in the consumer after sync; `.ai/base` is the
+// destination itself. `.ai/tars.toml` stays out: it is the PROJECT manifest, it DECLARES the runtime.
 const COPIADO = ['.ai/rules/', '.ai/skills/', '.ai/governance/', '.ai/base/', 'templates/']
 
-// --- a linguagem do catalogo: Node. O resto e' estrangeiro. -------------------
-// Cada padrao exige fronteira de comando para nao pegar prosa, identificador ou URL
-// (o `nosso.py` do exemplo, o `python` dentro de `cpython`, o `.php` do nome de arquivo).
+// --- the catalog's language: Node. The rest is foreign. -------------------
+// Each pattern requires a command boundary so as not to catch prose, an identifier or a URL
+// (the example's `nosso.py`, the `python` inside `cpython`, the `.php` of a file name).
 const ESTRANGEIRO = [
   ['python', /\bpython(3(\.\d+)?)?\b\s+(?!do\b|de\b|no\b|na\b|em\b|da\b|para\b|e\b|ou\b|como\b|aqui\b|puro\b|nosso\b|instalad)[-\w./]/i],
   ['python', /\bpy\s+-3\b/i],
@@ -41,8 +41,8 @@ const ESTRANGEIRO = [
   ['R', /\bRscript\b\s+/],
 ]
 
-// O escape NOMEADO: a linha diz POR QUE o runtime estrangeiro fica. Sem o motivo o gate
-// reprova — "e' excecao" nao e' motivo, e o gate cobra o mesmo que cobra do `return ok`.
+// The NAMED escape: the line says WHY the foreign runtime stays. Without the reason the gate
+// fails — "it is an exception" is not a reason, and the gate charges the same it charges for `return ok`.
 // The motive is what FOLLOWS the marker: two 3+ letter words there (the rest of the line may
 // be any prose, e.g. a closing `-->`). A marker alone, a letter or a filename does not count.
 // Counted, not matched by one pattern: a single regex for two 3+ letter words needs them
@@ -55,14 +55,14 @@ const temMotivo = (linha) => {
   return Boolean(m) && [...m[1].matchAll(PALAVRA)].length >= 2
 }
 
-// Receita que o leitor adapta (o bloco `tars:nao-copia`), nao comando que o Tars roda.
+// Recipe the reader adapts (the `tars:nao-copia` block), not a command Tars runs.
 // Any fence line opens or closes; the info string (`md`, `tars:nao-copia`) rides on the
 // opener. The old code only toggled on a ` ````tars:nao-copia ` opener and a bare closer, so
 // a closing ` ```md ` never closed the exempt block and the rest of the file passed silently.
 const CERCA = /^\s{0,3}(`{3,}|~{3,})(.*)$/
 const TAG_ISENTO = /tars:nao-copia/i
 
-/** Linhas citadas como nao-executaveis: bloco isento e a linha do escape. */
+/** Lines quoted as non-executable: exempt block and the escape line. */
 function isento(linhas) {
   const isentas = new Set()
   let dentroIsento = false
@@ -81,7 +81,7 @@ function isento(linhas) {
   return isentas
 }
 
-/** Julga UM texto: "arquivo:linha — runtime" por invocacao estrangeira. */
+/** Judges ONE text: "file:line — runtime" per foreign invocation. */
 export function julgaTexto(arquivo, texto) {
   const linhas = String(texto).split('\n')
   const isentas = isento(linhas)
@@ -95,7 +95,7 @@ export function julgaTexto(arquivo, texto) {
   return achados
 }
 
-/** Os runtimes que o consumidor DECLAROU (a prova de que ele escolheu carregar). */
+/** The runtimes the consumer DECLARED (the proof that it chose to carry them). */
 export function runtimesDeclarados(textoToml) {
   const declarados = []
   for (const m of String(textoToml).matchAll(/^\s*runtimes\s*=\s*\[([^\]]*)\]/gim)) {
@@ -148,7 +148,7 @@ if (process.argv[1] && new URL(import.meta.url).pathname === process.argv[1]) {
   const achados = []
   for (const f of arquivos) {
     let texto
-    try { texto = readFileSync(path.join(project, f), 'utf8') } catch { continue } // sumiu do disco: nada a julgar
+    try { texto = readFileSync(path.join(project, f), 'utf8') } catch { continue } // gone from disk: nothing to judge
     const added = addedLines(f)
     for (const a of julgaTexto(f, texto)) {
       if (!added.has(Number(/:(\d+) — /.exec(a)[1]))) continue

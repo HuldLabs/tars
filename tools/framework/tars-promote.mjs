@@ -1,16 +1,16 @@
 #!/usr/bin/env node
-// `tars promote` — sobe UM item comprovado num projeto consumidor para o CATALOGO do
-// Tars (docs/TARS.md §Memoria em duas camadas / §Fatias 5). E' o caminho inverso do
-// `tars-sync.mjs` (que PUXA do catalogo): aqui a origem e' o projeto e o destino e' o
-// Tars. Mora no repo do Tars porque escreve no catalogo dele — o projeto consumidor
-// so' aponta para ca'.
+// `tars promote` — raises ONE item proven in a consumer project to the Tars
+// CATALOG (docs/TARS.md §Memoria em duas camadas / §Fatias 5). It is the reverse path of
+// `tars-sync.mjs` (which PULLS from the catalog): here the origin is the project and the destination is
+// Tars. It lives in the Tars repo because it writes to its catalog — the consumer project
+// only points here.
 //
-// Escopo desta fatia (o que a issue pede):
-//   * FATIA 1 — fato de memoria e skill. Um fato VIRA o arquivo `memory/agent/<name>.md`
-//     (a forma da camada base, TARS-MEM-2): derivado do `statement`/`description` do
-//     projeto, com frontmatter minimo. O projeto e' a fonte do TEXTO, nao do arquivo.
-//   * FATIA 2 — gate local (`[gates].local` do manifesto), que vira `gates/<nome>/`
-//     com `GATE.md` minimo para o dono completar (ver cabecalho de `promote`).
+// Scope of this slice (what the issue asks):
+//   * SLICE 1 — memory fact and skill. A fact BECOMES the file `memory/agent/<name>.md`
+//     (the base layer's shape, TARS-MEM-2): derived from the project's `statement`/`description`,
+//     with minimal frontmatter. The project is the source of the TEXT, not of the file.
+//   * SLICE 2 — local gate (`[gates].local` of the manifest), which becomes `gates/<nome>/`
+//     with a minimal `GATE.md` for the owner to complete (see the header of `promote`).
 import { existsSync } from 'node:fs'
 import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve } from 'node:path'
@@ -18,10 +18,10 @@ import { fileURLToPath } from 'node:url'
 import { findTars, readManifest } from './tars-sync.mjs'
 
 // ---------------------------------------------------------------------------
-// Memoria: os DOIS formatos do repo (a mesma fonte neutra do `ai-memory.mjs`)
+// Memory: the TWO formats of the repo (the same neutral source as `ai-memory.mjs`)
 // ---------------------------------------------------------------------------
-// 1. `agent/<name>.md` — frontmatter `name`/`description` (a forma dos fatos curados).
-// 2. `operational-memory.jsonl` — uma entrada por linha, com `id` (`mem-<slug>`).
+// 1. `agent/<name>.md` — `name`/`description` frontmatter (the shape of curated facts).
+// 2. `operational-memory.jsonl` — one entry per line, with `id` (`mem-<slug>`).
 export async function loadMemory(project, item) {
   const dir = join(project, '.ai', 'memory')
   const agentFile = join(dir, 'agent', item.endsWith('.md') ? item : `${item}.md`)
@@ -30,8 +30,8 @@ export async function loadMemory(project, item) {
     const { meta, body } = splitFrontmatter(raw)
     return { kind: 'agent', name: meta.name ?? basename(agentFile, '.md'), description: meta.description ?? '', body }
   }
-  // Sem o `mem-` explicito a busca e' pelo `id` inteiro: `pendencia-ortografica` nao
-  // acharia `mem-pendencia-ortografica-...` se o prefixo fosse implicito.
+  // Without the explicit `mem-` the search is by the whole `id`: `pendencia-ortografica` would not
+  // find `mem-pendencia-ortografica-...` if the prefix were implicit.
   const id = /^mem-/.test(item) ? item : `mem-${item}`
   const jsonl = join(dir, 'operational-memory.jsonl')
   if (existsSync(jsonl)) {
@@ -49,7 +49,7 @@ export async function loadMemory(project, item) {
   )
 }
 
-/** Frontmatter YAML simples (`name`/`description`; o resto ignora) + corpo. */
+/** Simple YAML frontmatter (`name`/`description`; the rest is ignored) + body. */
 export function splitFrontmatter(raw) {
   const m = raw.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/)
   if (!m) return { meta: {}, body: raw }
@@ -61,7 +61,7 @@ export function splitFrontmatter(raw) {
   return { meta, body: m[2] }
 }
 
-/** Corpo do fato a partir da entrada JSONL (o que e' util sem ser a linha crua). */
+/** Body of the fact from the JSONL entry (what is useful without being the raw line). */
 function entryBody(e) {
   return [
     e.statement ?? '',
@@ -71,7 +71,7 @@ function entryBody(e) {
   ].join('\n')
 }
 
-/** Namespace do fato no catalogo: sem `id` o id de origem carrega o repo dele. */
+/** Namespace of the fact in the catalog: without `id` the origin id carries its repo. */
 const slug = (s) =>
   String(s)
     .toLowerCase()
@@ -81,7 +81,7 @@ const slug = (s) =>
     .replace(/^-+|-+$/g, '')
     .slice(0, 48)
 
-/** Arquivo do fato no catalogo: `memory/agent/<name>.md` (LAYOUT do tars-sync). */
+/** File of the fact in the catalog: `memory/agent/<name>.md` (tars-sync LAYOUT). */
 export const memoryDest = (tars, fact) => join(tars, '.ai', 'memory', 'agent', `${fact.name}.md`)
 
 export function renderMemory(fact) {
@@ -89,13 +89,13 @@ export function renderMemory(fact) {
 }
 
 /**
- * Fato (memoria) do projeto -> catalogo do Tars.
+ * Fact (memory) of the project -> Tars catalog.
  *
- * Formato do arquivo (decisao desta fatia, revisavel pelo dono): `memory/agent/<name>.md`
- * com frontmatter minimo `name`/`description` — a MESMA forma que o `tars sync` copia
- * para `.ai/base/memory/agent/`, entao a base ja' entra pronta para o `ai-memory` ler.
- * Difere do `seed-agent` do `ai-memory.mjs` (JSONL com statement+source_refs e prosa
- * fixa de "the memory index"): aqui o item promovido e' um FATO curado, nao um seed.
+ * File format (decision of this slice, reviewable by the owner): `memory/agent/<name>.md`
+ * with minimal `name`/`description` frontmatter — the SAME shape that `tars sync` copies
+ * to `.ai/base/memory/agent/`, so the base already comes ready for `ai-memory` to read.
+ * It differs from `ai-memory.mjs`'s `seed-agent` (JSONL with statement+source_refs and fixed
+ * prose of "the memory index"): here the promoted item is a curated FACT, not a seed.
  */
 export async function promoteMemory({ project, tars, item, log = console.log }) {
   const fact = await loadMemory(project, item)
@@ -108,7 +108,7 @@ export async function promoteMemory({ project, tars, item, log = console.log }) 
 }
 
 // ---------------------------------------------------------------------------
-// Skill: a pasta inteira sobe como esta'
+// Skill: the whole folder goes up as it is
 // ---------------------------------------------------------------------------
 export const skillSrc = (project, name) => join(project, '.ai', 'skills', name)
 
@@ -124,12 +124,12 @@ export async function promoteSkill({ project, tars, item, log = console.log }) {
 }
 
 // ---------------------------------------------------------------------------
-// Gate local: `[gates].local` do manifesto -> `gates/<nome>/` com GATE.md minimo
+// Local gate: manifest's `[gates].local` -> `gates/<nome>/` with a minimal GATE.md
 // ---------------------------------------------------------------------------
 /**
- * Projeto que NAO declara `[gates].local` nao tem gate local: promove-lo e' engano
- * (o item nao esta' em uso la'). Caminho declarado que nao existe tambem falha — a
- * mesma falha RUIDOSA do sync quando o item declarado nao esta' la'.
+ * A project that does NOT declare `[gates].local` has no local gate: promoting it is a mistake
+ * (the item is not in use there). A declared path that does not exist also fails — the
+ * same LOUD failure as sync when the declared item is not there.
  */
 export async function resolveLocalGate(project, manifest, name) {
   const declared = (manifest?.gates?.local ?? []).map((p) => String(p).replace(/^\.\//, ''))
@@ -151,7 +151,7 @@ const extname = (p) => {
   return i > 0 ? b.slice(i) : ''
 }
 
-/** Nome do gate no catalogo: o arquivo declarado SEM extensao (a pasta e' o item). */
+/** Name of the gate in the catalog: the declared file WITHOUT extension (the folder is the item). */
 export const gateName = (declared) => basename(declared, extname(declared))
 
 export function renderGateDoc(name, declared) {
@@ -207,8 +207,8 @@ function arg(name) {
   return i === -1 ? null : process.argv[i + 1]
 }
 
-// `TARS_AS_MODULE` desliga o auto-run quando o `tars.mjs` importa o modulo no modo
-// `bun build --compile` (la o import.meta.url de todo modulo embutido vira o do entrypoint).
+// `TARS_AS_MODULE` turns off auto-run when `tars.mjs` imports the module in
+// `bun build --compile` mode (there the import.meta.url of every embedded module becomes the entrypoint's).
 if (!process.env.TARS_AS_MODULE && process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
   const area = arg('--area')
   const item = arg('--item')

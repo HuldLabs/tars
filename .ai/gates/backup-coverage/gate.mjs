@@ -1,29 +1,29 @@
-// backup-coverage — backup so' e' real com PROVA DE RESTORE, e a cobertura e' teste
-// fail-closed: app que declara dir de dado fora da lista de fontes do backup REPROVA
-// nomeando `arquivo:campo` (B2.6, plano de 14/10).
+// backup-coverage — a backup is only real with PROOF OF RESTORE, and coverage is a fail-closed
+// test: an app that declares a data dir outside the backup source list FAILS
+// naming `file:field` (B2.6, 14/10 plan).
 //
-// A fonte sao os achados 13 e 14 da coleta do homelab (13/10, commits `28daa62` e
-// `026edf2`): 8 contextos escreviam dado em `/srv` FORA da lista de backup e o backup
-// saia VAZIO EM SILENCIO — descoberto depois, no restore, quando ja' era tarde. A trava
-// que resolve e' um teste que varre as fichas, extrai os apps que TEM dir de dado e falha
-// quando o app nao esta' na lista de fontes. E o item B2.6 acrescenta a outra metade:
-// a lista so' vale se houver PROVA DE RESTORE declarada — "o job rodou" prova que a copia
-// aconteceu, nao que o dado volta.
+// The source is findings 13 and 14 of the homelab collection (13/10, commits `28daa62` and
+// `026edf2`): 8 contexts wrote data in `/srv` OUTSIDE the backup list and the backup
+// went out EMPTY IN SILENCE — discovered later, at restore, when it was already too late. The lock
+// that fixes it is a test that scans the records, extracts the apps that HAVE a data dir and fails
+// when the app is not in the source list. And item B2.6 adds the other half:
+// the list only counts if there is a declared PROOF OF RESTORE — "the job ran" proves the copy
+// happened, not that the data comes back.
 //
-// O gate julga DUAS coisas no que esta' staged:
-//   1. COBERTURA — todo app com dir de dado declarado tem de aparecer na lista de fontes
-//      do backup (reprova nomeando `arquivo:campo`).
-//   2. PROVA — a declaracao de backup tem de nomear a prova de restore (sentinela/scratch)
-//      e a cadencia; "só o job" nao passa.
+// The gate judges TWO things in what is staged:
+//   1. COVERAGE — every app with a declared data dir has to appear in the backup
+//      source list (fails naming `file:field`).
+//   2. PROOF — the backup declaration has to name the restore proof (sentinel/scratch)
+//      and the cadence; "just the job" does not pass.
 //
-// Fail-closed: sem `git` ou sem conseguir julgar, REPROVA dizendo que nao julgou — nunca
-// passa calado. Um gate que nao corre e' pior que gate nenhum.
+// Fail-closed: without `git` or without being able to judge, it FAILS saying it did not judge — never
+// passes silently. A gate that does not run is worse than no gate.
 //
-// Parametros (opcionais, no `[gates.params.backup-coverage]` do .ai/tars.toml):
-//   allow   = trechos de caminho isentos
-//   fichas  = lista de caminhos de ficha decl (default: tudo que declare [backup])
-//   fontes  = chave da lista de fontes (default: fontes)
-//   dados   = chaves que declaram dir de dado (default: data_dir/dir_dado/data/volume)
+// Parameters (optional, in `[gates.params.backup-coverage]` of .ai/tars.toml):
+//   allow   = exempt path fragments
+//   fichas  = list of decl record paths (default: everything that declares [backup])
+//   fontes  = source list key (default: fontes)
+//   dados   = keys that declare a data dir (default: data_dir/dir_dado/data/volume)
 
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -41,13 +41,13 @@ const AJUDA = [
   '',
 ].join('\n')
 
-/** Le' o campo da linha (yaml `chave: valor` ou toml `chave = valor`), devolvendo o texto. */
+/** Reads the field of the line (yaml `key: value` or toml `key = value`), returning the text. */
 function campoDaLinha(linha) {
   const m = linha.match(/^\s*(?:-\s*)?([A-Za-z_][\w-]*)\s*[:=]\s*(.*)$/)
   return m ? { chave: m[1], valor: m[2].replace(/#.*$/, '').trim() } : null
 }
 
-/** Os itens de uma lista: inline (`["a", "b"]`) ou em bloco (`- a` nas linhas seguintes). */
+/** The items of a list: inline (`["a", "b"]`) or block (`- a` on the following lines). */
 function itens(valor) {
   const v = valor.trim()
   if (/^\[.*\]$/.test(v)) {
@@ -57,11 +57,11 @@ function itens(valor) {
 }
 
 /**
- * Julga UM arquivo: achados `arquivo:linha — motivo`. Lista vazia = passa.
+ * Judges ONE file: findings `file:line — reason`. Empty list = passes.
  *
- * Um app "tem dir de dado" quando o campo de dado carrega um caminho de verdade (nao
- * vazio, nao `null`, nao `none`). A lista de fontes do backup e' o campo CHAVE_FONTES.
- * Sem lista de fontes E com app de dado, o arquivo inteiro reprova (o buraco do achado 14).
+ * An app "has a data dir" when the data field carries a real path (not
+ * empty, not `null`, not `none`). The backup source list is the CHAVE_FONTES field.
+ * Without a source list AND with an app with data, the whole file fails (the hole of finding 14).
  */
 export function julgaArquivo(arquivo, texto) {
   const achados = []
@@ -69,7 +69,7 @@ export function julgaArquivo(arquivo, texto) {
   texto.split('\n').forEach((l, i) => linhaDe.set(i + 1, l))
   const linhas = [...linhaDe.entries()].map(([n, l]) => ({ n, l: l.replace(/#.*$/, '') }))
 
-  // 1. os apps com dir de dado declarado
+  // 1. the apps with a declared data dir
   const comDado = []
   for (const { n, l } of linhas) {
     const c = campoDaLinha(l)
@@ -79,31 +79,31 @@ export function julgaArquivo(arquivo, texto) {
     comDado.push({ linha: n, valor: v })
   }
 
-  // 2. a lista de fontes do backup (a declaracao) — inline ou em bloco
+  // 2. the backup source list (the declaration) — inline or block
   const lista = []
   let dentro = false
   for (const { l } of linhas) {
     const c = campoDaLinha(l)
     if (c && c.chave === CHAVE_FONTES) {
       lista.push(...itens(c.valor))
-      // lista inline fecha na propria linha; lista vazia abre o bloco
+      // inline list closes on its own line; an empty list opens the block
       dentro = !/^\[.*\]$/.test(c.valor.trim())
       continue
     }
     if (!dentro) continue
     const item = l.match(/^\s*-\s*(.+)$/)
     if (item) { lista.push(item[1].replace(/^["']|["']$/g, '').trim()); continue }
-    // Sai do bloco quando comeca outra coisa no nivel de cima.
+    // Leaves the block when something else starts at the top level.
     if (/^\S/.test(l) || (c && /^\s{0,2}\w/.test(l))) dentro = false
   }
 
-  // 3. cobertura: app com dado fora da lista
+  // 3. coverage: app with data outside the list
   for (const { linha, valor } of comDado) {
     const coberto = lista.some((f) => f && (valor === f || valor.startsWith(f) || f.startsWith(valor)))
     if (!coberto) achados.push(arquivo + ':' + linha + ' — app escreve dado em ' + valor + ' fora da lista `' + CHAVE_FONTES + '` do backup (backup vazio em silencio)')
   }
 
-  // 4. prova de restore: a declaracao de backup tem de nomea-la
+  // 4. restore proof: the backup declaration has to name it
   if (lista.length && !/restore|restaur|sentinela|sentinel|prova/i.test(texto)) {
     achados.push(arquivo + ':1 — a declaracao de backup nao nomeia a PROVA de restore (sentinela + cadencia); "o job rodou" nao prova que o dado volta')
   }
@@ -122,7 +122,7 @@ const mensagem = (achados) => [
 const ARQUIVO_DECL = /(backup|ficha|receita|vars|host|receitas\/)/i
 const EXT = /\.(ya?ml|toml|py|jsonc?)$/i
 
-/** Le' os arquivos declaratorios do projeto (staged quando houver, senao rastreados). */
+/** Reads the declarative files of the project (staged when there are any, otherwise tracked). */
 export function arquivosDecl(raiz) {
   const staged = spawnSync('git', ['-C', raiz, 'diff', '--cached', '--name-only', '-z', '--diff-filter=ACM'], { encoding: 'utf8' })
   const fonte = staged.status === 0 && staged.stdout

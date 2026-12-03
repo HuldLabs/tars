@@ -1,6 +1,6 @@
-// `tars doctor` — o contrato desta fatia: doutrina e' DADO, e a prova que PASSA denuncia
-// PHANTOM (a regra nao esta sendo cobrada). Cada caso e' uma fixture com fonte real em disco
-// e uma prova que o teste controla — nao se le o codigo, roda-se a classificacao.
+// `tars doctor` — the contract of this slice: doctrine is DATA, and the proof that PASSES exposes
+// PHANTOM (the rule is not being enforced). Each case is a fixture with a real source on disk
+// and a proof the test controls — the code is not read, the classification is run.
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -9,13 +9,13 @@ import { execFileSync } from 'node:child_process'
 import { classify, doctor, fonteIrmaOk, loadDoctrines, parseRef } from './tars-doctrines.mjs'
 import { NONINTERACTIVE_ENV } from './tars-sync.mjs'
 
-/** Projeto minimo: `.ai/tars.toml` + a fonte que as doutrinas declaram. */
+/** Minimal project: `.ai/tars.toml` + the source the doctrines declare. */
 function fixture(doctrines, { fonte = true, wiring = true } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-doc-'))
   fs.mkdirSync(path.join(dir, '.ai'), { recursive: true })
   if (fonte) fs.writeFileSync(path.join(dir, 'REGRA.md'), '# regra\nlinha 2\nlinha 3\n')
-  // O doctor agora confere a PONTA (settings do harness). Fixture que testa SO' doutrina
-  // nasce com wiring em dia; os casos de wiring pedem `wiring: false`.
+  // The doctor now checks the TIP (harness settings). A fixture that tests ONLY doctrine
+  // is born with wiring in place; the wiring cases ask for `wiring: false`.
   if (wiring) {
     fs.mkdirSync(path.join(dir, '.claude'), { recursive: true })
     fs.writeFileSync(
@@ -30,7 +30,7 @@ function fixture(doctrines, { fonte = true, wiring = true } = {}) {
   return dir
 }
 
-/** Roda a classificacao com um `spawn` falso: a prova devolve o rc que o caso pede. */
+/** Runs the classification with a fake `spawn`: the proof returns the rc the case asks for. */
 const comRc = (rc) => (d, base) => classify(d, base, { spawn: () => ({ rc, out: '' }) })
 
 describe('parseRef', () => {
@@ -42,7 +42,7 @@ describe('parseRef', () => {
 
   it('`<repo>:<relativo>` aponta a raiz de um repo IRMAO (nada de caminho absoluto)', () => {
     expect(parseRef('huldlabs:adr/0002-x.md:16')).toEqual({ arquivo: 'adr/0002-x.md', linha: 16, fim: 16, externo: true, doProjeto: false, repo: 'huldlabs' })
-    // Caminho absoluto segue relativo (nao ganha repo): `/projects/...` continua lido como arquivo.
+    // An absolute path stays relative (gets no repo): `/projects/...` is still read as a file.
     expect(parseRef('/projects/huldlabs/adr/x.md').repo).toBe(null)
   })
 })
@@ -60,7 +60,7 @@ describe('fonteIrmaOk — doutrina cuja fonte mora em repo irmao', () => {
     const r = fonteIrmaOk('/proj/tars/.worktrees/a4a', 'huldlabs:adr/0002-x.md:2', { exists: () => false })
     expect(r.status).toBe('DRIFT')
     expect(r.porque).toContain('REPO AUSENTE: huldlabs')
-    // Nomeia a PASTA onde o irmao deveria estar (a mesma que o `tars curation` varre).
+    // Names the FOLDER where the sibling should be (the same one `tars curation` scans).
     expect(r.porque).toContain('nao esta\' em /proj')
   })
 
@@ -165,9 +165,9 @@ describe('doctor — o wiring do harness (a ponta que faz o guard rodar)', () =>
   })
 
   it('GIT_TERMINAL_PROMPT ausente sozinho ja e FALHA — o wiring nomeia a chave exata', () => {
-    // O caso mais traicoeiro e' o env PARCIAL: copiaram 2 das 3 chaves e o `git fetch`
-    // continua pendurando. O doctor aponta QUAL falta; senao o dono reescreve o mesmo
-    // bloco, o defeito volta e a classe fica aberta.
+    // The most treacherous case is the PARTIAL env: 2 of the 3 keys were copied and `git fetch`
+    // still hangs. The doctor points out WHICH one is missing; otherwise the owner rewrites the same
+    // block, the defect returns and the class stays open.
     const tars = fixture(d())
     fs.writeFileSync(
       path.join(tars, '.claude', 'settings.json'),
@@ -212,8 +212,8 @@ describe('doctor — o wiring do harness (a ponta que faz o guard rodar)', () =>
   })
 
   it('hook que cita arquivo ausente em QUALQUER evento = FALHA (nao so o caminho `.ai/guards/`)', () => {
-    // O doctor antigo so' casava o regex `.ai/guards/...` e deixava passar um PreCompact
-    // apontando para qualquer outro arquivo — o `bash: no such file` sujava a sessao (seo-brain).
+    // The old doctor only matched the `.ai/guards/...` regex and let through a PreCompact
+    // pointing to any other file — the `bash: no such file` dirtied the session (seo-brain).
     const tars = fixture(d())
     fs.writeFileSync(
       path.join(tars, '.claude', 'settings.json'),
@@ -248,7 +248,7 @@ describe('doctor — o wiring do harness (a ponta que faz o guard rodar)', () =>
 
 describe('doctor — hooks do git (core.hooksPath)', () => {
   const d = () => [{ id: 'a/b', fonte: 'REGRA.md:1', gate: 'g', prova: 'false' }]
-  /** Fixture com `.githooks/` declarado (o sinal de que o consumidor usa hooks proprios). */
+  /** Fixture with `.githooks/` declared (the sign that the consumer uses its own hooks). */
   const comGitHooks = () => {
     const dir = fixture(d())
     fs.mkdirSync(path.join(dir, '.githooks'), { recursive: true })
@@ -287,8 +287,8 @@ describe('doctor — hooks do git (core.hooksPath)', () => {
 
   it('hook presente mas NAO executavel (sem shebang/bit) = FALHA (o git nao roda o que nao executa)', () => {
     const tars = comGitHooks()
-    // Sem `#!` E sem bit: e' o unico estado que reprova nas DUAS plataformas — no win32 o
-    // `mode` nao guarda bit nenhum e a testemunha e' o shebang (docs do `hookVivo`).
+    // Without `#!` AND without the bit: it is the only state that fails on BOTH platforms — on win32
+    // `mode` keeps no bit at all and the witness is the shebang (docs of `hookVivo`).
     for (const h of ['pre-commit', 'commit-msg', 'pre-push'])
       fs.writeFileSync(path.join(tars, '.githooks', h), 'tars gate pre-commit\n', { mode: 0o644 })
     const r = doctor({ tars, project: tars })
@@ -314,7 +314,7 @@ describe('doctor — hooks do git (core.hooksPath)', () => {
 
   it('cobra SO os hooks DECLARADOS no [gates] (declarar um nao exige os tres)', () => {
     const tars = comGitHooks()
-    // O manifesto declara so' pre-commit: exigir commit-msg/pre-push reprovaria quem esta' certo.
+    // The manifest declares only pre-commit: demanding commit-msg/pre-push would fail whoever is right.
     fs.writeFileSync(path.join(tars, '.ai', 'tars.toml'), '[tars]\nversion = "1.0.0"\n\n[gates]\npre-commit = ["x"]\n')
     fs.writeFileSync(path.join(tars, '.githooks', 'pre-commit'), '#!/usr/bin/env sh\n', { mode: 0o755 })
     const r = doctor({ tars, project: tars })
@@ -330,7 +330,7 @@ describe('doctor — hooks do git (core.hooksPath)', () => {
   })
 })
 
-// TARS-REC-1: o doctor cobra a CLASSE que repetiu no ledger de incidentes do projeto.
+// TARS-REC-1: the doctor enforces the CLASS that repeated in the project's incident ledger.
 describe('doctor — recorrencia vira FALHA (X = 2)', () => {
   const d = () => [{ id: 'x/y', titulo: 't', fonte: 'REGRA.md', gate: 'pre-commit', prova: 'false', onde: 'ci' }]
   const led = (linhas) => {

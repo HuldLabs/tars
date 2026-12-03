@@ -1,23 +1,23 @@
-// MODO LINHA DE BASE para ADOCAO — `tars gates baseline` (plano de release do Tars, item B3.3
-// do eixo de gates: "zero resultado nao e' sucesso").
+// BASELINE MODE for ADOPTION — `tars gates baseline` (Tars release plan, item B3.3
+// of the gates axis: "zero result is not success").
 //
-// O PROBLEMA QUE ISTO RESOLVE: adotar um gate num repo que JA' tem divida vira um "tudo
-// vermelho" que ninguem conserta e todo mundo aprende a pular. O `--no-verify` nasce daqui.
-// A linha de base grava as violacoes EXISTENTES num arquivo VERSIONADO (`.ai/gates-baseline.json`)
-// e o gate passa a reprovar SO' o que NAO esta' na base — o commit novo paga a conta, a divida
-// velha fica nomeada e visivel (`tars doctor` mostra o tamanho).
+// THE PROBLEM THIS SOLVES: adopting a gate in a repo that ALREADY has debt becomes an "all
+// red" that nobody fixes and everyone learns to skip. `--no-verify` is born here.
+// The baseline records the EXISTING violations in a VERSIONED file (`.ai/gates-baseline.json`)
+// and the gate now fails ONLY what is NOT in the baseline — the new commit pays the bill, the old
+// debt stays named and visible (`tars doctor` shows the size).
 //
-// RATCHET (a base so' ENCOLHE): violacao da base que sumiu e' removida na proxima gravacao — a
-// divida nao pode voltar. Gravacao (`baseline`) so' acrescenta o que ja' estava reprovando;
-// quem conserta nunca reabre. `--prune` tira da base o que ja' nao reprova.
+// RATCHET (the baseline only SHRINKS): a baseline violation that vanished is removed on the next write — the
+// debt cannot come back. Writing (`baseline`) only adds what was already failing;
+// whoever fixes never reopens. `--prune` takes out of the baseline what no longer fails.
 //
-// A CHAVE e' `arquivo:linha` + HASH DO TRECHO (nao o numero da linha sozinho): a linha anda
-// quando outra pessoa edita o arquivo acima, e uma base por numero cru liberaria o achado
-// errado (ou barraria o certo). O hash amarra a isencao ao CONTEUDO — mudou o trecho, a
-// isencao cai e o gate volta a cobrar.
+// The KEY is `arquivo:linha` + SNIPPET HASH (not the line number alone): the line moves
+// when someone else edits the file above, and a baseline by raw number would release the wrong
+// finding (or block the right one). The hash ties the exemption to the CONTENT — the snippet changed, the
+// exemption drops and the gate charges again.
 //
-// NAO E' LUGAR DE ESCONDER VIOLACAO: a base e' dado versionado, revisado em PR como qualquer
-// outro arquivo. Violacao NOVA nunca entra sozinha — so' pelo `baseline` explicito do dono.
+// NOT A PLACE TO HIDE VIOLATIONS: the baseline is versioned data, reviewed in PR like any
+// other file. A NEW violation never enters by itself — only through the owner's explicit `baseline`.
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -26,28 +26,28 @@ import { command, planGates, target } from './tars-hooks.mjs'
 import { jsRuntime } from './tars-runtime.mjs'
 import { parseToml } from './tars-sync.mjs'
 
-/** O nome do arquivo, na raiz do projeto. Versionado de proposito (o diff e' a revisao). */
+/** The file name, at the project root. Versioned on purpose (the diff is the review). */
 export const BASELINE_FILE = '.ai/gates-baseline.json'
 
-/** Formato da base (v1). `findings` e' por GATE: `{ "<gate>": [{ key, hash }] }`. */
+/** Baseline format (v1). `findings` is per GATE: `{ "<gate>": [{ key, hash }] }`. */
 const VERSAO = 1
 
-/** O hash do TRECHO isento — a ancora de conteudo (a linha sozinha nao basta). Pura. */
+/** The hash of the exempt SNIPPET — the content anchor (the line alone is not enough). Pure. */
 export function hashTrecho(trecho) {
-  // `\r\n` normalizado: o mesmo trecho no Windows e no Linux tem de amarrar a MESMA isencao,
-  // senao a base migra sozinha entre plataformas (a classe do incidente de paridade).
+  // `\r\n` normalized: the same snippet on Windows and on Linux must tie the SAME exemption,
+  // otherwise the baseline migrates by itself between platforms (the class of the parity incident).
   return createHash('sha256').update(String(trecho).replace(/\r\n/g, '\n')).digest('hex').slice(0, 16)
 }
 
-/** A chave canonica de um achado: `arquivo:linha`. O gate pode emitir `arquivo:linha:col`. */
+/** The canonical key of a finding: `arquivo:linha`. The gate may emit `arquivo:linha:col`. */
 export function chaveDe(achado) {
   const s = String(achado).trim()
   const m = /^(.*?):(\d+)(?::\d+)?$/.exec(s)
   return m ? `${m[1]}:${m[2]}` : s
 }
 
-/** Le a base do disco. Ausente ou corrompida = base VAZIA (o gate cobra tudo — nunca o
- *  contrario: base ilegivel que isenta seria o verde falso). `{}` por gate ausente. */
+/** Reads the baseline from disk. Absent or corrupted = EMPTY baseline (the gate charges everything — never the
+ *  opposite: an unreadable baseline that exempts would be the false green). `{}` per absent gate. */
 export function lerBaseline(project) {
   const f = join(project, BASELINE_FILE)
   if (!existsSync(f)) return { versao: VERSAO, gates: {} }
@@ -60,7 +60,7 @@ export function lerBaseline(project) {
   }
 }
 
-/** Grava a base (deterministica: gates e chaves ordenados — diff revisavel, sem ruido). */
+/** Writes the baseline (deterministic: gates and keys sorted — reviewable diff, no noise). */
 export function gravarBaseline(project, base) {
   const gates = {}
   for (const nome of Object.keys(base.gates).sort()) {
@@ -74,9 +74,9 @@ export function gravarBaseline(project, base) {
   return { caminho: join(project, BASELINE_FILE), gates: Object.keys(gates).length, itens: Object.values(gates).reduce((n, l) => n + l.length, 0) }
 }
 
-/** Os achados de UM gate, rodando-o em `--findings` (a saida `<arquivo>:<linha>` por linha,
- *  exit 0 mesmo com achado). Gate que nao conhece o modo devolve vazio — nao inventa isencao.
- *  `spawn` injetavel para o teste. */
+/** The findings of ONE gate, running it in `--findings` (the output `<arquivo>:<linha>` per line,
+ *  exit 0 even with findings). A gate that does not know the mode returns empty — it does not invent an exemption.
+ *  `spawn` injectable for the test. */
 export function achadosDoGate(gate, { project, hook = 'pre-commit', spawn = spawnSync } = {}) {
   const dir = target(project, hook, gate)
   if (!existsSync(dir)) return []
@@ -98,8 +98,8 @@ export function achadosDoGate(gate, { project, hook = 'pre-commit', spawn = spaw
     .filter((s) => s && existsSync(join(project, chaveDe(s).replace(/:\d+$/, ''))))
 }
 
-/** Le a linha `arquivo:linha` do disco para amarrar o HASH do trecho. Erro ou arquivo sumido
- *  devolve '' — a isencao cai (o gate volta a cobrar), nunca o contrario. */
+/** Reads the `arquivo:linha` line from disk to tie the snippet HASH. Error or a vanished file
+ *  returns '' — the exemption drops (the gate charges again), never the opposite. */
 export function lerLinha(project, key) {
   const m = /^(.*?):(\d+)$/.exec(key)
   if (!m) return ''
@@ -110,9 +110,9 @@ export function lerLinha(project, key) {
   }
 }
 
-/** Coleta os achados de TODOS os gates declarados no projeto (para o `baseline`). Le o
- *  manifesto (`.ai/tars.toml`) e roda cada gate no modo `--findings`; devolve, por gate,
- *  `{ achados, trechoDe }` — a forma que `consolidar`/`podar` esperam. */
+/** Collects the findings of ALL gates declared in the project (for `baseline`). Reads the
+ *  manifest (`.ai/tars.toml`) and runs each gate in `--findings` mode; returns, per gate,
+ *  `{ achados, trechoDe }` — the shape that `consolidar`/`podar` expect. */
 export function coletarProjeto(project) {
   const manifest = lerManifesto(project)
   const coleta = {}
@@ -126,7 +126,7 @@ export function coletarProjeto(project) {
   return coleta
 }
 
-/** O manifesto do projeto e' o `.ai/tars.toml` (mesma leitura do `tars hooks`). */
+/** The project manifest is `.ai/tars.toml` (same reading as `tars hooks`). */
 function lerManifesto(project) {
   const f = join(project, '.ai', 'tars.toml')
   if (!existsSync(f)) return { gates: {} }
@@ -137,13 +137,13 @@ function lerManifesto(project) {
   }
 }
 
-/** Separa o que o gate achou em `novos` (reprova) x `isentos` (esta na base, com hash igual).
+/** Splits what the gate found into `novos` (fails) x `isentos` (is in the baseline, with equal hash).
  *
- *  `achados` e' a lista `<arquivo>:<linha>`; `trechoDe` e' opcional e devolve o texto da linha
- *  para amarrar o hash. Sem `trechoDe`, o hash e' vazio e a isencao vale so' pela chave — modo
- *  degradado, nunca o default.
+ *  `achados` is the list `<arquivo>:<linha>`; `trechoDe` is optional and returns the text of the line
+ *  to tie the hash. Without `trechoDe`, the hash is empty and the exemption holds only by the key — degraded
+ *  mode, never the default.
  *
- *  Pura: nao escreve nada. O gate decide o exit pelo `novos.length`. */
+ *  Pure: writes nothing. The gate decides the exit by `novos.length`. */
 export function filtrarPorBase(achados, baseGate, { trechoDe = null } = {}) {
   const porChave = new Map((baseGate ?? []).map((i) => [i.key, i.hash ?? '']))
   const novos = []
@@ -159,7 +159,7 @@ export function filtrarPorBase(achados, baseGate, { trechoDe = null } = {}) {
       isentos.push(a)
       continue
     }
-    // O hash amarra a isencao ao CONTEUDO: o trecho mudou, a isencao cai e o gate cobra de novo.
+    // The hash ties the exemption to the CONTENT: the snippet changed, the exemption drops and the gate charges again.
     const atual = hashTrecho(trechoDe(key))
     if (atual === esperado) isentos.push(a)
     else novos.push(a)
@@ -167,8 +167,8 @@ export function filtrarPorBase(achados, baseGate, { trechoDe = null } = {}) {
   return { novos, isentos, total: achados.length }
 }
 
-/** Consolida achados numa base por gate (para o `baseline`). `coletar` devolve, por gate,
- *  `{ achados: [<arquivo>:<linha>], trechoDe }` — quem sabe ler o trecho e' o gate. */
+/** Consolidates findings into a baseline per gate (for `baseline`). `coletar` returns, per gate,
+ *  `{ achados: [<arquivo>:<linha>], trechoDe }` — whoever knows how to read the snippet is the gate. */
 export function consolidar(coleta) {
   const gates = {}
   for (const [nome, { achados, trechoDe }] of Object.entries(coleta)) {
@@ -180,8 +180,8 @@ export function consolidar(coleta) {
   return { versao: VERSAO, gates }
 }
 
-/** RATCHET: tira da base o que ja' NAO reprova mais. A base so' encolhe — o conserto nao
- *  reabre a isencao, e a divida nao pode voltar pela porta dos fundos. Pura. */
+/** RATCHET: takes out of the baseline what NO LONGER fails. The baseline only shrinks — a fix does not
+ *  reopen the exemption, and the debt cannot come back through the back door. Pure. */
 export function podar(base, coleta) {
   const gates = {}
   for (const [nome, itens] of Object.entries(base.gates ?? {})) {
@@ -192,7 +192,7 @@ export function podar(base, coleta) {
   return { versao: VERSAO, gates }
 }
 
-/** O tamanho da divida por gate, para o `tars doctor` mostrar o que a base esconde. */
+/** The size of the debt per gate, so `tars doctor` shows what the baseline hides. */
 export function divida(project) {
   const base = lerBaseline(project)
   const linhas = Object.entries(base.gates)

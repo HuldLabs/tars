@@ -1,6 +1,6 @@
-// `tars upgrade-notes` — o consumidor precisa de notas ACIONAVEIS, nao de decifrar o diff
-// (foi o que custou turnos ao seo-brain, 07/10). O contrato: compara a versao do lock com a
-// atual e imprime SO' as notas entre elas, lidas do CHANGELOG.
+// `tars upgrade-notes` — the consumer needs ACTIONABLE notes, not to decipher the diff
+// (it is what cost seo-brain turns, 07/10). The contract: compares the lock version with the
+// current one and prints ONLY the notes between them, read from the CHANGELOG.
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -87,7 +87,7 @@ describe('tars-upgrade — o comando contra a fixture', () => {
   })
 
   it('lock em versao que o CHANGELOG nao conhece (esquema antigo `1.0.0`): mostra TUDO e avisa', () => {
-    // seo-brain, 14/10: lock `1.0.0` x motor `0.0.1-dev.19` dizia "ja' em dia" e escondia tudo.
+    // seo-brain, 14/10: lock `1.0.0` x engine `0.0.1-dev.19` said "already up to date" and hid everything.
     const { tars, project } = fixture({ lockVersion: '1.0.0' })
     const r = upgradeNotes({ tars, project })
     expect(r.notas.map((n) => n.version)).toEqual(['0.0.1-dev.3', '0.0.1-dev.2', '0.0.1-dev.1'])

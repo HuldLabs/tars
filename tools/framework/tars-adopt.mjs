@@ -1,17 +1,17 @@
-// `tars adopt` — o ROTEIRO de adocao de um repo PRE-EXISTENTE (dev.19).
+// `tars adopt` — the adoption ROADMAP for a PRE-EXISTING repo (dev.19).
 //
-// POR QUE EXISTE: o `tars init` cria `.ai/tars.toml` minimo num repo que ja' nasceu, e o
-// `tars sync` empurra o declarado — mas quem chega com um repo de anos nao sabe O QUE falta
-// nem a ORDEM. O roteiro estava espalhado na cabeca de quem adotou o segtools (R3): aqui
-// vira dado, um item por capacidade, com a linha de comando ao lado.
+// WHY IT EXISTS: `tars init` creates a minimal `.ai/tars.toml` in a repo that already exists, and
+// `tars sync` pushes what is declared — but whoever arrives with a years-old repo does not know WHAT is missing
+// nor the ORDER. The roadmap was scattered in the head of whoever adopted segtools (R3): here
+// it becomes data, one item per capability, with the command line alongside.
 //
-// SO' LEITURA (regra do dono): diagnostica e nomeia o comando de cada item. NUNCA altera
-// nada — nem `.githooks/`, nem `core.hooksPath`, nem o manifesto. Quem altera e' o `tars
-// sync`/`tars secrets init`, citados no roteiro e rodados pelo dono.
+// READ-ONLY (owner's rule): diagnoses and names the command of each item. NEVER changes
+// anything — not `.githooks/`, not `core.hooksPath`, not the manifest. What changes things is `tars
+// sync`/`tars secrets init`, cited in the roadmap and run by the owner.
 //
-// O julgamento mora AQUI (R3); o `tars.mjs` so' despacha. As sondas reusam as primitivas do
-// dono (`hooksPathOf`, `effectiveHooksPath`, `declaredGitHooks`, `OWNED`, `GIT_HOOKS`), para
-// que o roteiro e o sync nunca divirjam sobre o que e' um hook do Tars.
+// The judgment lives HERE (R3); `tars.mjs` only dispatches. The probes reuse the owner's
+// primitives (`hooksPathOf`, `effectiveHooksPath`, `declaredGitHooks`, `OWNED`, `GIT_HOOKS`), so
+// that the roadmap and sync never diverge on what a Tars hook is.
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { lerDecisoes } from './tars-catalog.mjs'
@@ -27,7 +27,7 @@ import {
   readVersion,
 } from './tars-sync.mjs'
 
-/** Le o `.ai/tars.toml` do projeto (vazio se ausente/ilegivel — o roteiro acusa o que falta). */
+/** Reads the project's `.ai/tars.toml` (empty if absent/unreadable — the roadmap flags what is missing). */
 export function lerManifest(project) {
   const file = join(project, '.ai', 'tars.toml')
   if (!existsSync(file)) return { file, manifest: null }
@@ -38,19 +38,19 @@ export function lerManifest(project) {
   }
 }
 
-/** `git` do projeto quando houver; fora de repo nao ha' hook nem `core.hooksPath` a julgar. */
+/** The project's `git` when there is one; outside a repo there is no hook or `core.hooksPath` to judge. */
 function temGit(project) {
   return existsSync(join(project, '.git'))
 }
 
 /**
- * Os hooks do git FORA do Tars: arquivo que existe em `core.hooksPath` mas NAO traz a marca
- * de autoria do sync (`OWNED`). E' o hook manual que o `writeGitHooks` recusa sobrescrever —
- * o roteiro tem de ACUSA-LO antes de o dono rodar o sync e colher o erro.
+ * Git hooks OUTSIDE Tars: a file that exists in `core.hooksPath` but does NOT carry the sync's
+ * authorship mark (`OWNED`). It is the manual hook that `writeGitHooks` refuses to overwrite —
+ * the roadmap must FLAG IT before the owner runs sync and hits the error.
  *
- * `preparado` e' o que o sync escreveria (o alvo declarado no `[gates]` + o gemeo
- * `prepare-commit-msg`); um arquivo alheio FORA desse alvo tambem entra (hook manual vivo que
- * o sync nem tentaria tocar).
+ * `prepared` is what sync would write (the target declared in `[gates]` + the twin
+ * `prepare-commit-msg`); a foreign file OUTSIDE that target also counts (a live manual hook that
+ * sync would not even try to touch).
  */
 export function hooksAlheios(project, manifest) {
   if (!temGit(project)) return []
@@ -58,7 +58,7 @@ export function hooksAlheios(project, manifest) {
   const dir = join(project, hp)
   if (!existsSync(dir)) return []
   const alvos = new Set(GIT_HOOKS)
-  // O `prepare-commit-msg` acompanha o `commit-msg` (o par e' uma coisa so', §writeGitHooks).
+  // The `prepare-commit-msg` goes with the `commit-msg` (the pair is a single thing, §writeGitHooks).
   if (declaredGitHooks(manifest ?? {}).includes('commit-msg')) alvos.add('prepare-commit-msg')
   const out = []
   for (const hook of [...alvos].sort()) {
@@ -75,24 +75,24 @@ export function hooksAlheios(project, manifest) {
   return out
 }
 
-/** Item do roteiro: `id` estavel, `estado` (`ok`|`falta`|`aviso`) e o COMANDO que fecha. */
+/** Roadmap item: stable `id`, `estado` (`ok`|`falta`|`aviso`) and the COMMAND that closes it. */
 function item(id, titulo, estado, detalhe, comando) {
   return { id, titulo, estado, detalhe, comando }
 }
 
 /**
- * Monta o roteiro de adocao — SO' LEITURA. Cada item declara o estado atual (o que ja' existe
- * no repo) e o comando que fecha o que falta; `falta` derruba o exit code, `aviso` nao.
+ * Builds the adoption roadmap — READ-ONLY. Each item declares the current state (what already exists
+ * in the repo) and the command that closes what is missing; `falta` drops the exit code, `aviso` does not.
  *
- * A ORDEM e' a de execucao: sem o manifesto nao ha' `[gates]` para declarar, e sem o
- * `core.hooksPath` ligado os hooks no disco nunca rodam (o git engole o commit calado).
+ * The ORDER is the execution order: without the manifest there is no `[gates]` to declare, and without
+ * `core.hooksPath` enabled the hooks on disk never run (git swallows the commit silently).
  */
 export function adopt({ project } = {}) {
   const root = resolve(project ?? process.cwd())
   const { file, manifest, ilegivel } = lerManifest(root)
   const itens = []
 
-  // 1. Manifesto — a raiz de tudo: sem `.ai/tars.toml` o sync nao sabe o que puxar.
+  // 1. Manifest — the root of everything: without `.ai/tars.toml` sync does not know what to pull.
   const temManifesto = manifest !== null
   itens.push(
     item(
@@ -108,7 +108,7 @@ export function adopt({ project } = {}) {
     ),
   )
 
-  // 2. Base do catalogo — o `.ai/base/` e o que o sync copia; sem lock nao ha' versao pinada.
+  // 2. Catalog base — `.ai/base/` is what sync copies; without a lock there is no pinned version.
   const temLock = existsSync(join(root, '.ai', 'tars.lock'))
   const locked = temLock ? JSON.parse(readFileSync(join(root, '.ai', 'tars.lock'), 'utf8')).tars?.version : null
   const tars = findTarsSafely()
@@ -131,7 +131,7 @@ export function adopt({ project } = {}) {
     ),
   )
 
-  // 3. Hooks do git + core.hooksPath — declarar o gate E' pedir o hook (TARS-BUG-4).
+  // 3. Git hooks + core.hooksPath — declaring the gate IS asking for the hook (TARS-BUG-4).
   const gits = declaredGitHooks(manifest ?? {})
   const hp = hooksPathOf(root)
   const usando = hp !== null || existsSync(join(root, '.githooks'))
@@ -159,7 +159,7 @@ export function adopt({ project } = {}) {
     ),
   )
 
-  // 4. Gates locais do projeto — a politica que so' o consumidor tem (gate com `/` no nome).
+  // 4. Project-local gates — the policy only the consumer has (a gate with `/` in the name).
   const locais = Array.isArray(manifest?.gates?.local) ? manifest.gates.local : []
   itens.push(
     item(
@@ -171,8 +171,8 @@ export function adopt({ project } = {}) {
     ),
   )
 
-  // 5. Doutrinas do projeto (o par doutrina->gate->prova que o `tars doctor` cobra). A base
-  // do catalogo ja' traz as do escopo `catalogo`; o projeto declara as SUAS em `[[doctrine]]`.
+  // 5. Project doctrines (the doctrine->gate->proof pair that `tars doctor` enforces). The catalog
+  // base already brings the ones of the `catalogo` scope; the project declares ITS OWN in `[[doctrine]]`.
   const doutrinasProjeto = Array.isArray(manifest?.doctrine) ? manifest.doctrine.length : 0
   const temDoutrinas = existsSync(join(root, '.ai', 'doctrines.toml')) || doutrinasProjeto > 0
   itens.push(
@@ -187,9 +187,9 @@ export function adopt({ project } = {}) {
     ),
   )
 
-  // 5b. LINHA DE BASE dos gates (B3.3): repo pre-existente ja' tem divida; sem a base o
-  // primeiro commit reprova tudo e a saida vira o `--no-verify`. A base nomeia a divida velha
-  // e o gate so' reprova o NOVO.
+  // 5b. Baseline of the gates (B3.3): a pre-existing repo already has debt; without the baseline the
+  // first commit fails everything and the way out becomes `--no-verify`. The baseline names the old debt
+  // and the gate only fails what is NEW.
   const temLinhaBase = existsSync(join(root, '.ai', 'gates-baseline.json'))
   itens.push(
     item(
@@ -201,7 +201,7 @@ export function adopt({ project } = {}) {
     ),
   )
 
-  // 6. Cofre de segredos — so' quando o repo tem segredo; o `[secrets]` do manifesto o declara.
+  // 6. Secrets vault — only when the repo has secrets; the manifest's `[secrets]` declares it.
   const temSecrets = manifest?.secrets != null && typeof manifest.secrets === 'object'
   itens.push(
     item(
@@ -213,7 +213,7 @@ export function adopt({ project } = {}) {
     ),
   )
 
-  // 7. Memoria da camada de IA — o indice que o boot le (`.ai/memory/INDEX.md`).
+  // 7. AI-layer memory — the index that boot reads (`.ai/memory/INDEX.md`).
   const temMemoria = existsSync(join(root, '.ai', 'memory'))
   const temIndice = existsSync(join(root, '.ai', 'memory', 'INDEX.md'))
   itens.push(
@@ -226,7 +226,7 @@ export function adopt({ project } = {}) {
     ),
   )
 
-  // 8. BACKLOG e HANDOFF — o par que o metodo cobra de repo que ja' anda (novo-repo §3/§7).
+  // 8. BACKLOG and HANDOFF — the pair the method requires of a repo that is already running (novo-repo §3/§7).
   const temBacklog = existsSync(join(root, 'BACKLOG.md'))
   const temHandoff = existsSync(join(root, 'HANDOFF.md'))
   itens.push(
@@ -262,7 +262,7 @@ export function adopt({ project } = {}) {
   return { project: root, itens, falta, aviso, semMotivo, ok: falta.length === 0 && semMotivo.length === 0, hooksAlheios: alheios }
 }
 
-/** Uma linha por item: `ESTADO  id  titulo` + o detalhe e o comando abaixo. */
+/** One line per item: `ESTADO  id  titulo` + the detail and the command below. */
 export function format({ project, itens, falta, aviso, semMotivo = [] }, log = console.log) {
   log(`tars adopt — roteiro de adocao (SO' LEITURA) · ${project}`)
   const rotulo = { ok: 'OK', falta: 'FALTA', aviso: 'AVISO' }

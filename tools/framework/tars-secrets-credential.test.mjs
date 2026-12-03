@@ -1,12 +1,12 @@
-// `tars secrets git-credential` (dev.19) — o contrato do helper que o `git` chama.
+// `tars secrets git-credential` (dev.19) — the contract of the helper that `git` calls.
 //
-// O que se prova aqui, e SO' isso: o PAT sai do CACHE (nunca do `op` em tempo real), a
-// entrega e' SO' para os hosts DECLARADOS (host fora da lista = resposta vazia), `store` e
-// `erase` sao no-op (o `erase` de um 401 NAO derruba o cache) e o protocolo do git
-// (stdin `chave=valor`, stdout `username=`/`password=`) esta' respeitado.
+// What is proven here, and ONLY that: the PAT comes from the CACHE (never from `op` in real time), the
+// delivery is ONLY to the DECLARED hosts (a host outside the list = empty answer), `store` and
+// `erase` are no-op (the `erase` of a 401 does NOT drop the cache) and the git protocol
+// (stdin `chave=valor`, stdout `username=`/`password=`) is respected.
 //
-// Nada toca `~/.config` de verdade (TARS_SECRETS_DIR no tmpfs) nem o 1Password: o mapa do
-// cache entra por injecao (`mapaLeitor`), que e' exatamente a costura do modulo dono.
+// Nothing touches the real `~/.config` (TARS_SECRETS_DIR on tmpfs) nor 1Password: the cache
+// map comes in by injection (`mapaLeitor`), which is exactly the owner module's seam.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -23,10 +23,10 @@ afterEach(() => {
   for (const d of bases.splice(0)) fs.rmSync(d, { recursive: true, force: true })
 })
 
-/** Config resolvida no tmpfs do teste — `lerConfig` valida source/refs como em producao. */
+/** Config resolved on the test tmpfs — `lerConfig` validates source/refs as in production. */
 const cfgDe = (secrets, dir) => lerConfig(secrets, { project: dir, env: { ...process.env, TARS_SECRETS_DIR: path.dirname(dir) } })
 
-/** Cria o cache (o arquivo precisa EXISTIR: o helper recusa cache ausente). */
+/** Creates the cache (the file must EXIST: the helper refuses a missing cache). */
 function comCache(dir, { git_credential = 'GITHUB_PAT', git_hosts = 'github.com' } = {}) {
   const cfg = cfgDe({ key_scope: 'project', source: 'automation', age_key_ref: 'op://tars/age/ref', git_credential, git_hosts }, dir)
   fs.mkdirSync(path.dirname(cfg.cache_file), { recursive: true })
@@ -102,7 +102,7 @@ describe('git-credential — protocolo do git', () => {
   it('nome de chave invalido e recusado SEM ecoar o valor', () => {
     const invalido = 'op://cofre/item/pat-no-lugar-errado'
     const cfg = comCache(tmp(), { git_credential: invalido, git_hosts: 'github.com' })
-    // A mensagem NAO pode conter o valor do campo — so' a regra, nunca o conteudo.
+    // The message must NOT contain the field value — only the rule, never the content.
     let msg = ''
     try {
       respostaCredential(cfg, 'host=github.com\n', { mapaLeitor: leitor({}) })
@@ -119,7 +119,7 @@ describe('git-credential — store/erase sao no-op', () => {
     const dir = tmp()
     const cfg = comCache(dir)
     const antes = fs.readFileSync(cfg.cache_file, 'utf8')
-    // O despacho do subcomando: nao ha valor nenhum a gravar; o contrato e' sair 0 sem tocar.
+    // The subcommand dispatch: there is no value to write; the contract is exit 0 without touching.
     for (const verbo of ['store', 'erase']) {
       const r = run({ sub: 'git-credential', rest: [verbo], cfg })
       expect(r.status).toBe(0)

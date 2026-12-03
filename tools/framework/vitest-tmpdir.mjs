@@ -1,10 +1,10 @@
-// TMPDIR proprio por rodada da suite: os workers herdam o ambiente, entao todo os.tmpdir() dos
-// testes cai aqui, e o teardown apaga tudo de uma vez (ver vitest.config.mjs).
+// Own TMPDIR per suite run: workers inherit the environment, so every os.tmpdir() of the
+// tests lands here, and teardown deletes it all at once (see vitest.config.mjs).
 import { chmodSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-// Alguns testes deixam arquivo sem permissao de escrita; sem isto o rm falha no meio.
+// Some tests leave files without write permission; without this the rm fails halfway.
 function liberaEscrita(dir) {
   for (const nome of readdirSync(dir)) {
     const p = join(dir, nome)

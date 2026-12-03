@@ -5,9 +5,9 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { aplicarBase, baseDoGate, chaveDe, hashTrecho } from '../../.ai/gates/lib-baseline.mjs'
 
-// O aplicador da linha de base: o gate reprova so' o NOVO. Prova-se pelos quatro casos que
-// importam — sem base tudo reprova; com base o adotado isenta; o trecho mudou e volta a
-// cobrar; e o fail-closed (base ilegivel NAO isenta).
+// The baseline applier: the gate only fails what is NEW. It is proven by the four cases that
+// matter — without a baseline everything fails; with a baseline the adopted part is exempt; the snippet changed and is charged
+// again; and fail-closed (an unreadable baseline does NOT exempt).
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 let dir

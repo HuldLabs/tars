@@ -1,15 +1,15 @@
-// Saude das releases do PROJETO (dev.23): o formato que o ecossistema espera, cobrado pelo
-// `tars doctor` — o mesmo que a Release do proprio Tars segue.
+// Health of the PROJECT's releases (dev.23): the format the ecosystem expects, enforced by
+// `tars doctor` — the same one Tars' own Release follows.
 //
-// So' vale DEPOIS da primeira release (tag `v*`): repo que ainda nao publicou nao reprova por
-// isso (o dono, 14/10). Com release, cobra:
-//   - CHANGELOG.md existe;
-//   - todo cabecalho `## ` e' so' a versao (`## 0.0.1-dev.3`): data ou texto no titulo fazia o
-//     `release-notes` juntar secoes caladas (Endurance, 14/10);
-//   - a ULTIMA tag tem a sua secao (o Kipp publicou `v0.0.2` com o CHANGELOG em `dev.1`);
-//   - a secao da ultima tag tem as 4 subsecoes (versionamento-de-extracao.md);
-//   - o topo do CHANGELOG nao esta' ATRAS da ultima tag.
-// Fonte: as tags do git local — agnostico de forge (GitHub, Forgejo), sem rede.
+// Only applies AFTER the first release (`v*` tag): a repo that has not published yet does not fail for
+// that (the owner, 14/10). With a release, it enforces:
+//   - CHANGELOG.md exists;
+//   - every `## ` header is only the version (`## 0.0.1-dev.3`): a date or text in the title made
+//     `release-notes` merge sections silently (Endurance, 14/10);
+//   - the LAST tag has its section (Kipp published `v0.0.2` with the CHANGELOG at `dev.1`);
+//   - the last tag's section has the 4 subsections (versionamento-de-extracao.md);
+//   - the top of the CHANGELOG is not BEHIND the last tag.
+// Source: the local git tags — forge-agnostic (GitHub, Forgejo), no network.
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -19,9 +19,9 @@ export const SUBSECOES = ['### O que mudou', '### Por que', '### Arquivos impact
 const CABECALHO_OK = /^##\s+\d+\.\d+\.\d+(?:-dev\.\d+)?\s*$/
 
 /**
- * A versao do PROJETO: `package.json` > `pyproject.toml` ([project]/[tool.poetry]) > `VERSION` na
- * raiz (repo sem stack, ex.: o Endurance). `.ai/VERSION` NAO conta: e' a versao do catalogo do
- * Tars (versionamento-de-extracao.md), e no consumidor costuma ser sobra do esquema antigo.
+ * The PROJECT version: `package.json` > `pyproject.toml` ([project]/[tool.poetry]) > `VERSION` at
+ * the root (a repo without a stack, e.g.: Endurance). `.ai/VERSION` does NOT count: it is the Tars catalog
+ * version (versionamento-de-extracao.md), and in the consumer it is usually a leftover from the old scheme.
  */
 export function versaoDoProjeto(project) {
   const pkg = join(project, 'package.json')
@@ -48,7 +48,7 @@ export function tagsDoGit(project) {
   return r.status === 0 ? r.stdout.split('\n').map((t) => t.trim()).filter((t) => t && !/-rc\.\d+$/.test(t)) : []
 }
 
-/** `{ ativo, ultima, linhas: [{nome, ok, detalhe}] }`; sem release, `ativo: false` e nada a cobrar. */
+/** `{ ativo, ultima, linhas: [{nome, ok, detalhe}] }`; without a release, `ativo: false` and nothing to enforce. */
 export function releaseHealth(project, { tags = tagsDoGit(project) } = {}) {
   const versoes = tags.map((t) => t.replace(/^v/, '')).filter((v) => versionKey(v) !== null)
   if (!versoes.length) return { ativo: false, ultima: null, linhas: [] }
@@ -74,8 +74,8 @@ export function releaseHealth(project, { tags = tagsDoGit(project) } = {}) {
     const faltam = SUBSECOES.filter((s) => !secao.corpo.includes(s))
     add('subsecoes', !faltam.length, faltam.length ? `secao ${ultima} sem: ${faltam.join(', ')}` : 'as 4 subsecoes')
   }
-  // A fonte da versao tem de existir e bater com o topo do CHANGELOG (Endurance, 14/10: a versao
-  // vivia so' na tag e no CHANGELOG, e nada acusava).
+  // The version source must exist and match the top of the CHANGELOG (Endurance, 14/10: the version
+  // lived only in the tag and in the CHANGELOG, and nothing flagged it).
   const fonte = versaoDoProjeto(project)
   const bate = fonte.versao && fonte.versao === blocos[0]?.version
   add(

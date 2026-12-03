@@ -1,29 +1,29 @@
 #!/usr/bin/env node
-// `tars hooks <hook>` — o MOTOR de gates (docs/TARS.md §Modelo, fatia 4).
+// `tars hooks <hook>` — the gates ENGINE (docs/TARS.md §Modelo, slice 4).
 //
-// Le `[gates]` do `.ai/tars.toml` do projeto consumidor e roda, NA ORDEM DECLARADA, os
-// gates da base (`.ai/base/gates/<nome>/`) e os LOCAIS (caminho do projeto). Para no
-// primeiro que falhar (rc != 0), imprime a saida dele e sai != 0. Gate declarado e AUSENTE
-// = falha RUIDOSA (um gate que some nao pode virar um commit que passa).
+// Reads `[gates]` from the consumer project's `.ai/tars.toml` and runs, IN THE DECLARED ORDER, the
+// base gates (`.ai/base/gates/<nome>/`) and the LOCAL ones (project path). It stops at the
+// first that fails (rc != 0), prints its output and exits != 0. A declared gate that is ABSENT
+// = a LOUD failure (a gate that vanishes cannot become a commit that passes).
 //
-// PORQUE BASE PRIMEIRO: a base e' o piso comum (mensagem, segredo, add amplo) e barato; o
-// local e' a politica do projeto, que pode ser caro. `local` no manifesto so' roda nos
-// hooks `local` e `pre-commit` — no `pre-push` ele fica de fora de proposito: o pre-push e'
-// o portao CARO (a arvore inteira) e o segtools nao repete o gate local ali.
+// WHY BASE FIRST: the base is the common floor (message, secret, broad add) and cheap; the
+// local one is the project policy, which can be expensive. `local` in the manifest only runs in the
+// `local` and `pre-commit` hooks — in `pre-push` it stays out on purpose: pre-push is
+// the EXPENSIVE gate (the whole tree) and segtools does not repeat the local gate there.
 //
-// Uso:
-//   node <tars>/tools/framework/tars-hooks.mjs <hook> [args do hook...]
-//   TARS_PROJECT=<dir>  raiz do projeto consumidor (default: sobe do cwd ate' achar .ai/)
+// Usage:
+//   node <tars>/tools/framework/tars-hooks.mjs <hook> [hook args...]
+//   TARS_PROJECT=<dir>  consumer project root (default: climbs from cwd until it finds .ai/)
 //
-// O que o gate recebe: os argumentos do hook como estao (ex.: o arquivo da mensagem no
-// `commit-msg`, §1 do `.githooks/` do segtools), `TARS_PROJECT` no ambiente, `TARS_GATE`
-// com o nome, `TARS_GATE_PARAMS` com o JSON de `[gates.params.<nome>]` do manifesto e
-// `TARS_ACTOR` ('agent'|'human') — quem escreve o commit, decidido UMA vez aqui
+// What the gate receives: the hook arguments as they are (e.g.: the message file in
+// `commit-msg`, §1 of segtools' `.githooks/`), `TARS_PROJECT` in the environment, `TARS_GATE`
+// with the name, `TARS_GATE_PARAMS` with the JSON of the manifest's `[gates.params.<nome>]` and
+// `TARS_ACTOR` ('agent'|'human') — who writes the commit, decided ONCE here
 // (`tars-actor.mjs`).
 //
-// GATE CONDICIONAL (dev.8): `[gates.params.<nome>.when]` no manifesto, ex. `actor = "agent"`,
-// faz o gate rodar SO' quando o contexto casa; fora disso ele e' pulado COM LOG (nunca em
-// silencio). Sem `[gates.params.<nome>.when]` o gate roda como sempre.
+// CONDITIONAL GATE (dev.8): `[gates.params.<nome>.when]` in the manifest, e.g. `actor = "agent"`,
+// makes the gate run ONLY when the context matches; outside that it is skipped WITH LOG (never in
+// silence). Without `[gates.params.<nome>.when]` the gate runs as always.
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -35,7 +35,7 @@ import { jsRuntime } from './tars-runtime.mjs'
 export const HERE = dirname(fileURLToPath(import.meta.url))
 export const BASE = 'base'
 
-/** Sobe do `start` ate' achar o `.ai/tars.toml` do projeto consumidor. */
+/** Climbs from `start` until it finds the consumer project's `.ai/tars.toml`. */
 export function findProject(start = process.cwd()) {
   for (let dir = resolve(start); ; dir = dirname(dir)) {
     const file = join(dir, '.ai', 'tars.toml')
@@ -45,24 +45,24 @@ export function findProject(start = process.cwd()) {
 }
 
 /**
- * O que sobrou para rodar, na ordem declarada: base primeiro, depois local. Um item com `/`
- * e' caminho do PROJETO (gate local); nome simples e' item do catalogo. Gate local listado em
- * `pre-commit` fica de fora do `pre-push` (o portao caro).
+ * What is left to run, in the declared order: base first, then local. An item with `/`
+ * is a PROJECT path (local gate); a simple name is a catalog item. A local gate listed in
+ * `pre-commit` stays out of `pre-push` (the expensive gate).
  */
 export function planGates(manifest, alvo) {
-  // `prepare-commit-msg` e' o GEMEO do `commit-msg`: nao tem lista propria no manifesto — ele
-  // roda os MESMOS gates do `commit-msg`, mas no passo `--inject` (o emoji entra antes de a
-  // mensagem ser validada). Sem manifesto proprio, o par fica uma coisa so' (R3).
+  // `prepare-commit-msg` is the TWIN of `commit-msg`: it has no list of its own in the manifest — it
+  // runs the SAME gates as `commit-msg`, but in the `--inject` step (the emoji goes in before the
+  // message is validated). Without its own manifest, the pair stays a single thing (R3).
   if (alvo === 'prepare-commit-msg') alvo = 'commit-msg'
   if (!HOOKS.includes(alvo)) throw new Error(`hook desconhecido: '${alvo}' (use ${HOOKS.join(', ')})`)
-  // `gates.params` e' configuracao, nao lista de gates: fora da varredura.
+  // `gates.params` is configuration, not a gate list: out of the scan.
   const listas = (nome) => (Array.isArray(manifest.gates?.[nome]) ? manifest.gates[nome] : [])
   const base = HOOKS.filter((h) => h === alvo && h !== 'local').flatMap((h) =>
     // An item with `/` is a gate of the project and runs in the hook that lists it; it was dropped in silence (B1, TARS-BUG-30).
     listas(h).map((g) => (g.includes('/') ? { nome: g, origem: 'local', caminho: g } : { nome: g, origem: 'base' })),
   )
-  // No `local` os nomes simples sao aceitos por simetria (um gate local pode ser bare);
-  // nos outros hooks, item bare em `local` nao existe no `.ai/base/` e seria fantasma.
+  // In `local`, simple names are accepted for symmetry (a local gate may be bare);
+  // in the other hooks, a bare item in `local` does not exist in `.ai/base/` and would be a phantom.
   const doLocal = (alvo === 'pre-commit' ? ['local'] : []).flatMap((h) =>
     listas(h).filter((g) => g.includes('/')).map((nome) => ({ nome, origem: 'local', caminho: nome })),
   )
@@ -71,39 +71,39 @@ export function planGates(manifest, alvo) {
 }
 
 /**
- * O projeto E' o catalogo (o Tars consumindo a si mesmo, modo `self` do sync): o `.ai/VERSION`
- * marca a raiz do Tars. Aqui a base nao e' `.ai/base/` — ela E' o proprio `.ai/` (copiar
- * `.ai/gates/` para `.ai/base/` seria a duplicacao que a R3 proibe).
+ * The project IS the catalog (Tars consuming itself, sync's `self` mode): `.ai/VERSION`
+ * marks the Tars root. Here the base is not `.ai/base/` — it IS `.ai/` itself (copying
+ * `.ai/gates/` to `.ai/base/` would be the duplication R3 forbids).
  */
 export function isCatalog(project) {
-  // O consumidor tambem pode ter `.ai/VERSION` (o segtools tem, heranca de quando o Tars nasceu dele):
-  // so' e' catalogo quem tem a VERSION e NAO tem o `tars.lock` — todo consumidor sincronizado tem o lock.
+  // The consumer may also have `.ai/VERSION` (segtools does, an inheritance from when Tars was born from it):
+  // only whoever has the VERSION and does NOT have `tars.lock` is the catalog — every synced consumer has the lock.
   return existsSync(join(project, '.ai', 'VERSION')) && !existsSync(join(project, '.ai', 'tars.lock'))
 }
 
-/** Onde o gate mora: base no `.ai/base/gates/<nome>/` (ou `.ai/gates/` no catalogo), local no projeto. */
+/** Where the gate lives: base in `.ai/base/gates/<nome>/` (or `.ai/gates/` in the catalog), local in the project. */
 export function target(project, hook, item) {
   if (item.origem === 'local') return join(project, item.caminho)
   const base = isCatalog(project) ? join(project, '.ai', 'gates') : join(project, '.ai', BASE, 'gates')
   return join(base, item.nome)
 }
 
-/** Comando do gate: pasta => o `gate.mjs` dela (ou o unico `.mjs`/`.sh`); arquivo => ele mesmo.
- *  O runtime JS vem do resolvedor UNICO (`tars-runtime.mjs`): no binario compilado o
- *  `process.execPath` e' o proprio `tars`, nao um runtime — montar o comando com ele fazia o
- *  binario engolir o caminho do gate como argumento e sair 0 (Incident: gate calado). */
+/** Gate command: folder => its `gate.mjs` (or the single `.mjs`/`.sh`); file => itself.
+ *  The JS runtime comes from the SINGLE resolver (`tars-runtime.mjs`): in the compiled binary
+ *  `process.execPath` is `tars` itself, not a runtime — building the command with it made the
+ *  binary swallow the gate path as an argument and exit 0 (Incident: silent gate). */
 export function command(dir, hook, runtime) {
   const js = (alvo) => [runtime.cmd, alvo]
   if (!statSync(dir).isFile()) {
-    // `prepare-commit-msg`: o passo e' o `--inject` do validador (injeta o emoji do tipo),
-    // nao o `gate.mjs` que so' VALIDA. O validador viaja junto do gate (item de catalogo = pasta).
+    // `prepare-commit-msg`: the step is the validator's `--inject` (injects the type emoji),
+    // not the `gate.mjs` that only VALIDATES. The validator travels with the gate (catalog item = folder).
     if (hook === 'prepare-commit-msg') {
       const inject = join(dir, 'validate-commit.mjs')
       if (existsSync(inject)) return [...js(inject), '--inject']
     }
     const gate = join(dir, 'gate.mjs')
     if (existsSync(gate)) return js(gate)
-    // Gate com ponta de comando homonima (`no-add-all/no-add-all.mjs`, BUG-16).
+    // Gate with a same-named command tip (`no-add-all/no-add-all.mjs`, BUG-16).
     const homonimo = join(dir, `${basename(dir)}.mjs`)
     if (existsSync(homonimo)) return js(homonimo)
     return null
@@ -113,23 +113,23 @@ export function command(dir, hook, runtime) {
   return null
 }
 
-/** A mensagem do commit: o git passa o arquivo dela em `$1` do hook. Ilegivel = sem msg. */
+/** The commit message: git passes its file in the hook's `$1`. Unreadable = no msg. */
 function mensagemDoHook(hook, args) {
   const arquivo = hook === 'commit-msg' ? args[0] : null
   return arquivo && existsSync(arquivo) ? readFileSync(arquivo, 'utf8') : ''
 }
 
 /**
- * Roda o hook inteiro. Devolve {ok, rodados, falhou}; o CLI traduz para o exit code.
- * `log`/`err` sao injetaveis para o teste (a saida de cada gate vai para o terminal, herdada).
- * `env` e' o ambiente de quem chama (default: o do processo) — e' ele que diz se quem
- * escreve e' o AGENTE ou o humano, e vai junto para o gate.
+ * Runs the whole hook. Returns {ok, rodados, falhou}; the CLI translates it to the exit code.
+ * `log`/`err` are injectable for the test (each gate's output goes to the terminal, inherited).
+ * `env` is the caller's environment (default: the process's) — it is what says whether whoever
+ * writes is the AGENT or the human, and it goes along to the gate.
  */
 export function runHooks({ hook, manifest, project, args = [], log = console.log, err = console.error, spawn = spawnSync, env = process.env } = {}) {
   const rodados = []
-  // O contexto do `when`: quem chamou (env) + a mensagem (o arquivo do `$1` no commit-msg).
-  // O ator e' resolvido UMA vez (R3) e viaja no env do gate — o gate nao recalcula o que o
-  // motor ja' sabe, e um `lesson = "agent"` no manifesto julga pelo MESMO ator.
+  // The `when` context: who called (env) + the message (the `$1` file in commit-msg).
+  // The actor is resolved ONCE (R3) and travels in the gate's env — the gate does not recompute what the
+  // engine already knows, and a `lesson = "agent"` in the manifest judges by the SAME actor.
   const ctx = { env, msg: mensagemDoHook(hook, args) }
   ctx.actor = actor(ctx)
   // An agent commits only as the declared bot: a worker's `git config user.email` in a worktree changes every worktree
@@ -143,8 +143,8 @@ export function runHooks({ hook, manifest, project, args = [], log = console.log
       return { ok: false, rodados, falhou: { nome: 'identity', motivo: 'author' } }
     }
   }
-  // O runtime dos gates `.mjs` e' resolvido UMA vez (R3) e passado a quem monta o comando.
-  // Sem runtime NENHUM, falha antes de tocar qualquer gate: um "ok" aqui seria o gate calado.
+  // The runtime of the `.mjs` gates is resolved ONCE (R3) and passed to whoever builds the command.
+  // With NO runtime, it fails before touching any gate: an "ok" here would be the silent gate.
   const runtime = jsRuntime()
   if (!runtime) {
     const nome = planGates(manifest, hook).find((g) => g.origem === 'base')?.nome ?? hook
@@ -163,9 +163,9 @@ export function runHooks({ hook, manifest, project, args = [], log = console.log
       return { ok: false, rodados, falhou: { nome: item.nome, motivo: 'sem-exec' } }
     }
     const params = manifest.gates?.params?.[item.nome] ?? {}
-    // `when` no manifesto = gate CONDICIONAL ao contexto (ex.: `actor = "agent"`). Nao casa:
-    // PULA, dizendo o motivo — pular calado seria o gate que some, so' que de proposito.
-    // Sem `when`, `avalia` devolve true e o comportamento e' o de sempre.
+    // `when` in the manifest = gate CONDITIONAL on the context (e.g.: `actor = "agent"`). No match:
+    // SKIP, saying the reason — skipping silently would be the gate that vanishes, only on purpose.
+    // Without `when`, `avalia` returns true and the behavior is as always.
     if (!avalia(params.when, ctx)) {
       log(`gate ${item.nome}: pulado (when ${descreveWhen(params.when)})`)
       continue
@@ -190,11 +190,11 @@ export function runHooks({ hook, manifest, project, args = [], log = console.log
 }
 
 // --- CLI -------------------------------------------------------------------
-// `TARS_AS_MODULE` desliga o auto-run quando o `tars.mjs` importa o modulo no modo
-// `bun build --compile` (la o import.meta.url de todo modulo embutido vira o do entrypoint).
-// `TARS_GATE` marca o gate rodado pelo `command()`: la o `argv[1]` e' o do GATE (ex.:
-// `.ai/gates/gitleaks/gate.mjs`), nao o nosso — sem esta exclusao a guarda dispara no gate
-// e o nosso CLI engole os argumentos dele.
+// `TARS_AS_MODULE` turns off auto-run when `tars.mjs` imports the module in
+// `bun build --compile` mode (there the import.meta.url of every embedded module becomes the entrypoint's).
+// `TARS_GATE` marks the gate run by `command()`: there `argv[1]` is the GATE's (e.g.:
+// `.ai/gates/gitleaks/gate.mjs`), not ours — without this exclusion the guard fires in the gate
+// and our CLI swallows its arguments.
 if (!process.env.TARS_AS_MODULE && !process.env.TARS_GATE && process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
   const [hook, ...args] = process.argv.slice(2)
   if (!hook) {
@@ -202,8 +202,8 @@ if (!process.env.TARS_AS_MODULE && !process.env.TARS_GATE && process.argv[1] && 
     process.exit(2)
   }
   try {
-    // TARS_PROJECT aponta a raiz do projeto; o diretorio `.ai/` entra por atalho (quem escreve
-    // o corpo do hook tem o `.ai` a mao via `$(git rev-parse --show-toplevel)/.ai`).
+    // TARS_PROJECT points to the project root; the `.ai/` directory comes in as a shortcut (whoever writes
+    // the hook body has `.ai` at hand via `$(git rev-parse --show-toplevel)/.ai`).
     let start = process.env.TARS_PROJECT ?? process.cwd()
     if (existsSync(join(start, 'tars.toml'))) start = dirname(start)
     const found = findProject(start)
