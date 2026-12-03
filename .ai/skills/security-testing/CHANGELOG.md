@@ -14,6 +14,37 @@ without absolute cap; renew×logout race with unchecked UPDATE; critical advisor
 dependency; weak/breached password and flat lockout; JWT outliving logout), row 4 extended
 (XFF also poisons session/audit trail), and the **composition rule** (rank combined rows).
 First application: SELD/IAM, 2026-11-08 — row 11 LIVE (better-auth 1.7.5), fixed to 1.7.18.
+## 2026-11-28 (22nd round) - Pass B for OIDC/Bearer products, vertical escalation, own-positive rule
+
+**Incident.** HuldLabs own-stack audit (kerr `docs/security/huldlabs-audit-2026-11-28.md`,
+lessons in `docs/security/huldlabs-lessons.md`). Live Pass B with two self-owned accounts and
+tenants found: an empty ordinary tenant reading other tenants' competitive data through
+"global" routes with no owner parameter; the platform admin accepting any account; platform
+logic readable while its writes were guarded; an internal HMAC seal replayable across sessions;
+logout not revoking the product token (900 s); lockout acting as an account-existence oracle;
+RLS enabled, not forced, app connecting as table owner; `CONNECT` to PUBLIC on every database.
+The first ladder run was **invalid** (slugs sent to UUID routes; `{}` bodies stopped at `422`) and
+looked clean — the method had no rule against it.
+
+**Change.**
+- New module `modules/vertical-escalation.md` (admin host, platform reads/writes, modes,
+  impersonation, seals, staff allowlists) + `SKILL.md` §8 row.
+- `authz-idor`: Bearer/OpenAPI ladder — every identifier form, schema-valid bodies, own-positive
+  score per route, foreign-marker body scan, global-data and resolver blind spots.
+- `auth-identity` §How 6–9: lockout oracle, live revocation, session-listing token, audience
+  confusion, `__Secure-__Host-` cookie name.
+- `ci-gates`: mismatched (role the test assumes ≠ runtime role) and vacuous (green under mutation)
+  examples.
+- `service-hardening-antipatterns` #7–#9: non-forced RLS + owner role, `CONNECT` to PUBLIC,
+  unbound internal seal.
+- `RUNBOOK`: steps 6b/6c, Pass B recipe for token-based products, two new definition-of-done rules
+  (own-positive coverage reported; every claimed gate mutated once).
+- New tools `tools/method/pentest/oidc-passb/` (parametrized by env; no host or credential baked in).
+- `HARDENING-PLAYBOOK.md` §3.2: revocation item now has a runnable step.
+
+**Promotion.** Anti-patterns #1 (app as DB owner/superuser) and #6 (timing enumeration) seen in a
+second independent engagement → they are now graduation-ready for `hardening-baseline` (#20 and #6
+already carry the controls; the anti-pattern rows stay as the negative test).
 
 ## 2026-09-27 (21st round) - Command injection in the secrets wrapper (own tooling)
 
@@ -130,6 +161,7 @@ fix" into a one-command step.
 
 **Incident.** The QVE Financeiro engagement (`apps/qve-financeiro`, `docs/security/qve-financeiro-lessons.md`)
 swept all 94 actions of a single-dispatcher PHP API as one role. Classifying by **status code** was <!-- tars:runtime-ok — PHP é o alvo auditado, não runtime do catálogo -->
+swept all 94 actions of a single-dispatcher PHP API as one role. Classifying by **status code** was <!-- tars:runtime-ok — nome do alvo auditado em prosa, não runtime exigido -->
 wrong: `adminAtivar`/`adminDefinirVitalicio`/`getSaasMetrics` answered **HTTP 200 with
 `{"error":"Acesso negado"}`** while `updateUser`/`getUsers`/`savePlanejamentoDRE` answered a real
 `403`. A status-only sweep reads all four as "ok". The inverse also appeared: `trocarPlano` returned

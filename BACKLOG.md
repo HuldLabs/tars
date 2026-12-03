@@ -20,6 +20,7 @@
 | END-SYNC-2 | **`tars sync` não apaga guards removidos de `.ai/base`** | fixed (dev.19, fa4a693; conferido 14/10: teste "sync e' SIMETRICO") | o guard sai da fonte e fica vivo no consumidor; reportado pelo coord Endurance (14/10) |
 | END-SYNC-3 | **`.githooks` só é gerado se a pasta existir — e o `init` não avisa** | fixed (dev.19, db15075; conferido 14/10: "declarar gate de hook git BASTA" e "init AVISA") | consumidor novo fica sem hook e não sabe; reportado pelo coord Endurance (14/10) |
 | END-CLI-1 | **`tars identity` não existe** — bloqueia a v0.1.0 do Endurance | fixed | `tars identity` existe desde a dev.19 (show/verify/provision/revoke/sign-setup); item vencido, conferido em 14/10 |
+| COMMIT-MSG-NO-INCIDENT | **`commit-msg` oferece o escape `No-Incident:` e o recusa sempre** | fixed (branch `contrib/nutrelu/commit-msg-no-incident`) | reportado pelo nutrelu (21/11/2026). Reprodução: `🐛 fix(x): wording` com corpo `No-Incident: wording review, no behavior change.` + `No-Test: ...` → `validate-commit.mjs --validate` sai 1 com "exige o Incident em 4 campos", embora o GATE.md e a própria mensagem aceitem `No-Incident: <motivo>`. Causa: o ramo `kind === 'incident'` nunca lia `temNo`. Correção: sai cedo com `No-Incident` válido e sem bloco; teste em `tools/framework/tars-gates.test.mjs` |
 | SYNC-PRE-TOOL | **`tars sync` sobrescreve `hooks.PreToolUse` e derruba hook posto à mão** | fixed (dev.28) | achado 14/10 ao rodar o sync do próprio catálogo: o `prod-guard` está no PreToolUse do `.claude/settings.json` (não é `[tars].guards`), e o sync reescreve o evento só com os guards declarados — o hook do gate some calado. Não é desta fatia (pré-existente no HEAD); reprodução: `tars sync --tars . --project .` → `git diff .claude/settings.json` mostra o prod-guard removido. Correção provável: preservar entradas de PreToolUse cujo comando o sync não gerencia (posse por `OWNED`/caminho). |
 | TEST-MUTA-REPO | **A suíte completa (`vitest run`) reescreve o `.claude/settings.json` do próprio repo** | fixed (dev.28) | achado 14/10 no ensaio da dev.27: depois do `vitest run` o PreToolUse perde o `prod-guard` (mesma causa do SYNC-PRE-TOOL); teste não pode mexer na árvore real |
 | TARS-SELF-1 | **`tars sync --upgrade` do binário, no repo do Tars, não detecta o modo `self`** | fixed (dev.28) | achado 14/10 ao fazer o Tars receber a dev.27 primeiro: criou `.ai/base/` e `.ai/tars.lock`, tratou o repo como consumidor e tirou o `prod-guard` do PreToolUse (revertido à mão). Enquanto não corrigir, o passo "o repo primeiro" de `release.md` §6 é **só o `self-update`** no Tars |
@@ -103,6 +104,8 @@ INIT-SKILL é a primeira rota dele, a da adoção. Desenhar os dois juntos, para
   que gera o boot dos consumidores; e conferir se os gates de `commit-msg` exigem campos em português (`origem`,
   `hipoteses`) e passam a aceitar os equivalentes em inglês. Pronto = doutrina emendada, `tars sync` levando a
   regra, consumidores avisados no CHANGELOG.
+| LEDGER-EN | **Schema do incident-ledger em inglês** | nao-refinado | as chaves (`classe`, `destino`, `contorno`, `fonte`, `ambiente`…) estão em português, contra a regra do dono de identificador em inglês (20/11); migrar com leitura das duas formas por um ciclo. Mesmo caso: as chaves do bloco `Lesson:` exigido pelo gate de commit (`erro`, `porque`, `causa raiz`, `origem`, `hipoteses`, `correcao`, `propagacao`) e o texto dele, que vai para o histórico e por isso é inglês. Pedido do nutrelu (21/11), que adicionou `contorno` no padrão atual |
+| DOC-GATES | **Gates da doutrina de documentação** | nao-refinado | (a) ADR `aceito` sem seção `## Confirmação` reprova; (b) código de produto que importa `docs/engineering/spikes/` reprova; (c) `tars doctor` aceita `docs/engineering/adr/` além de `docs/adr/`. Origem: `onde-mora-a-documentacao.md` (nutrelu, 21/11) |
 
 ## Metodologias do ecossistema (pedido do dono, 14/10)
 
@@ -126,6 +129,23 @@ A doutrina `release` (`.ai/governance/release.md`) é a primeira. Faltam, no mes
   Fonte: SELD ADR-0002 §7.4.
 
 ## Bugs reportados por consumidores
+
+### Reportados 27/11 (kerr)
+- **[BUG] guarda de produção barra o compose de dev local e até um `grep` do texto** — repo: `kerr` (e `seld`);
+  data: 27/11/2026. Reprodução: (1) `cd ~/projects/seld && docker compose -f deploy/dev/compose.yaml up -d --build`
+  → `block-destructive-commands.sh` e o hook 5 barram com "muda producao", embora o alvo seja o container local
+  `seld-auth-dev`; (2) um comando só de leitura que contém o texto `docker compose up/down` dentro de um `grep`
+  também é barrado. Esperado: compose cujo `-f` aponta para `deploy/dev/`, `*.dev.yaml` ou projeto `*-dev` passa
+  sem ordem (dev local não é produção); o casamento olha o comando executado, não texto dentro de argumento de
+  `grep`/`echo`. Obtido: todo `compose up` exige `TARS_PROD_ORDER`, o que força pedir ordem ao dono para dev local
+  (o dono reclamou em 27/11: "não é mudança em produção! estamos em dev local!"). Contorno: `TARS_PROD_ORDER` na
+  linha, com a ordem do dono. Correção: lista de alvos de dev no guarda, com teste que libera `deploy/dev/` e
+  continua barrando o compose de produção.
+- **[BUG] `block-secret-dump` barra arquivo de template sem valor** — repo: `kerr`; data: 27/11/2026. Reprodução:
+  `mv x.env x.tpl` ou um `.sh` cujo heredoc contém `--env-file` de um arquivo só com a referência `op://…` é barrado
+  como "imprime o valor de um arquivo de segredo", e o `mv` nem acontece. Esperado: barrar só leitura/impressão do
+  conteúdo (`cat`, `less`, `head`), não `mv` nem a passagem de `--env-file` ao `op run`. Contorno: escrever os
+  arquivos pela ferramenta Write.
 
 ### Reportados 27/11 (gett)
 - **[BUG] `tars catalog` não avalia `rules`, `memory` nem `contracts`** — repo: `gett`; data: 27/11/2026; versão:
@@ -192,7 +212,7 @@ A doutrina `release` (`.ai/governance/release.md`) é a primeira. Faltam, no mes
   `tests/test_mcp_smoke.py` roda `uv run --with "mcp[cli]"`, que sincroniza o `.venv` de todos durante o
   gate → vermelho NOVO falso (3x) e o ambiente do checkout rebaixado (certifi/otel). Fazer: o gate roda com
   `UV_NO_SYNC=1` (ou `--no-sync`) e falha alto se o `.venv` não bate com o lock da árvore commitada.
-
+- [ ] **no-foreign-runtime barra prosa antiga em arquivo tocado** (segtools/kerr, 28/11/2026). Reprodução: editar qualquer linha de `.ai/skills/security-testing/CHANGELOG.md` e commitar; o gate aponta a palavra `php` da 12ª rodada (nome do alvo auditado) e o `uv run pytest` de exemplo em `modules/ci-gates.md`, que já estavam na main. Contorno temporário: marcadores `tars:runtime-ok` nas três linhas (dívida nomeada). Correção esperada: o gate ignorar prosa e blocos de exemplo em `.md` de skill, ou olhar só as linhas do diff.
 ### Fila da dev.23 (14/10)
 - **[BUG] CHANGELOG com data no título engole seções** (Endurance): `## 0.0.1-dev.2 — 13/10/2026` não é reconhecido como cabeçalho, e o `release-notes` junta a dev.2 e a dev.1 dentro da dev.3, sem avisar (fere a R4). Fazer: aceitar sufixo após a versão **e** falhar alto se uma linha `## ` não for parseável.
 - **`release-notes` para imagem/artefato OCI** (Endurance): a verificação diz "binário provado na sua libc" (o endurance troca com `sed`, frágil) e o `--image` diz "binário em /<bin>", que não serve para imagem base. Fazer: `--kind bin|image` (ou `--verify`/`--image-note`) com o texto de cada caso.
@@ -248,3 +268,12 @@ Regra do dono (11/10, `.ai/rules/principles.md`): bug do Tars reportado por um c
 | TARS-BUG-22 | Kerr (coord) | 2026-11-01 | **fixed (lote dev.29)**  `tars secrets token set` e `refresh` escondem o stderr do `op`: "op whoami recusou" era `mkdir ~/.config/op: permission denied`, e "referencia nao resolveu" não nomeia a referência nem o erro. Devem repassar a causa, sem valor. |
 | TARS-BUG-21 | Kerr (dono) | 2026-11-01 | **fixed (lote dev.29)**  `block-secret-dump` barra comando que cita template de referências (`*.tpl`), que por contrato só tem `op://`, sem valor: deve distinguir template de refs de arquivo de segredo. |
 | TARS-BUG-20 | Kerr (coord) | 2026-11-01 | **fixed (lote dev.29)**  `tars identity provision` grava a chave com CRLF (como vem do cofre) e sem normalizar: `ssh-keygen -y` falha com `error in libcrypto` e `sign-setup` aponta para `.pub` inexistente, sem falhar alto. `verify` acusa só "cofre indisponivel?". Sem campo no `sign-setup` para `user.name`/`user.email`, e ele escreve `user.signingkey` no `.git/config`, que o bind compartilha com host e outros containers. |
+| TARS-BUG-32 | Kerr (coord) | 2026-12-02 | `lint-swallow` trata commit de **merge** cuja resolução é igual ao HEAD (nada staged) como MODO PROVA e julga a árvore rastreada inteira, reprovando por erros antigos que o merge não toca (`.ai/base/gates/lint-swallow/gate.mjs:51`, `staged.length === 0`). Reprodução (Kerr, devcontainer): na `security/huldlabs-audit-2026-11-28` (c4df73c8), `git merge --no-ff origin/docs/ai-visibility-bench`, resolver os 3 conflitos com `git checkout --ours` e `git add`, `git commit --no-edit` → `gate lint-swallow: nada staged — julgando a ARVORE RASTREADA (modo prova)` e `FALHOU (exit 1)` listando ~28 arquivos fora do merge (`core/ingest.py:40`, `lazz/core/api/src/lib.rs:289`...). Fazer: no hook de commit (há `MERGE_HEAD`), julgar o diff contra os pais e passar quando vazio; modo prova só quando invocado como prova. Contorno no Kerr: o merge não foi feito (conteúdo idêntico por `git cherry`) | aberto |
+| TARS-BUG-33 | Kerr (coord) | 2026-12-02 | O texto de boot gerado (CLAUDE.md/AGENTS.md do consumidor) cita `.ai/governance/onde-mora-o-conhecimento.md` e outros 6 caminhos `.ai/...` que no consumidor só existem em `.ai/base/...`. Reprodução (kerr, worktree de origin/main): `ls .ai/governance/onde-mora-o-conhecimento.md` → `No such file or directory`; `ls .ai/base/governance/onde-mora-o-conhecimento.md` → existe. O arquivo existe no Tars (main@7b01098e; `git log --all --diff-filter=D` vazio: nunca foi apagado nem renomeado) e o `tars sync` o entrega em `.ai/base/governance/`. Caminhos afetados no CLAUDE.md do kerr: `governance/{onde-mora-o-conhecimento,incidente-vira-prevencao,estado-exige-datadir,versionamento-de-extracao,perdas-por-alvo}.md`, `gates/prod-guard/GATE.md`, `skills/root-cause-debugging/`. Fazer: o adaptador reescreve o prefixo `.ai/` para `.ai/base/` no boot do consumidor (ou o texto fonte usa um token de prefixo) e um teste reprova caminho citado no boot gerado que não exista no consumidor | aberto |
+
+## Pendências da auditoria de 48 h (03/12/2026)
+
+- [ ] **Doutrina de API e de banco** (`api-standards.md`, `data-standards.md`, §7 normas gerais) — pedido do dono; commit feito na branch `contrib/kerr/api-and-standards-gaps` mas **sem PR**. Importa porque os ADRs dos projetos repetem as regras que deveriam morar aqui. Falta: abrir o PR e retirar a duplicação nos ADRs. (auditoria 48 h, 02/12 19:49–19:58)
+- [ ] **Conflito de idioma** — a tabela do `CLAUDE.md` do Tars manda comentário/commit em português, mas decisões de código pedem inglês. Importa porque duas regras divergentes coexistem. Falta: resolver (ver `API-STD-1` no BACKLOG). (auditoria 48 h, 02/12 19:58)
+- [ ] **Regras `(select fn())` para RLS e índice parcial para soft-delete** — aceitas nas PoCs (huldlabs `908b8a2`, Tars `d7a4edf`) mas não subiram ao `data-standards.md`. Importa porque regra de banco precisa morar num lugar só. Falta: adicionar ao `data-standards.md`. (auditoria 48 h, 02/12 20:47)
+- [ ] **Skill `mapa-produto` genérica e mapas SELD/Trantt** — Tars#80 tem a skill; os mapas de SELD e Trantt não têm item. Importa para o mapa de produto do ecossistema. Falta: mapas de SELD e Trantt. (auditoria 48 h, 02/12 17:02–17:10)

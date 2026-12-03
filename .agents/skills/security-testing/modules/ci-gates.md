@@ -86,9 +86,9 @@ the thing it guards, and run it:
 
 ```bash
 # Example: the INV-SEG-1 matcher contract, offline, no target needed
-uv run pytest tests/contracts/test_caddy_inv_seg_1_matchers.py -q     # expect: pass
+uv run pytest tests/contracts/test_caddy_inv_seg_1_matchers.py -q     # expect: pass  # tars:runtime-ok — exemplo de um consumidor Python
 # then restore the old matcher (path /graphql) in infra/docker/Caddyfile
-uv run pytest tests/contracts/test_caddy_inv_seg_1_matchers.py -q     # expect: FAIL
+uv run pytest tests/contracts/test_caddy_inv_seg_1_matchers.py -q     # expect: FAIL  # tars:runtime-ok — exemplo de um consumidor Python
 ```
 
 `43880fd` records that exactly this was done — "restoring the old `path /graphql`,
@@ -100,6 +100,16 @@ asserts *semantics* (it extracts the real `path_regexp` values and evaluates the
 the live-verified bypass forms), and emulates Caddy's `path` matcher to prove the
 exemptions still hold. Structural assertions catch a regression the day it is written;
 a live-target test only catches it when a target is configured.
+
+**Mismatched in practice — the role the test assumes vs. the role the runtime uses.** A
+test that proves RLS with `SET ROLE app_role` is green while the running app connects as the
+table owner (who bypasses RLS). Measure the runtime role first
+(`SELECT usename, application_name, count(*) FROM pg_stat_activity GROUP BY 1,2`) and make the
+gate assert **that** role (`rolsuper=false`, `rolbypassrls=false`, owns 0 tables). Likewise a
+test that claims "header without seal is ignored" and stays green when the seal check is
+mutated to `return True` is **vacuous** — run the mutation on every test that claims to guard
+the thing. (fonte: kerr HL-H1 `tests/test_rls_as_app_pg.py`; HL-H9
+`tests/test_principal_seal.py::test_api_ignora_header_sem_selo`)
 
 **5. For a gate that needs a live target**, arming it is an operator-owned config change
 under "IaC total" (a versioned script, never a dashboard click). `43880fd` deliberately

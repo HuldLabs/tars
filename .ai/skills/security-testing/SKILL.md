@@ -1,8 +1,13 @@
 ---
 name: security-testing
-description: How to audit Fabber's own attack surface — white-box first, then read-only live verification against OUR hosts only, with every claim carrying evidence and a LIVE/LATENT/DOWN classification. Method, severity, reports, module index (authz/IDOR, BaaS exposure, injection, auth, secrets, headers, webhooks, CI, deploy drift) and `RUNBOOK.md`. Load this BEFORE any security review, audit, pentest-style check, or "is this safe to ship" question.
+description: >-
+  How to audit Fabber's own attack surface — white-box first, then read-only
+  live verification against OUR hosts only, with every claim carrying evidence
+  and a LIVE/LATENT/DOWN classification. Method, severity, reports, module index
+  (authz/IDOR, BaaS exposure, injection, auth, secrets, headers, webhooks, CI,
+  deploy drift) and `RUNBOOK.md`. Load this BEFORE any security review, audit,
+  pentest-style check, or "is this safe to ship" question.
 ---
-
 # Security testing — Fabber
 
 Base skill. Read this file, then `fabber-bindings.md` (our hosts, stack, `INV-SEG-*`
@@ -358,6 +363,7 @@ One file per class of failure. Load the ones in scope; each is self-contained.
 | Module | Tests |
 |---|---|
 | `modules/authz-idor.md` | Authorization *per object* on **reads** — the authn-passes-authz-missing class |
+| `modules/vertical-escalation.md` | An ordinary logged-in account reaching admin/backoffice, platform logic (reads and writes), dev/debug/maintenance modes, impersonation and internal seals |
 | `modules/write-path-authz.md` | Authorization on **writes** (BFLA, privilege/plan tampering, mass assignment, write-IDOR); self-owned probes only |
 | `modules/client-supplied-identity.md` | Whether the caller can change **who they are** — role/account-type/plan trusted from cookies, params, headers, `localStorage`, or body; the channel matrix |
 | `modules/injection.md` | SQL, command and template injection; the white-box method for "no injection found" |

@@ -188,7 +188,22 @@ yourself** (never a real customer's, never a value from a leaked list):
    `javascript:` value. Confirm every one lands on our own domain.
 5. Check the session cookie's attributes on a real login response (`HttpOnly`, `Secure`,
    `SameSite`, `Domain`, `Path`) — and confirm the domain scope is what
-   `identity-auth/SKILL.md`'s three-tier model says it is.
+   `identity-auth/SKILL.md`'s three-tier model says it is. **Read the cookie *name* too:** a
+   library that prepends `__Secure-` to a configured `__Host-x` produces `__Secure-__Host-x`,
+   which the browser treats as `__Secure-` only (the `__Host-` guarantees are lost).
+6. **Lockout is an oracle too.** Space the attempts so the per-IP limiter does not mask the
+   result (10/60 s → one attempt every ≥ 7 s) and fail N times on an existing and a
+   non-existing identifier. If the existing one flips to `429` (or another body) and the
+   missing one stays `401`, the lockout enumerates accounts without any timing. Then send the
+   **correct** password during the lock: `429` = anyone can lock anyone out.
+7. **Revocation, live.** Get a product token by the real OIDC flow, call the product (`200`),
+   log out at the IdP, confirm the IdP session is gone, and call the product **with the same
+   token** again. `200` until `exp` = logout does not revoke (common with JWT + no `sid`
+   check). Record the remaining TTL. (fonte: kerr HL-H4, 900 s after logout)
+8. **Session listings** (`list-sessions` and similar) must not return the raw session token to
+   the browser — with it, an XSS steals every session despite `HttpOnly`.
+9. **Audience confusion:** a token minted for app A (`aud` A) presented to app B → must be
+   `401`. Mint both through the real flow; never forge.
 
 ## What "covered" means (with evidence)
 
