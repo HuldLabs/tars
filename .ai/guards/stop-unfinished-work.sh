@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Stop — ADAPTADO do Fabber. O gate original bloqueia quando ha trabalho aberto E
-# nada vai reacordar a sessao (session_crons vazio). O segtools NAO tem coordenador
-# nem crons/heartbeat (sessoes interativas), entao o sinal do Fabber nao existe aqui:
-# bloquear todo Stop com BACKLOG 'Em andamento' travaria a sessao. Portanto este hook
-# e ADVISORY (avisa, nunca bloqueia) e cobra o que faz sentido sem heartbeat:
-#   - trabalho aberto no BACKLOG (Em andamento/Bloqueado) => lembrete de refletir em HANDOFF.md.
+# Stop — ADAPTED from Fabber. The original gate blocks when there is open work AND
+# nothing will wake the session again (empty session_crons). segtools has NO coordinator
+# nor crons/heartbeat (interactive sessions), so Fabber's signal does not exist here:
+# blocking every Stop with a BACKLOG 'Em andamento' would freeze the session. So this hook
+# is ADVISORY (warns, never blocks) and charges what makes sense without heartbeat:
+#   - open work in the BACKLOG (Em andamento/Bloqueado) => reminder to reflect it in HANDOFF.md.
 # Fails OPEN.
 set -uo pipefail
 

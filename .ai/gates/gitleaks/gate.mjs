@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-// gate gitleaks — varredura de SEGREDO no que vai ser commitado.
+// gate gitleaks — SECRET scan on what is going to be committed.
 //
-// Nao reimplementa padrao de segredo nenhum: se o `gitleaks` esta' instalado, roda ele
-// (`protect --staged`, com o `.gitleaks.toml` do projeto quando existir) e propaga o exit
-// code. Sem gitleaks, REPROVA (fail-closed): um scan ausente nao pode virar um "pode
-// commitar" — foi o que o Kipp viu na adocao da dev.20 (14/10): o commit passou sem varredura.
+// Reimplements no secret pattern at all: if `gitleaks` is installed, it runs it
+// (`protect --staged`, with the project's `.gitleaks.toml` when it exists) and propagates the exit
+// code. Without gitleaks, it FAILS (fail-closed): a missing scan cannot become a "you may
+// commit" — that is what Kipp saw when adopting dev.20 (14/10): the commit passed without a scan.
 //
-// Parametros (opcionais, no `[gates.params.gitleaks]` do `.ai/tars.toml`):
+// Parameters (optional, in `[gates.params.gitleaks]` of `.ai/tars.toml`):
 //   modo  = "staged" | "tree"  (default staged)
-//   extra = lista de argumentos extras repassados ao gitleaks
+//   extra = list of extra arguments passed through to gitleaks
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -16,7 +16,7 @@ import { join } from 'node:path'
 const project = process.env.TARS_PROJECT ?? process.cwd()
 const params = JSON.parse(process.env.TARS_GATE_PARAMS || '{}')
 
-// Binario ausente => spawnSync devolve `error` (nao status): e' o unico sinal confiavel de "nao instalado".
+// Binary absent => spawnSync returns `error` (not status): it is the only reliable sign of "not installed".
 if (spawnSync('gitleaks', ['version'], { stdio: 'ignore' }).error) {
   console.error('gate gitleaks: binario ausente — segredo NAO foi varrido. Instale o gitleaks (versao fixa) e repita.')
   process.exit(1)

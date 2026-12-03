@@ -36,19 +36,19 @@ check "non-Bash tool ignored"       Read "sops --decrypt secrets/dev.env.sops"  
 check "cat cache local (texto puro)"  Bash "cat ~/.cache/segtools/dev.env.sops"  allow
 check "node lendo a chave age local" Bash 'node -e fs.readFileSync("/root/.cache/segtools/age.key")'  block
 
-# regra de interpretador lendo segredo / chave age
+# interpreter rule reading a secret / age key
 check "node -e lendo secrets/"      Bash 'node -e fs.readFileSync("secrets/dev.env.sops")'      block
 check "python3 lendo a chave age"   Bash 'python3 -c print(open("keys.txt").read())'            block
 check "node script legitimo"        Bash 'node tools/framework/db/migrate.mjs'                         allow
 check "deno lendo a chave age"      Bash 'deno eval x --file /root/.config/sops/age/keys.txt'   block
-# falso positivo: texto com os termos NAO pode bloquear se o executavel nao e interpretador
+# false positive: text with the terms must NOT block if the executable is not an interpreter
 check "grep com keys.txt no padrao" Bash 'grep -n readFileSync keys.txt'                        allow
 check "rg com keys.txt no padrao"   Bash 'rg -n keys.txt scripts/'                              allow
-# interpretador continua bloqueando DEPOIS de && / | (checagem por segmento)
+# the interpreter keeps blocking AFTER && / | (per-segment check)
 check "node apos && lendo secrets"  Bash 'cat x && node -e fs.readFileSync("secrets/dev.env.sops")'  block
 check "python apos pipe lendo key"  Bash 'echo x | python3 -c print(open("keys.txt").read())'        block
 
-# julga a ACAO, nao a palavra no caminho (issue dev.19): leitor+arquivo de segredo
+# judges the ACTION, not the word in the path (issue dev.19): reader+secret file
 check "head secrets (le valor)"     Bash "head -5 secrets/dev.env"                    block
 check "tail .env (le valor)"        Bash "tail -n 20 apps/hub/.env"                   block
 check "less token"                  Bash "less config/api.token"                      block
@@ -56,7 +56,7 @@ check "source .env (le valor)"      Bash "source .env"                          
 check "op read sem out-file"        Bash 'op read op://vault/item/token'              block
 check "op read com --out-file"      Bash 'op read op://vault/item/token --out-file /tmp/t' allow
 check "head *.sops (cifrado)"       Bash "head -3 secrets/dev.env.sops"               allow
-# FALSO POSITIVO da issue: "secrets" no NOME do arquivo, codigo-fonte -> permitido
+# issue FALSE POSITIVE: "secrets" in the file NAME, source code -> allowed
 check "cat src/secrets/install.sh"  Bash "cat src/secrets/install.sh"                 allow
 check "bash src/secrets/install.sh" Bash "bash src/secrets/install.sh"                allow
 check "grep no codigo secrets/"     Bash "grep -n token src/secrets/install.sh"       allow
