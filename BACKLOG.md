@@ -12,7 +12,7 @@
 | # | item | estado | detalhe |
 |---|---|---|---|
 | CODE-EN-MSG | **Mensagens técnicas de log e erro em inglês** | ready | os comentários saíram na dev.31; as strings do motor, gates e guards ainda misturam os idiomas. Muda saída que teste e consumidor leem: fatia própria |
-| BOOT-CURTO | **Boot menor** | ready | `principles.md` tem 14,5 KB em toda sessão; o `read-router` já exige a leitura por caminho. Falta o dono dizer que regras saem do boot e viram leitura por área |
+| BOOT-CURTO | **Boot menor, com leitura garantida por área** | nao-refinado | adiado pelo dono em 03/12 (foco no SELD). Desenho, lacunas e ordem: `docs/PESQUISA-LEITURA-POR-AREA.md` |
 | API-GATE-EXT | **`api-contract` com Spectral, oasdiff e Schemathesis** | nao-refinado | a dev.31 traz snapshot, quebra de rota, método e campo obrigatório (com `$ref`); não julga requisição, enum nem corpo aninhado |
 | MAPAS | **Mapas de produto do SELD e do Trantt** | ready | a skill `mapa-produto` está no catálogo; o mapa é de cada repo |
 
@@ -23,7 +23,7 @@
 | AUTOR-T | Commits da dev.31 com autor `t <a@b>` na `main` (9 do lote e 5 merges) | decidido em 03/12: manter, sem reescrever a `main` |
 | E8-STACK-DEVCONTAINER | `tars doctor` confere marcadores de stack contra as features do devcontainer (Endurance, Kerr, SEO Brain, Homelab; 02/11) | aprovado pelo dono em 03/12; em execução |
 | H1-SSH-AGENT | `tars identity ssh-agent` com a chave de `[identity].key_cache` (Homelab, 02/11) | adiado pelo dono em 03/12; reabre quando um segundo projeto pedir |
-| PROCEDENCIA | Procedência do código portado: manifesto por repo e checagem dos avisos da origem (kerr, 08/11; SELD ADR-0002 §7.4) | aprovar |
+| PROCEDENCIA | Procedência do código portado (kerr, 08/11; SELD ADR-0002 §7.4) | recusada pelo dono em 03/12: o ecossistema ainda não tem peças maduras e consolidadas para isso |
 | AVISO-TESTE | Aviso de segurança vira teste gerado por LLM, rodado pelo segtools (kerr, 08/11; SELD ADR-0002 §7.4) | PoC aprovada em 03/12: 5 falhas conhecidas; o teste falha na versão vulnerável e passa na corrigida |
 
 ## Bugs reportados por consumidores
