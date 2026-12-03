@@ -1,0 +1,9 @@
+# The lesson quotes the header of an OpenSSH key; there is no key in the file. The history keeps the same line.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "platform lessons quote a key header"
+condition = "AND"
+paths = ['''\.ai/governance/licoes-plataforma\.md''']
+regexes = ['''BEGIN OPENSSH PRIVATE KEY-----` vs''']
