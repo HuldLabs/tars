@@ -3,14 +3,14 @@ import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-// Testes do gate `daneel-acoes` — as 3 condicoes de parada da Daneel viram prova que
-// REPROVA (exit 2). Mesmo contrato do `no-add-all`: payload do PreToolUse no stdin;
-// exit 2 = bloqueia, exit 0 = deixa passar. Julga-se pelo EXIT CODE e pela mensagem,
-// nunca pela leitura do codigo (a prova tem de valer pelo comportamento).
+// Tests of the `daneel-acoes` gate — the 3 stop conditions of Daneel become proof that
+// FAILS (exit 2). Same contract as `no-add-all`: PreToolUse payload on stdin;
+// exit 2 = blocks, exit 0 = lets through. It is judged by the EXIT CODE and by the message,
+// never by reading the code (the proof must hold by behavior).
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const GATE = path.join(HERE, '..', '..', '.ai', 'gates', 'daneel-acoes', 'daneel-acoes.mjs')
 
-/** Roda o gate com o payload de PreToolUse; devolve `{ status, stderr }`. */
+/** Runs the gate with the PreToolUse payload; returns `{ status, stderr }`. */
 function puxar(command) {
   const payload = JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } })
   const r = spawnSync(process.execPath, [GATE], { encoding: 'utf8', input: payload })
