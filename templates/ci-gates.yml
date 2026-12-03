@@ -1,0 +1,60 @@
+# CI dos gates do Tars num repo consumidor — copie para `.github/workflows/ci-gates.yml`.
+#
+# O Tars vem da Release, NUNCA compilado: o binario da versao fixada em `TARS_VERSION` e baixado
+# junto com o `sha256sums`, e o `sha256sum -c` e' a prova de que o arquivo e' o publicado. Baixar
+# sem conferir o digest seria rodar um binario qualquer com a chave do CI.
+#
+# O que roda, em ordem: `tars check` (o que esta' adotado e' o que o lock travou), `tars doctor`
+# (doutrina -> gate -> prova) e `tars adopt --verify` (as sondas de novo: o lock e' texto e pode
+# ser forjado). Cada um reprova o job.
+#
+# Os `uses:` sao fixados por SHA conferido na API (a tag e' movel; o SHA nao), como no
+# `.github/workflows/release.yml` do Tars.
+name: Tars gates
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  # A versao do Tars que este repo adota — a mesma que aparece em `.ai/tars.toml` / `.ai/tars.lock`.
+  TARS_VERSION: "0.0.1-dev.31"
+
+jobs:
+  gates:
+    name: tars check, doctor, adopt --verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Baixa o binario da plataforma do runner e o manifesto de digests; confere e instala em ~/.local/bin.
+      - name: Baixar e conferir o binario do Tars
+        run: |
+          set -euo pipefail
+          case "$(uname -m)" in
+            x86_64) asset=tars-linux-amd64 ;;
+            aarch64) asset=tars-linux-arm64 ;;
+            *) echo "plataforma sem binario publicado: $(uname -m)" >&2; exit 1 ;;
+          esac
+          base="https://github.com/HuldLabs/tars/releases/download/v${TARS_VERSION}"
+          mkdir -p "$RUNNER_TEMP/tars-bin" "$HOME/.local/bin"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/tars-bin/$asset" "$base/$asset"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/tars-bin/sha256sums" "$base/sha256sums"
+          # Só a linha do asset baixado: o manifesto lista os quatro alvos.
+          (cd "$RUNNER_TEMP/tars-bin" && grep " $asset\$" sha256sums | sha256sum -c -)
+          install -m 0755 "$RUNNER_TEMP/tars-bin/$asset" "$HOME/.local/bin/tars"
+          "$HOME/.local/bin/tars" --version
+
+      - name: tars check
+        run: tars check
+
+      - name: tars doctor
+        run: tars doctor
+
+      - name: tars adopt --verify
+        run: tars adopt --verify
