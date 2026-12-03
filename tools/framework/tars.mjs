@@ -141,7 +141,7 @@ const USAGE = [
   '  catalog [--json|--md]      o catalogo x este repo: adotado, recusado ou pendente',
   '    --migrate                renames the old decisions file and its Portuguese keys',
   '    --refuse <area/item> --because <motivo>  grava a recusa com o hash da ficha lida',
-  '  hooks <hook> [args...]     roda os gates do hook (pre-commit|commit-msg|pre-push|local)',
+  '  hooks <hook> [args...]     roda os gates do hook (pre-commit|commit-msg|pre-push|post-commit|local)',
   '  promote --area <> --item   sobe um item comprovado do projeto para o catalogo',
   '  curation [--advance --reviewed <r,..>] [--json]  rotina por PONTEIRO: le so` o delta de conhecimento',
   '                             (<ponteiro>..HEAD) dos repos vizinhos e lista o que andou',
@@ -231,7 +231,7 @@ async function sync(action, rest, project) {
 
 async function runHooksCommand(rest, project) {
   const [hook, ...rawArgs] = rest
-  if (!hook) throw new Error('falta o hook: use `tars hooks <pre-commit|commit-msg|prepare-commit-msg|pre-push|local> [args]`')
+  if (!hook) throw new Error('falta o hook: use `tars hooks <pre-commit|commit-msg|prepare-commit-msg|pre-push|post-commit|local> [args]`')
   const mod = hooks
   const { parseToml } = syncMod
   // `--project` tambem vale aqui: sem ele o repo consumidor so' era encontravel por TARS_PROJECT.

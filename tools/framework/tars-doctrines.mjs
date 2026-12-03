@@ -38,7 +38,7 @@ import { divida as dividaBaseline } from './tars-gates-baseline.mjs'
 export const HERE = dirname(fileURLToPath(import.meta.url))
 
 /** Onde cada doutrina RODA. E' o unico eixo que muda entre projetos (docs/TARS.md §Modelo). */
-export const WHERE = ['pre-commit', 'commit-msg', 'pre-push', 'session-start', 'ci']
+export const WHERE = ['pre-commit', 'commit-msg', 'pre-push', 'post-commit', 'session-start', 'ci']
 
 /** `id` e' `<tema>/<slug>`: o tema agrupa, o slug nomeia. E' a chave de dedup catalogo x projeto. */
 const ID_RE = /^[a-z][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/
@@ -279,13 +279,15 @@ export function wiringCheck(project) {
  */
 function declaredGitHooks(project) {
   const file = join(project, '.ai', 'tars.toml')
-  if (!existsSync(file)) return GIT_HOOKS
+  // post-commit is opt-in: only who declares it must have it
+  const expected = GIT_HOOKS.filter((h) => h !== 'post-commit')
+  if (!existsSync(file)) return expected
   try {
     const cfg = parseToml(readFileSync(file, 'utf8'))
     const declarados = GIT_HOOKS.filter((h) => (cfg.gates?.[h] ?? []).length)
-    return declarados.length ? declarados : GIT_HOOKS
+    return declarados.length ? declarados : expected
   } catch {
-    return GIT_HOOKS
+    return expected
   }
 }
 
