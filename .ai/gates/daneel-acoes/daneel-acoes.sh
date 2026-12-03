@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
-# Hook `PreToolUse` (Bash) do gate daneel-acoes — casca fina: o motor e' o Node ao lado
-# (mesma regra para o hook e para os testes). Contrato: stdin = JSON do harness, exit 2 = bloqueia.
-# FALHA ABERTA: sem node, deixa passar (guarda-corpo, nao barreira).
+# `PreToolUse` (Bash) hook of the daneel-acoes gate — thin shell: the engine is the Node next to it
+# (same rule for the hook and for the tests). Contract: stdin = harness JSON, exit 2 = blocks.
+# FAILS OPEN: without node, lets it through (a safety belt, not a barrier).
 set -u
 command -v node >/dev/null 2>&1 || exit 0
 exec node "$(dirname "$0")/daneel-acoes.mjs"
