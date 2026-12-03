@@ -731,8 +731,8 @@ export function mergeFederated({ memoryFile = FILE, ledgerFile = LEDGER_FILE, in
 }
 
 /**
- * Extrai a lista de campos da tabela da secao `## Campos` do README (uma linha por campo, * na forma `| \`campo\` | ... |`). So a secao `## Campos` conta: a tabela e a lista canonica,
- * e as demais secoes (`## Campos recusados`) falam de campo que NAO e do schema.
+ * Extracts the field list of the `## Campos` section's table from the README (one line per field, * in the form `| \`campo\` | ... |`). Only `## Campos` counts: the table is the canonical list,
+ * and the other sections (`## Campos recusados`) talk about a field that is NOT the schema's.
  */
 export function parseSchemaDoc(md) {
   const keys = [];
