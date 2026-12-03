@@ -46,6 +46,14 @@ A doutrina `release` (`.ai/governance/release.md`) é a primeira. Faltam, no mes
 
 ## Bugs reportados por consumidores
 
+### Reportado pelo Kerr (03/12/2026)
+- **[BUG] `gate_on_index` roda a suíte com `GIT_DIR`/`GIT_INDEX_FILE` do hook** (Kerr, kerr#35, 03/12). Reprodução: um
+  teste que faz `git init/add/commit/update-ref` num `tmp_path` passa fora do hook; dentro do pre-commit, o git usa o
+  `GIT_DIR` herdado e o teste commita na branch real, troca o índice, move `refs/remotes/origin/main` e grava
+  `core.bare=true` na config comum (todos os worktrees param). Contorno local (dívida nomeada):
+  `monkeypatch.delenv("GIT_*")` no teste (`kerr tests/test_poc_load_markdown.py`). Correção: o próprio gate limpa
+  `GIT_DIR`, `GIT_INDEX_FILE`, `GIT_WORK_TREE`, `GIT_OBJECT_DIRECTORY` e `GIT_COMMON_DIR` antes de chamar a suíte.
+
 ### Fila da dev.23 (14/10)
 - **[BUG] CHANGELOG com data no título engole seções** (Endurance): `## 0.0.1-dev.2 — 13/10/2026` não é reconhecido como cabeçalho, e o `release-notes` junta a dev.2 e a dev.1 dentro da dev.3, sem avisar (fere a R4). Fazer: aceitar sufixo após a versão **e** falhar alto se uma linha `## ` não for parseável.
 - **`release-notes` para imagem/artefato OCI** (Endurance): a verificação diz "binário provado na sua libc" (o endurance troca com `sed`, frágil) e o `--image` diz "binário em /<bin>", que não serve para imagem base. Fazer: `--kind bin|image` (ou `--verify`/`--image-note`) com o texto de cada caso.
