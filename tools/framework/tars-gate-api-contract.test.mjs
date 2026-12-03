@@ -1,0 +1,158 @@
+// Tests for the `api-contract` gate: versioned OpenAPI snapshot. The gate is a program, so every case is
+// proven by exit code and message against a real temporary git repo with a real snapshot file.
+import { describe, expect, it } from "vitest";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const GATE = path.join(HERE, "..", "..", ".ai", "gates", "api-contract", "gate.mjs");
+
+const DOC = (over = {}) => ({
+  openapi: "3.0.0",
+  paths: {
+    "/users": {
+      get: {
+        responses: {
+          200: {
+            content: {
+              "application/json": {
+                schema: { type: "object", required: ["id", "name"], properties: { id: { type: "integer" }, name: { type: "string" } } },
+              },
+            },
+          },
+        },
+      },
+      post: { responses: { 204: { description: "created" } } },
+    },
+    ...over,
+  },
+});
+
+/** Temp repo with `api.json` committed at HEAD (content = `head`), the working file holding `disk`. */
+function repo(head, disk = head) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tars-api-"));
+  const git = (...a) => {
+    const r = spawnSync("git", a, { cwd: dir, encoding: "utf8" });
+    if (r.status !== 0) throw new Error(`git ${a.join(" ")}: ${r.stderr}`);
+  };
+  git("init", "-q");
+  git("config", "user.email", "t@t.local");
+  git("config", "user.name", "t");
+  fs.writeFileSync(path.join(dir, "api.json"), JSON.stringify(head, null, 2));
+  git("add", "--", "api.json");
+  git("commit", "-q", "-m", "snapshot");
+  fs.writeFileSync(path.join(dir, "api.json"), JSON.stringify(disk, null, 2));
+  return dir;
+}
+
+const run = (dir, params, message) => {
+  const argv = [GATE];
+  if (message !== undefined) {
+    const f = path.join(dir, "MSG");
+    fs.writeFileSync(f, message);
+    argv.push(f);
+  }
+  const r = spawnSync(process.execPath, argv, {
+    encoding: "utf8",
+    env: { ...process.env, TARS_PROJECT: dir, TARS_GATE_PARAMS: JSON.stringify(params) },
+  });
+  return { status: r.status, stderr: r.stderr };
+};
+// The generator prints a file of the repo: the working `api.json` is the "current" contract.
+const params = { snapshot: "api.json", command: "node -e \"process.stdout.write(require('fs').readFileSync('api.json','utf8'))\"" };
+
+describe("gate api-contract", () => {
+  it("generated contract equal to the snapshot passes (key order does not count)", () => {
+    const dir = repo(DOC());
+    const reordered = JSON.parse(JSON.stringify(DOC(), (_k, v) => v));
+    fs.writeFileSync(path.join(dir, "api.json"), JSON.stringify(reordered));
+    expect(run(dir, params).status).toBe(0);
+  });
+
+  it("generated contract different from the snapshot fails and asks to regenerate", () => {
+    const dir = repo(DOC());
+    // Adding a route in the working copy but not in the staged snapshot: drift.
+    const r = run(dir, { ...params, command: `node -e "process.stdout.write(JSON.stringify({...require('./api.json'),info:{title:'x'}}))"` });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/differs from the snapshot/);
+    expect(r.stderr).toMatch(/regenerate/);
+  });
+
+  it("missing params fails closed", () => {
+    const r = run(repo(DOC()), {});
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/`snapshot` and `command` are required/);
+  });
+
+  it("generator that fails fails the gate with its stderr", () => {
+    const r = run(repo(DOC()), { snapshot: "api.json", command: "node -e \"console.error('boom');process.exit(2)\"" });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/boom/);
+  });
+
+  it("first version of the snapshot (no HEAD): only drift is judged", () => {
+    const dir = repo(DOC());
+    spawnSync("git", ["rm", "-q", "--cached", "api.json"], { cwd: dir });
+    expect(run(dir, params).status).toBe(0);
+  });
+
+  it("removed route fails without a Breaking trailer and passes with one", () => {
+    const dir = repo(DOC());
+    fs.writeFileSync(path.join(dir, "api.json"), JSON.stringify({ openapi: "3.0.0", paths: {} }));
+    const denied = run(dir, params);
+    expect(denied.status).toBe(1);
+    expect(denied.stderr).toMatch(/route\/method removed: GET \/USERS/);
+    expect(run(dir, params, "✨ feat(api): drop users\n\nBreaking: users move to /v2/users\n").status).toBe(0);
+  });
+
+  it("removed method of a kept route fails", () => {
+    const dir = repo(DOC());
+    const doc = DOC();
+    delete doc.paths["/users"].post;
+    fs.writeFileSync(path.join(dir, "api.json"), JSON.stringify(doc));
+    const r = run(dir, params);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/POST \/USERS/);
+  });
+
+  it("removed required response field fails", () => {
+    const dir = repo(DOC());
+    const doc = DOC();
+    doc.paths["/users"].get.responses[200].content["application/json"].schema.required = ["id"];
+    delete doc.paths["/users"].get.responses[200].content["application/json"].schema.properties.name;
+    fs.writeFileSync(path.join(dir, "api.json"), JSON.stringify(doc));
+    const r = run(dir, params);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/required response field removed: GET \/USERS 200\.name/);
+  });
+
+  it("changed type of a required response field fails", () => {
+    const dir = repo(DOC());
+    const doc = DOC();
+    doc.paths["/users"].get.responses[200].content["application/json"].schema.properties.id = { type: "string" };
+    fs.writeFileSync(path.join(dir, "api.json"), JSON.stringify(doc));
+    const r = run(dir, params);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/type changed: GET \/USERS 200\.id integer -> string/);
+  });
+
+  it("adding an optional field or a new route is not breaking", () => {
+    const doc = DOC();
+    doc.paths["/users"].get.responses[200].content["application/json"].schema.properties.age = { type: "integer" };
+    doc.paths["/teams"] = { get: { responses: { 204: { description: "ok" } } } };
+    expect(run(repo(DOC(), doc), params).status).toBe(0);
+  });
+
+  it("reduced one required field plus a `Breaking:` trailer passes (the dangerous case stays barred without it)", () => {
+    const dir = repo(DOC());
+    const doc = DOC();
+    doc.paths["/users"].get.responses[200].content["application/json"].schema.required = ["id"];
+    fs.writeFileSync(path.join(dir, "api.json"), JSON.stringify(doc));
+    // Same break, no trailer: still denied. Trailer: passes.
+    expect(run(dir, params, "🐛 fix(api): name optional\n").status).toBe(1);
+    expect(run(dir, params, "✨ feat(api): name optional\n\nBreaking: the name is unknown for anonymous users\n").status).toBe(0);
+  });
+});
