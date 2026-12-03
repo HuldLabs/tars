@@ -35,6 +35,7 @@ import * as verifyMod from './tars-verify.mjs'
 import * as memoryMod from './tars-memory.mjs'
 import * as refsMod from './tars-check-refs.mjs'
 import * as handoffMod from './tars-handoff.mjs'
+import { sessionAudit } from './tars-session-audit.mjs'
 import * as upgradeMod from './tars-upgrade.mjs'
 // `tars release-notes` (dev.20): as notas da Release geradas do CHANGELOG + artefatos.
 import * as releaseNotesMod from './tars-release-notes.mjs'
@@ -155,6 +156,7 @@ const USAGE = [
   '                             != 0 em PHANTOM/sem negativo/excesso de [ASSUMED]); `-` le stdin',
   '  check-refs <prompt.md>     cobra que a DECISAO citada no despacho exista na arvore: sha',
   '                             ancestral de HEAD e caminho presente (exit != 0 se invisivel)',
+  '  session audit <transcript> <out>   what the owner asked and the agent measured that is not in the repo',
   '  handoff check [HANDOFF.md] valida a secao do TOPO (proximo passo, sha, data, branch no git;',
   '                             intencao opcional); exit != 0 quando o cursor esta morto',
   '  memory audit [--file]      cobra a FONTE de cada fato (arquivo/ancora/hash): reprova em',
@@ -408,6 +410,13 @@ async function checkRefsCommand(rest, project) {
   if (!r.ok) process.exit(1)
 }
 
+/** `tars session audit <transcript> <out dir>` */
+async function sessionCommand([sub, transcript, out], project) {
+  if (sub !== 'audit' || !transcript || !out) throw new Error('use `tars session audit <transcript.jsonl> <out dir>`')
+  const r = await sessionAudit({ root: resolve(project ?? process.cwd()), transcript, out })
+  console.log(`${r.owner} owner message(s) in owner.md, ${r.answers} answer(s) in unregistered.md, ${r.broken} unreadable line(s): ${resolve(out)}`)
+}
+
 /** `tars handoff check [HANDOFF.md]` — despacho fino: o julgamento mora no modulo dono. */
 async function handoffCommand(rest, project) {
   const sub = rest[0]
@@ -596,6 +605,7 @@ const COMMANDS = {
   acessos: acessosCommand,
   identity: identityCommand,
   'check-refs': checkRefsCommand,
+  session: sessionCommand,
   handoff: handoffCommand,
   'upgrade-notes': upgradeCommand,
   'release-notes': (rest) => releaseNotesMod.cli(rest),
