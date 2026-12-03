@@ -132,6 +132,17 @@ export function runHooks({ hook, manifest, project, args = [], log = console.log
   // motor ja' sabe, e um `lesson = "agent"` no manifesto julga pelo MESMO ator.
   const ctx = { env, msg: mensagemDoHook(hook, args) }
   ctx.actor = actor(ctx)
+  // An agent commits only as the declared bot: a worker's `git config user.email` in a worktree changes every worktree
+  // of the repo, and the signature stays valid (03/12: nine commits authored by `t <a@b>` reached main).
+  const bot = manifest.identity?.git_email
+  if (hook === 'commit-msg' && ctx.actor === 'agent' && bot) {
+    const ident = spawnSync('git', ['var', 'GIT_AUTHOR_IDENT'], { cwd: project, env, encoding: 'utf8' }).stdout ?? ''
+    const email = /<([^>]*)>/.exec(ident)?.[1]
+    if (email !== bot) {
+      err(`identity: an agent commits as ${bot}, but git would author as ${email || 'nobody'}; check \`git config --show-origin user.email\`.`)
+      return { ok: false, rodados, falhou: { nome: 'identity', motivo: 'author' } }
+    }
+  }
   // O runtime dos gates `.mjs` e' resolvido UMA vez (R3) e passado a quem monta o comando.
   // Sem runtime NENHUM, falha antes de tocar qualquer gate: um "ok" aqui seria o gate calado.
   const runtime = jsRuntime()

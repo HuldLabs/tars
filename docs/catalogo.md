@@ -18,6 +18,7 @@ Gerado por `tars catalog --md`; não edite à mão.
 | `no-add-all` | nenhum `git add` amplo (`-A`, `--all`, `-u`, `.`), nenhum `git add -f` e nenhum |
 | `no-foreign-runtime` | o `.ai/` que o consumidor COPIA nao pode exigir runtime que ele nao usa. Le' os |
 | `prod-guard` | nenhum comando que MUDA estado em producao sem a ORDEM DIRETA DO DONO, |
+| `push-after-commit` | commit de agente vai para o `origin` na hora (`segredos-e-identidade` §9). Commit humano não é |
 | `read-router` | **O que cobra:** editar um arquivo de uma área exige ter **lido inteiros**, neste contexto, os documentos da área, e |
 | `release-guard` | um commit que toca o MOTOR do Tars (`tools/framework/tars-*.mjs`, |
 | `source-doc` | **O que cobra**: o contrato mínimo de **código como documentação** no que vai ser commitado. Lê os arquivos |
@@ -67,6 +68,7 @@ Gerado por `tars catalog --md`; não edite à mão.
 | `block-host-commit` | PreToolUse - barra operacao git de AGENTE fora do container que pode ASSINAR ou abrir SSH. |
 | `block-secret-dump` | PreToolUse — bloqueia comandos que DESPEJAM segredos (sops/age, .env, env, docker). |
 | `ensure-memory-link` | Hook SessionStart e `task ai:setup`. |
+| `foreground-long-command` | PreToolUse - bars a known long command in the foreground (rule "comando longo vai para segundo plano"). |
 | `precompact-persist-state` | PreCompact (matcher. |
 | `sessionstart-context-digest` | SessionStart (matcher. |
 | `stop-unfinished-work` | Stop — ADAPTADO do Fabber. |
