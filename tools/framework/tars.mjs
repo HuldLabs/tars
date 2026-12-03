@@ -40,6 +40,9 @@ import { sessionAudit } from './tars-session-audit.mjs'
 import * as upgradeMod from './tars-upgrade.mjs'
 // `tars release-notes` (dev.20): the Release notes generated from the CHANGELOG + artifacts.
 import * as releaseNotesMod from './tars-release-notes.mjs'
+// `tars release prepare` (dev.31): prints the body of the final version PR (template + top section of
+// the CHANGELOG). It only prints; the owner lives in its own module (R3).
+import * as releasePrepareMod from './tars-release-prepare.mjs'
 // `tars self-update` (dev.23): downloads the Release, checks the sha256, swaps the binary and runs sync.
 import * as selfUpdateMod from './tars-self-update.mjs'
 // `tars gates baseline` (item B3.3 of the gates axis): the adoption baseline — the old
@@ -576,7 +579,11 @@ async function catalogCommand(rest, project) {
   const r = catalogMod.avaliar(itens, await syncMod.readManifest(raiz), catalogMod.lerDecisoes(raiz))
   if (rest.includes('--json')) console.log(JSON.stringify(r, null, 2))
   else for (const i of r) console.log(`${i.estado.padEnd(9)} ${i.area}/${i.item}${i.porque ? ` (${i.porque})` : ''}  ${i.resumo}`)
-  if (r.some((i) => i.estado === 'pendente')) process.exit(1)
+  const pending = r.filter((i) => i.estado === 'pendente').map((i) => `${i.area}/${i.item}`)
+  if (pending.length) {
+    console.error(`${pending.length} pending: ${pending.join(', ')}`)
+    process.exit(1)
+  }
 }
 
 /** Prints what `divergenciasDeAdocao` finds; returns how many. Without a manifest there is nothing to judge. */
@@ -626,6 +633,10 @@ const COMMANDS = {
   handoff: handoffCommand,
   'upgrade-notes': upgradeCommand,
   'release-notes': (rest) => releaseNotesMod.cli(rest),
+  release: (rest, project) => {
+    if (rest[0] !== 'prepare') throw new Error('uso: tars release prepare [--project <dir>] [--tars <dir>]')
+    return releasePrepareMod.cli(rest.slice(1), { cwd: project })
+  },
   'self-update': (rest, project) =>
     selfUpdateMod.cli(rest, { atual: syncMod.readVersion(resolve(tarsHome() ?? syncMod.findTars())), project }),
   git: gitCommand,

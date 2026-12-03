@@ -1,20 +1,20 @@
-// healthcheck — `--version` NAO e' healthcheck: prova que o binario responde, nao que o
-// servico esta' de pe. Um crash-loop passa nesse teste (B6.1, plano de 14/10).
+// healthcheck — `--version` is NOT a healthcheck: it proves the binary answers, not that the
+// service is up. A crash-loop passes that test (B6.1, 14/10 plan).
 //
-// A fonte e' o achado 12 da coleta do homelab (14/10): o healthcheck da receita de
-// telemetria era `openobserve --version` — o container reiniciava em LACO e o compose
-// o declarava SAUDAVEL, porque o binario respondia antes de morrer. O `depends_on:
-// condition: service_healthy` liberava o proximo servico contra um servico que nao
-// estava la'. A prova certa e' bater na PORTA: `GET /healthz` de dentro do container.
+// The source is finding 12 of the homelab collection (14/10): the healthcheck of the
+// telemetry recipe was `openobserve --version` — the container restarted in a LOOP and compose
+// declared it HEALTHY, because the binary answered before dying. The `depends_on:
+// condition: service_healthy` released the next service against a service that was not
+// there. The right proof is hitting the PORT: `GET /healthz` from inside the container.
 //
-// O gate julga a FORMA na declaracao de saude de arquivos de operacao (compose, ficha,
-// receita, script de post-apply): o `test:` / `healthcheck:` / `HEALTHCHECK` / comando de
-// post-apply que SO' pergunta a versao REPROVA. Julgamento por token do COMANDO (nao por
-// regex solta de texto): `--version` dentro de comentario, string de log ou nome de campo
-// nao conta — e o que o parser nao entender e' DITO, nunca passa calado.
+// The gate judges the SHAPE in the health declaration of operation files (compose, record,
+// recipe, post-apply script): the `test:` / `healthcheck:` / `HEALTHCHECK` / post-apply command
+// that ONLY asks the version FAILS. Judgment by COMMAND token (not by loose text
+// regex): `--version` inside a comment, log string or field name
+// does not count — and what the parser does not understand is SAID, never passes silently.
 //
-// Parametros (opcionais, no `[gates.params.healthcheck]` do .ai/tars.toml):
-//   allow = lista de trechos de caminho isentos (ex.: ["docs/", "receitas/exemplo/"])
+// Parameters (optional, in `[gates.params.healthcheck]` of .ai/tars.toml):
+//   allow = list of exempt path fragments (e.g. ["docs/", "receitas/exemplo/"])
 
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -23,21 +23,21 @@ const project = process.env.TARS_PROJECT ?? process.cwd()
 const params = JSON.parse(process.env.TARS_GATE_PARAMS || '{}')
 const allow = Array.isArray(params.allow) ? params.allow : []
 
-// O proprio diretorio de gates (e a copia do consumidor em `.ai/base/gates/`, Endurance 01/11)
-// nao e' arquivo de OPERACAO: `.ai/gates/**/gate.mjs` cita
-// "healthcheck" e `--version` como DOCUMENTACAO do que cobra — julgar a fonte do gate
-// contra si mesma da' falso positivo (achado ao rodar o gate com os hooks ligados).
-// Vale o mesmo para arquivo de TESTE (`*.test.mjs`/`test_*.py`): a fixture traz `--version`
-// como DADO do caso, nao como healthcheck real do projeto.
+// The gates directory itself (and the consumer's copy in `.ai/base/gates/`, Endurance 01/11)
+// is not an OPERATION file: `.ai/gates/**/gate.mjs` quotes
+// "healthcheck" and `--version` as DOCUMENTATION of what it charges — judging the gate's source
+// against itself gives a false positive (found when running the gate with the hooks on).
+// The same holds for a TEST file (`*.test.mjs`/`test_*.py`): the fixture carries `--version`
+// as the case's DATA, not as the project's real healthcheck.
 const NAO_E_OPERACAO = /(^|\/)\.ai\/(base\/)?gates\/|\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)test_[^/]+\.py$/
 
-// O que declarar saude: o nome do campo em yaml/toml (healthcheck, test, HEALTHCHECK) e o
-// passo de post-apply (assert_health, aguarda_saudavel, wait_healthy).
+// What declares health: the field name in yaml/toml (healthcheck, test, HEALTHCHECK) and the
+// post-apply step (assert_health, aguarda_saudavel, wait_healthy).
 const DECLARA_SAUDE = /\b(healthcheck|health_check|HEALTHCHECK|healthz|saude|saudavel|healthy|post[_-]?apply)\b/i
-// As formas que NAO provam saude: perguntar a versao ou a propria existencia do binario.
+// The forms that do NOT prove health: asking the version or the binary's own existence.
 const SO_VERSION = /(^|[\s;&|`$("'])(--version|-V|--help|-h)([\s;&|`$)"']|$)/
 
-/** Os comandos de um texto, um por linha (comentario de yaml # sai). */
+/** The commands of a text, one per line (yaml # comment goes out). */
 function comandos(texto) {
   return texto
     .split('\n')
@@ -46,8 +46,8 @@ function comandos(texto) {
 }
 
 /**
- * Julga UM arquivo: "arquivo:linha — motivo" por declaracao de saude que so' olha a
- * versao. Lista vazia = o arquivo passa; null = NAO julgado (o chamador grita).
+ * Judges ONE file: "file:line — reason" per health declaration that only looks at the
+ * version. Empty list = the file passes; null = NOT judged (the caller shouts).
  */
 export function julgaArquivo(arquivo, texto) {
   const achados = []
@@ -56,12 +56,12 @@ export function julgaArquivo(arquivo, texto) {
   for (const { linha, texto: corpo } of comandos(texto)) {
     const abre = corpo.match(DECLARA_SAUDE)
     if (abre) declarando = linha
-    // Dentro de um bloco de saude, ou na propria linha que o abre: so' --version e' achado.
+    // Inside a health block, or on the line that opens it: only --version is a finding.
     if (declarando === null) continue
     if (SO_VERSION.test(corpo) && !/healthz|\/health|\/livez|\/readyz|curl|wget|nc |socket|tcp/i.test(corpo)) {
       achados.push(arquivo + ':' + linha + ' — healthcheck que so pergunta a versao (--version); o crash-loop passa')
     }
-    // O bloco termina quando a indentacao volta ao nivel do dono do campo.
+    // The block ends when the indentation goes back to the field owner's level.
     const dono = linhas[declarando - 1].match(/^\s*/)[0].length
     const atual = linhas[linha - 1].match(/^\s*/)[0].length
     if (linha !== declarando && atual <= dono) declarando = null
@@ -70,8 +70,8 @@ export function julgaArquivo(arquivo, texto) {
 }
 
 /**
- * Julga um projeto de verdade: todo arquivo de operacao sob a raiz, com a mesma
- * declaracao de saude. Ignora o que nao e' arquivo de operacao.
+ * Judges a real project: every operation file under the root, with the same
+ * health declaration. Ignores what is not an operation file.
  */
 export function julgaProjeto(raiz) {
   const r = spawnSync('git', ['-C', raiz, 'ls-files', '-z'], { encoding: 'utf8' })

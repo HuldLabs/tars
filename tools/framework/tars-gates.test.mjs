@@ -644,6 +644,46 @@ describe("gate release-guard", () => {
     fs.writeFileSync(msgFile, "chore: x\n\nNo-Release: regeneracao de indice\n");
     expect(rodar([gate], { env: { TARS_PROJECT: wt } }).status).toBe(0);
   });
+
+  // LEVEL change (release.md): dev.N -> dev.N+1 is the coord's call; dropping -dev,
+  // bumping patch/minor/major or skipping N is the OWNER's, and the commit says so.
+  const dev = { versaoHead: "0.0.1-dev.6", versaoAtual: "0.0.1-dev.7", arquivos: ["tools/framework/tars-sync.mjs"], changelogStaged: true };
+  it("APROVA dev.N -> dev.N+1 sem Level-Approved", () => julgar(repo({ ...dev, versaoAtual: "0.0.1-dev.7" })).then((r) => expect(r.ok).toBe(true)));
+
+  it.each([
+    ["dropping -dev", "0.0.1-dev.6", "0.0.1"],
+    ["patch", "0.0.1-dev.6", "0.0.2"],
+    ["minor", "0.0.1-dev.6", "0.1.0"],
+    ["major", "0.0.1-dev.6", "1.0.0"],
+    ["skipping N", "0.0.1-dev.6", "0.0.1-dev.9"],
+  ])("REPROVA %s sem Level-Approved", (_, versaoHead, versaoAtual) =>
+    julgar(repo({ ...dev, versaoHead, versaoAtual })).then((r) => {
+      expect(r.ok).toBe(false);
+      expect(r.motivo).toMatch(/Level-Approved/);
+    }),
+  );
+
+  it.each([
+    ["dropping -dev", "0.0.1"],
+    ["minor", "0.1.0"],
+    ["skipping N", "0.0.1-dev.9"],
+  ])("APROVA %s com Level-Approved do dono", (_, versaoAtual) =>
+    julgar(repo({ ...dev, versaoAtual }), "✨ feat(tars): corte\n\nLevel-Approved: 2026-12-03 ordem do dono no canal\n").then((r) =>
+      expect(r.ok).toBe(true),
+    ),
+  );
+
+  it("REPROVA Level-Approved sem data", () =>
+    julgar(repo({ ...dev, versaoAtual: "0.1.0" }), "x\n\nLevel-Approved: o dono aprovou\n").then((r) => expect(r.ok).toBe(false)));
+
+  it("No-Release NAO isenta troca de nivel", () =>
+    julgar(repo({ ...dev, versaoAtual: "0.0.1" }), "x\n\nNo-Release: regeneracao de indice\n").then((r) => expect(r.ok).toBe(false)));
+
+  it("REPROVA -rc.M na fonte da versao (o RC e' tag)", () =>
+    julgar(repo({ ...dev, versaoAtual: "0.0.1-dev.7-rc.1" }), "x\n\nLevel-Approved: 2026-12-03 canal\n").then((r) => {
+      expect(r.ok).toBe(false);
+      expect(r.motivo).toMatch(/-rc/);
+    }));
 });
 
 describe("o catalogo passa no proprio lint-swallow (BUG-26)", () => {

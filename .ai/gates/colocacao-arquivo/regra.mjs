@@ -1,28 +1,28 @@
-// colocacao-arquivo — a MATRIZ de colocacao (`familia -> allowed`) como REGRA portavel.
+// colocacao-arquivo — the placement MATRIX (`familia -> allowed`) as a portable RULE.
 //
-// B1.1 e B1.2 do plano de release de 14/10. Ate' aqui a regra existia em DOIS lugares que o
-// catalogo nao alcancava: a matriz `config/file_placement.toml` (que so' o segtools tem) e o
-// `tools/framework/layout-check.mjs` (que le' um caminho FIXO do repo). O catalogo ficava sem
-// a doutrina — era o "buraco maior". Aqui a regra vira MODULO: a matriz entra como dado
-// (`--matriz`) e os arquivos julgados vem do consumidor (staged, por padrao).
+// B1.1 and B1.2 of the 14/10 release plan. Until now the rule existed in TWO places the
+// catalog could not reach: the `config/file_placement.toml` matrix (which only segtools has) and
+// `tools/framework/layout-check.mjs` (which reads a FIXED repo path). The catalog was left without
+// the doctrine — it was the "biggest hole". Here the rule becomes a MODULE: the matrix comes in as data
+// (`--matriz`) and the judged files come from the consumer (staged, by default).
 //
-//   B1.1 — a MATRIZ e' o gate. Familia -> `allowed`; a ordem do TOML e' a do autor (o mais
-//          especifico antes do amplo). O que nao casa familia nenhuma e' `nao-classificado` e
-//          BLOQUEIA: a matriz tem de continuar COMPLETA — arquivo novo sem familia e' buraco,
-//          nao permissao.
+//   B1.1 — the MATRIX is the gate. Family -> `allowed`; the TOML order is the author's (the most
+//          specific before the broad one). What matches no family is `nao-classificado` and
+//          BLOCKS: the matrix has to stay COMPLETE — a new file without a family is a hole,
+//          not a permission.
 //
-//   B1.2 — o caminho GLOBAL (`tools/ packages/ config/ .ai/ docs/ themes/ modules/`…) nunca
-//          mora sob o APP (`apps/<app>/`). Caminho global e' do framework: nasce na raiz e o
-//          app so' CONSOME. `forbidden` ja' expressa isso na familia; este modulo cobra a
-//          forma GERAL, com a raiz do app vindo por `--app` (default `apps/`), para o defeito
-//          nao depender de alguem lembrar de escrever a familia.
+//   B1.2 — the GLOBAL path (`tools/ packages/ config/ .ai/ docs/ themes/ modules/`…) never
+//          lives under the APP (`apps/<app>/`). A global path is the framework's: it is born at the root and the
+//          app only CONSUMES it. `forbidden` already expresses this in the family; this module charges the
+//          GENERAL form, with the app root coming via `--app` (default `apps/`), so the defect
+//          does not depend on someone remembering to write the family.
 //
-// FAIL-CLOSED: sem matriz, matriz ilegivel, matriz vazia ou sem git, o gate REPROVA dizendo
-// que NAO julgou. "Nada a checar" nunca vira "esta tudo certo" (B2.3).
+// FAIL-CLOSED: without a matrix, unreadable matrix, empty matrix or no git, the gate FAILS saying
+// that it did NOT judge. "Nothing to check" never becomes "all is well" (B2.3).
 
 import path from "node:path";
 
-/** Raizes que B1.2 nunca deixa entrar sob o app: o que e' GLOBAL do framework. */
+/** Roots that B1.2 never lets into the app: what is GLOBAL in the framework. */
 export const RAIZES_GLOBAIS = [
   "tools/",
   "packages/",
@@ -37,21 +37,21 @@ export const RAIZES_GLOBAIS = [
 ];
 
 /**
- * Le' a matriz. O TOML e' parseado no subconjunto que a matriz usa (`[[family]]` + par
- * escalar ou array de string, inclusive multilinha) — uma dependencia de parser so' para
- * ler `nome = ["a", "b"]` seria peso sem funcao.
- * Devolve a lista de familias NA ORDEM do arquivo. Linha que nao casa vira ruido e o
- * chamador decide (o gate le' o texto de novo e reprova se houver `[[family]]` sem `name`).
+ * Reads the matrix. The TOML is parsed in the subset the matrix uses (`[[family]]` + scalar
+ * pair or string array, including multiline) — a parser dependency only to
+ * read `nome = ["a", "b"]` would be weight without function.
+ * Returns the list of families IN FILE ORDER. A line that does not match becomes noise and the
+ * caller decides (the gate reads the text again and fails if there is a `[[family]]` without `name`).
  */
 export function parseMatriz(texto) {
   const familias = [];
   let atual = null;
-  let acumulando = null; // chave cujo array multilinha esta' aberto
+  let acumulando = null; // key whose multiline array is open
 
   for (const linha of String(texto ?? "").split(/\r?\n/)) {
     const limpa = linha.replace(/#.*$/, "");
     if (acumulando) {
-      // Fecha o array na linha em que o `]` aparece (a matriz escreve um item por linha).
+      // Closes the array on the line where `]` appears (the matrix writes one item per line).
       const fim = limpa.indexOf("]");
       if (fim >= 0) {
         atual[acumulando].push(...parseItens(limpa.slice(0, fim)));
@@ -88,22 +88,22 @@ export function parseMatriz(texto) {
   return familias.filter((f) => typeof f.name === "string" && f.name);
 }
 
-/** Itens de um array TOML numa linha: `"a", "b"` (aspas simples ou duplas) → ['a','b']. */
+/** Items of a TOML array on one line: `"a", "b"` (single or double quotes) → ['a','b']. */
 function parseItens(trecho) {
   const itens = [];
   for (const m of String(trecho).matchAll(/"([^"]*)"|'([^']*)'/g)) itens.push(m[1] ?? m[2]);
   return itens;
 }
 
-/** Classifica UM caminho relativo (posix) contra a matriz. Pura: o teste nao precisa de disco. */
+/** Classifies ONE relative path (posix) against the matrix. Pure: the test needs no disk. */
 export function classify(familias, rel) {
   const base = path.posix.basename(rel);
   for (const fam of familias) {
     if (!casa(fam, rel, base)) continue;
-    // `allowed` AUSENTE = sem limite de local (so' o `forbidden` manda); `allowed = []` e'
-    // a forma de dizer `proibido em todo lugar` (o `core-in-app` do segtools usa assim).
-    // Confundir os dois transformava `rootFile = true` (que nao declara `allowed`) numa
-    // familia que reprovava TUDO.
+    // `allowed` ABSENT = no location limit (only `forbidden` rules); `allowed = []` is
+    // the way to say `forbidden everywhere` (segtools' `core-in-app` uses it this way).
+    // Confusing the two turned `rootFile = true` (which does not declare `allowed`) into a
+    // family that failed EVERYTHING.
     const allowed = fam.allowed;
     const forbidden = fam.forbidden ?? [];
     const proibido = forbidden.some((p) => rel.startsWith(p));
@@ -139,14 +139,14 @@ function casa(fam, rel, base) {
 }
 
 /**
- * B1.2 — o caminho GLOBAL sob a raiz do APP. `app` e' a raiz declarada pelo consumidor
- * (default `apps/`): caminho dentro dela que recomeca por uma raiz global REPROVA.
+ * B1.2 — the GLOBAL path under the APP root. `app` is the root declared by the consumer
+ * (default `apps/`): a path inside it that starts again with a global root FAILS.
  */
 export function julgaGlobalSobApp(rel, app = "apps/") {
   const prefixo = app.endsWith("/") ? app : app + "/";
   if (!rel.startsWith(prefixo)) return null;
   const partes = rel.slice(prefixo.length).split("/").filter(Boolean);
-  // `apps/<app>/<raiz-global>/...`: o primeiro segmento e' o app, o segundo a raiz global.
+  // `apps/<app>/<global-root>/...`: the first segment is the app, the second the global root.
   const dentro = partes.slice(1).join("/");
   const achou = RAIZES_GLOBAIS.find((r) => dentro === r.slice(0, -1) || dentro.startsWith(r));
   if (!achou) return null;

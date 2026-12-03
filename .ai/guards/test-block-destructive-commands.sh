@@ -41,44 +41,44 @@ check "git commit pathspec"        "git commit -F /tmp/m -- tools/x.mjs"        
 check "git status"                 "git status --short"                              allow
 check "override git add -A"        "SEGTOOLS_ALLOW_DESTRUCTIVE=1 git add -A"         allow
 
-# --- ator: o agente nao se declara humano ---
+# --- actor: the agent does not declare itself human ---
 check "TARS_ACTOR=human"           "TARS_ACTOR=human git commit -F /tmp/m"           block
 check "TARS_ACTOR= human"          "TARS_ACTOR= human git commit -F /tmp/m"          block
 check "export TARS_ACTOR=human"    "export TARS_ACTOR=human"                          block
 check "TARS_ACTOR='human'"         "TARS_ACTOR='human' git commit -F /tmp/m"         block
 check "TARS_ACTOR=human encadeado" "echo x && TARS_ACTOR=human git commit"            block
 check "TARS_ACTOR=humano (outro valor)" "TARS_ACTOR=humano git commit"                block
-# qualquer valor diferente de 'agent' zera a cobranca — inclusive o vazio.
+# any value different from 'agent' zeroes the charge — including the empty one.
 check "TARS_ACTOR= vazio"          "TARS_ACTOR= git commit -F /tmp/m"                 block
 check "TARS_ACTOR='' vazio"        "TARS_ACTOR='' git commit -F /tmp/m"               block
 check "TARS_ACTOR=\"\" vazio"      'TARS_ACTOR="" git commit -F /tmp/m'               block
 check "TARS_ACTOR=0"               "TARS_ACTOR=0 git commit -F /tmp/m"                block
 check "export TARS_ACTOR=human"    "export TARS_ACTOR=human && git commit"            block
-# CLAUDECODE: o harness declara 1; outro valor (ou vazio) e' o mesmo buraco.
+# CLAUDECODE: the harness declares 1; another value (or empty) is the same hole.
 check "CLAUDECODE=0"               "CLAUDECODE=0 git commit -F /tmp/m"                block
 check "CLAUDECODE= vazio"          "CLAUDECODE= git commit -F /tmp/m"                 block
 check "CLAUDECODE=human"           "CLAUDECODE=human git commit -F /tmp/m"            block
-# `unset`/`env -u`: apagar o marcador no meio do comando (o gate le o env VIVO).
+# `unset`/`env -u`: erasing the marker mid-command (the gate reads the LIVE env).
 check "unset TARS_ACTOR"           "unset TARS_ACTOR; git commit -F /tmp/m"           block
 check "unset -v TARS_ACTOR"        "unset -v TARS_ACTOR"                              block
 check "unset CLAUDECODE"           "unset CLAUDECODE && git commit"                   block
 check "env -u TARS_ACTOR"          "env -u TARS_ACTOR git commit -F /tmp/m"           block
 check "env --unset TARS_ACTOR"     "env --unset TARS_ACTOR git commit"                block
 check "env -i -u CLAUDECODE"       "env -i -u CLAUDECODE bun test"                    block
-# os valores do harness continuam passando.
+# the harness values keep passing.
 check "TARS_ACTOR=agent (o normal)" "TARS_ACTOR=agent git commit -F /tmp/m"           allow
 check "CLAUDECODE=1 (o normal)"    "CLAUDECODE=1 bun test"                            allow
 check "export TARS_ACTOR=agent"    "export TARS_ACTOR=agent"                          allow
 check "unset PATH (nao e' marcador)" "unset PATH"                                     allow
 check "env -u HOME (nao e' marcador)" "env -u HOME git commit -F /tmp/m"              allow
 
-# --- wsl.exe com $ inline: o Windows expande antes do bash ---
+# --- wsl.exe with inline $: Windows expands before bash ---
 check "wsl.exe -c com \$HOME"      "wsl.exe -d ubuntu-24.04 -- bash -c 'cd \$HOME && ls'"   block
 check "wsl -lc com \$PATH"         "wsl -d ubuntu-24.04 -- bash -lc 'export PATH=\$HOME/x:\$PATH'" block
 check "wsl.exe com script"         "wsl.exe -d ubuntu-24.04 -- bash /mnt/c/tmp/s.sh"        allow
 check "wsl.exe -c sem \$"          "wsl.exe -d ubuntu-24.04 -- bash -c 'ls ~/projects'"     allow
 
-# --- B1.4: nada em producao muda sem a ORDEM DIRETA DO DONO ---
+# --- B1.4: nothing in production changes without the OWNER'S DIRECT ORDER ---
 check "compose up sem ordem"       "docker compose up -d"                            block
 check "compose restart sem ordem"  "docker compose restart api"                      block
 check "stack deploy sem ordem"     "docker stack deploy -c x.yml app"                block

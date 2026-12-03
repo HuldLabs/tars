@@ -1,29 +1,29 @@
-// prod-guard — BLOQUEIA comando que MUDA producao sem a ordem direta do dono, via PreToolUse.
+// prod-guard — BLOCKS a command that CHANGES production without the owner's direct order, via PreToolUse.
 //
-// DOUTRINA B1.4 (plano de release 11/10): "nada em producao muda sem ordem direta do dono".
-// Vale para o que RECRIA/muda estado no host de producao: `docker compose up/down/restart`,
+// DOCTRINE B1.4 (11/10 release plan): "nothing in production changes without the owner's direct order".
+// Applies to what RECREATES/changes state on the production host: `docker compose up/down/restart`,
 // `docker stack deploy`, `systemctl restart/stop`, `kubectl apply/delete/rollout restart`,
-// `helm upgrade/install/uninstall` — e o rollback manual de um deploy. O dono autoriza com a
-// flag `TARS_PROD_ORDER=1` (ou a data da ordem em `TARS_PROD_ORDER=<texto>`), que viaja na
-// propria linha do comando; sem ela, o comando NAO roda.
+// `helm upgrade/install/uninstall` — and the manual rollback of a deploy. The owner authorizes with the
+// flag `TARS_PROD_ORDER=1` (or the order date in `TARS_PROD_ORDER=<text>`), which travels in the
+// command line itself; without it, the command does NOT run.
 //
-// PORQUE (R1): um `compose up` sem ordem derruba a stack que o dono administra e o agente nao
-// sabe reerguer — o guard e' a versao EM CODIGO da regra, e o escape explicito registra QUEM
-// ordenou. A LEITURA (`up -d --dry-run`, `docker ps`, `curl`) nao e' bloqueada: so' a mudanca.
+// WHY (R1): a `compose up` without an order takes down the stack the owner administers and the agent does not
+// know how to raise it back — the guard is the rule's version IN CODE, and the explicit escape records WHO
+// ordered it. READING (`up -d --dry-run`, `docker ps`, `curl`) is not blocked: only the change.
 //
-// Contrato do hook (igual aos guards de `.ai/guards/` e ao `no-add-all`): stdin = JSON do
-// harness {hook_event_name, tool_name, tool_input:{command}}; exit 2 = block (stderr = motivo);
-// FALHA ABERTA em payload ruim (guarda-corpo, nao barreira).
+// Hook contract (same as the `.ai/guards/` guards and `no-add-all`): stdin = harness JSON
+// {hook_event_name, tool_name, tool_input:{command}}; exit 2 = block (stderr = reason);
+// FAILS OPEN on a bad payload (a safety belt, not a barrier).
 import { devCompose, soComando } from '../lib-comando.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 
-/** Flags que declaram a ordem direta do dono. Qualquer uma presente libera o comando. */
+/** Flags that declare the owner's direct order. Any one present releases the command. */
 export const ORDEM = /\bTARS_PROD_ORDER\s*=\s*\S+/
 
 /**
- * [regex, nome, o que fazer no lugar]. So' o que MUDA estado em producao; a leitura fica de
- * fora. `compose up -d` recria container; `compose config`/`ps`/`pull` nao.
+ * [regex, name, what to do instead]. Only what CHANGES state in production; reading stays
+ * out. `compose up -d` recreates a container; `compose config`/`ps`/`pull` do not.
  */
 export const REGRAS = [
   [/\bdocker(-|\s+)compose\b[^;&|]*\b(up|down|restart|rm|stop|kill)\b/, 'docker compose muda producao', 'peca a ordem ao dono e reenvie com `TARS_PROD_ORDER=<data/motivo> <comando>`'],
@@ -34,7 +34,7 @@ export const REGRAS = [
   [/\bgit\s+push\b[^;&|]*\s(-f|--force(-with-lease)?)(?=\s|$)/, 'force-push reescreve o remoto', 'force-push precisa de ordem direta do dono: `TARS_PROD_ORDER=<motivo> git push --force ...`'],
 ]
 
-/** Primeira regra violada: {nome, dica, trecho} ou null. Com a ordem do dono, nunca viola. */
+/** First violated rule: {nome, dica, trecho} or null. With the owner's order, it never violates. */
 export function achar(comando, env = {}) {
   comando = soComando(String(comando ?? ''))
   if (typeof comando !== 'string' || !comando.trim()) return null
@@ -66,7 +66,7 @@ const lerPayload = () => {
   }
 }
 
-// So' roda como hook; o teste importa `achar` sem disparar a leitura do stdin.
+// Only runs as a hook; the test imports `achar` without triggering the stdin read.
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
   const payload = lerPayload()
   const cmd = payload?.tool_input?.command

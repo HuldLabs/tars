@@ -18,7 +18,7 @@ describe('tars — despacho', () => {
     // Endurance needs for v0.1.0 (docs/decisoes-20260808 §Sequence/§SSH).
     // `gates` came with curation a1 (item B3.3): the adoption BASELINE
     // (`tars gates baseline [--prune]`) — the gate only fails what is not in the baseline.
-    expect(Object.keys(COMMANDS).sort()).toEqual(['acessos', 'adopt', 'catalog', 'check', 'check-refs', 'curation', 'doctor', 'gates', 'git', 'handoff', 'hooks', 'identity', 'incident', 'init', 'memory', 'promote', 'release-notes', 'secrets', 'self-update', 'session', 'sync', 'upgrade-notes', 'verify'])
+    expect(Object.keys(COMMANDS).sort()).toEqual(['acessos', 'adopt', 'catalog', 'check', 'check-refs', 'curation', 'doctor', 'gates', 'git', 'handoff', 'hooks', 'identity', 'incident', 'init', 'memory', 'promote', 'release', 'release-notes', 'secrets', 'self-update', 'session', 'sync', 'upgrade-notes', 'verify'])
   })
 
   it('check e' + ' sync com --check (um despacho, nao duas logicas)', () => {
