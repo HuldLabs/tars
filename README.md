@@ -318,6 +318,9 @@ como dívida nomeada; report sem reprodução vira "a confirmar", nunca dívida 
 
 **Manuais:** [instalar, adotar e atualizar](docs/adocao.md) ·
 [contribuir com uma peça](.ai/governance/contrib.md) · [versão candidata (RC) e release](.ai/governance/release.md) ·
+[deploy](.ai/governance/deploy.md) · [rollback](.ai/governance/rollback.md) ·
+[hotfix](.ai/governance/hotfix.md) · [incidente em produção](.ai/governance/incidente-em-producao.md) ·
+[dependências](.ai/governance/dependencias.md) · [descontinuar](.ai/governance/descontinuar.md) ·
 [avaliar o catálogo](docs/avaliar-catalogo.md) · [catálogo](docs/catalogo.md) ·
 [segredos](docs/secrets.md) · [identidade](docs/identity.md) · [curadoria](docs/CURATION.md).
 
