@@ -45,10 +45,9 @@ const ESTRANGEIRO = [
 // reprova — "e' excecao" nao e' motivo, e o gate cobra o mesmo que cobra do `return ok`.
 // The motive is what FOLLOWS the marker: two 3+ letter words there (the rest of the line may
 // be any prose, e.g. a closing `-->`). A marker alone, a letter or a filename does not count.
-// Counted via matchAll on purpose: the node in this container mis-evaluates multi-quantifier
-// regexes (a 3+ letter word followed by another one reads as no match), so the words are
-// collected and counted instead of matched by one pattern. Same result on a stock node; the
-// unit test pins the behaviour either way.
+// Counted, not matched by one pattern: a single regex for two 3+ letter words needs them
+// adjacent and fails on prose with short words in between ("PHP e o alvo"), so the words after
+// the marker are collected and counted. The unit test pins the behaviour.
 const ESCAPE = /\btars:runtime-ok\b[^A-Za-z0-9]*([^\n]*)/i
 const PALAVRA = /[A-Za-zÀ-ÿ]{3,}/g
 const temMotivo = (linha) => {
