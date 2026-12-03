@@ -18,6 +18,7 @@ Gerado por `tars catalog --md`; não edite à mão.
 | `no-add-all` | nenhum `git add` amplo (`-A`, `--all`, `-u`, `.`), nenhum `git add -f` e nenhum |
 | `no-foreign-runtime` | o `.ai/` que o consumidor COPIA nao pode exigir runtime que ele nao usa. Le' os |
 | `prod-guard` | nenhum comando que MUDA estado em producao sem a ORDEM DIRETA DO DONO, |
+| `push-after-commit` | commit de agente vai para o `origin` na hora (`segredos-e-identidade` §9). Commit humano não é |
 | `read-router` | **O que cobra:** editar um arquivo de uma área exige ter **lido inteiros**, neste contexto, os documentos da área, e |
 | `release-guard` | um commit que toca o MOTOR do Tars (`tools/framework/tars-*.mjs`, |
 | `source-doc` | **O que cobra**: o contrato mínimo de **código como documentação** no que vai ser commitado. Lê os arquivos |
@@ -67,6 +68,7 @@ Gerado por `tars catalog --md`; não edite à mão.
 | `block-host-commit` | PreToolUse - barra operacao git de AGENTE fora do container que pode ASSINAR ou abrir SSH. |
 | `block-secret-dump` | PreToolUse — bloqueia comandos que DESPEJAM segredos (sops/age, .env, env, docker). |
 | `ensure-memory-link` | Hook SessionStart e `task ai:setup`. |
+| `foreground-long-command` | PreToolUse - bars a known long command in the foreground (rule "comando longo vai para segundo plano"). |
 | `precompact-persist-state` | PreCompact (matcher. |
 | `sessionstart-context-digest` | SessionStart (matcher. |
 | `stop-unfinished-work` | Stop — ADAPTADO do Fabber. |
@@ -75,15 +77,20 @@ Gerado por `tars catalog --md`; não edite à mão.
 
 | Item | O que é |
 |---|---|
-| `EVOLUTION` | > Companion to `security-testing/SKILL.md` + `RUNBOOK.md` and `app-extraction/SKILL.md`. |
 | `api-standards` | > Toda peça é headless: o produto é a **API + o contrato OpenAPI**. Tela, CLI, MCP, worker e agente são |
 | `colocacao-de-arquivo` | O lugar errado de um arquivo não é estilo: é o defeito que **só aparece depois**. O |
 | `contrib` | Regra do dono (20/11/2026, nutrelu; 02/12/2026, ai-asset-studio): quando falta algo ou há um bug numa peça do |
 | `dados-do-projeto` | Dado perene mora em `data/`, separado por finalidade: `runtime/`, `dev/`, `poc/`, `bench/`. |
 | `data-standards` | > Mesma régua do `engineering-standards.md` (norma, convenção, enforcement) e do `api-standards.md` (estados |
+| `dependencias` | Declarar, fixar e conferir dependência: manifesto do repo, lockfile, pin exato, Action por SHA, peça embutida com versão |
+| `deploy` | Pôr versão no ar: build separado do deploy, sempre por digest ou Release, promoção entre ambientes, produção só com ordem do dono |
+| `descontinuar` | Retirar peça, comando ou repo: sai em versão, com substituto, prazo e remoção depois de citação zerada |
 | `engineering-standards` | > Regra sem comando que a prove é intenção. Cada padrão daqui tem três camadas: **especificação** (a norma |
 | `estado-exige-datadir` | Servico com estado (banco, fila, cache persistente, indice) **nao sobe** quando o volume |
+| `EVOLUTION` | > Companion to `security-testing/SKILL.md` + `RUNBOOK.md` and `app-extraction/SKILL.md`. |
 | `git` | Fonte: hook do segtools (`.githooks/pre-push`) e a conversa do dono de 07/10. |
+| `hotfix` | Correção urgente: mesmo teste e gate do fix; urgência nomeada pelo que destrava; corte imediato |
+| `incidente-em-producao` | Produção errada agora: conter com rollback/hotfix, evidência preservada, ordem do dono, registro em incidente-vira-prevencao |
 | `incidente-vira-prevencao` | Toda falha de agente é uma **classe**, não um episódio. Corrigir a ocorrência sem |
 | `licoes-plataforma` | Pitfalls that are not a bug of any one project: they come from the platform and come back in every |
 | `novo-repo` | Todo repo/app novo do ecossistema **nasce por este método** — não por improviso. É a |
@@ -92,6 +99,7 @@ Gerado por `tars catalog --md`; não edite à mão.
 | `perdas-por-alvo` | Fonte: `.ai/` (ADR-019 rev. 2). O `rulesync` traduz para cada ferramenta; nem todo |
 | `poc-referencias` | > As regras dos standards do Tars (`engineering-standards.md`, `api-standards.md`, `data-standards.md`) nascem de |
 | `release` | Metodologia **única** para publicar versão em qualquer repo da HuldLabs (Tars, Kipp, Tomo, |
+| `rollback` | Voltar é re-deployar o artefato já gravado, nunca reconstruir; código e lock juntos; produção só com ordem do dono |
 | `segredos-e-identidade` | Cada item abaixo nasce de um incidente real (08/10/2026, o dia em que o `op` ecoou a |
 | `skills-README` | Local canônico dos bundles **genéricos**, reutilizados em qualquer auditoria de segurança ou |
 | `source-of-truth` | A camada de IA tem **4 camadas** (ADR-019 rev. 2). Este arquivo é a **camada 1 |
