@@ -27,6 +27,14 @@ export function resumo(txt = '') {
   return (d?.[1] ?? c?.[1] ?? t ?? '').replace(/^["']|["']$/g, '').slice(0, 160)
 }
 
+/** What a guard does: the first sentence of the comment at the top of its script (B4). */
+export function guardSummary(script) {
+  const lines = script.split('\n').slice(1)
+  const end = lines.findIndex((l) => !l.startsWith('#'))
+  const text = lines.slice(0, end === -1 ? undefined : end).map((l) => l.replace(/^#\s?/, '')).join(' ')
+  return (/^.*?[.:](?=\s|$)/.exec(text)?.[0] ?? text).replace(/:$/, '.').slice(0, 160)
+}
+
 /** Short hash of the card: a refusal is valid only for the text it was decided on. */
 export const fichaHash = (txt) => createHash('sha256').update(txt.replace(/\r\n/g, '\n')).digest('hex').slice(0, 12)
 
@@ -45,7 +53,8 @@ export function listar(tars) {
     return readdirSync(dir).map((f) => nome(f, dir)).filter(Boolean).sort().map((item) => {
       const f = ficha(item) && join(dir, ficha(item))
       const txt = f && existsSync(f) ? readFileSync(f, 'utf8') : ''
-      return { area, item, resumo: txt ? resumo(txt) : '', ficha: txt ? fichaHash(txt) : null }
+      const summary = area === 'guards' ? guardSummary(readFileSync(join(dir, `${item}.sh`), 'utf8')) : txt ? resumo(txt) : ''
+      return { area, item, resumo: summary, ficha: txt ? fichaHash(txt) : null }
     })
   })
 }

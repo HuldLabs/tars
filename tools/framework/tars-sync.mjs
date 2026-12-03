@@ -914,6 +914,14 @@ export function claudeSettings(manifest, project = null, atual = null) {
 }
 
 /** Escreve `<project>/.claude/settings.json` — idempotente (mesmo conteudo, nada muda). */
+/** The nearest folder with `.ai/tars.toml`, from `start` up to the root of the git repo; null when there is none. */
+export function nearestProject(start) {
+  for (let dir = resolve(start); ; dir = dirname(dir)) {
+    if (existsSync(join(dir, '.ai', 'tars.toml'))) return dir
+    if (existsSync(join(dir, '.git')) || dirname(dir) === dir) return null
+  }
+}
+
 const BOOT_INI = '<!-- tars:boot (gerado pelo tars sync; nao edite) -->'
 const BOOT_FIM = '<!-- /tars:boot -->'
 
@@ -926,6 +934,23 @@ export function blocoDeBoot(atual, regras) {
   return atual ? `${bloco}\n${atual}` : bloco
 }
 
+const BOOT_PATH = /(?<![\w./-])\.ai\/(?!base\/)([\w-]+\/[\w./-]*\w)/g
+
+/** In a consumer the catalog lives in `.ai/base/`: the boot must cite the path that exists there (TARS-BUG-33). */
+export function bootPaths(project, text) {
+  return text.replace(BOOT_PATH, (cited, rest) =>
+    !existsSync(join(project, cited)) && existsSync(join(project, '.ai', 'base', rest)) ? `.ai/base/${rest}` : cited,
+  )
+}
+
+/** Catalog paths the boot block cites and the project does not have: an item not declared. */
+export function missingBootPaths(project) {
+  const file = join(project, 'CLAUDE.md')
+  const text = existsSync(file) ? readFileSync(file, 'utf8') : ''
+  const block = text.slice(Math.max(0, text.indexOf(BOOT_INI)), Math.max(0, text.indexOf(BOOT_FIM)))
+  return [...new Set([...block.matchAll(BOOT_PATH)].map((m) => m[0]))].filter((p) => /\/(governance|gates|skills|guards|rules|contracts)\//.test(p) && !existsSync(join(project, p)))
+}
+
 async function writeBoot(project, manifest) {
   const textos = (manifest.rules ?? [])
     .map((r) => join(project, '.ai', 'base', 'rules', `${r}.md`))
@@ -935,7 +960,7 @@ async function writeBoot(project, manifest) {
   for (const nome of ['CLAUDE.md', 'AGENTS.md']) {
     const file = join(project, nome)
     const atual = existsSync(file) ? readFileSync(file, 'utf8') : ''
-    const novo = blocoDeBoot(atual, textos.join('\n\n'))
+    const novo = blocoDeBoot(atual, bootPaths(project, textos.join('\n\n')))
     if (novo !== atual) await writeFile(file, novo)
   }
 }
@@ -1018,6 +1043,8 @@ export function divergenciasDeAdocao(project, manifest, lock) {
   if (manifest?.version && lockV && manifest.version !== lockV) {
     out.push(`AVISO: .ai/tars.toml declara a versao ${manifest.version}, mas o lock esta em ${lockV} (rode \`tars sync --upgrade\` com o binario da versao que quer, ou acerte \`version\` no manifesto)`)
   }
+  const cited = missingBootPaths(project)
+  if (cited.length) out.push(`AVISO: the boot cites items this repo does not declare: ${cited.join(', ')}`)
   if (declaredGitHooks(manifest ?? {}).length && hooksPathOf(project) === null) {
     out.push('gates de hook git declarados, mas core.hooksPath esta desligado: o commit nao roda gate nenhum (rode `tars sync`)')
   }
