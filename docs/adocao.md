@@ -222,6 +222,9 @@ Passo obrigatório não se pula; o que **ainda não é possível** se adia, e qu
 
 - **`placement` e `own-rules`**: adiáveis só enquanto o repo não tem arquivo de produto. O primeiro arquivo rastreado
   fora de docs e configuração faz o passo vencer: é a hora em que a família daquele arquivo se decide.
+  O `placement` daquele arquivo se decide pela **taxonomia do próprio repo**: copie
+  `templates/TAXONOMY.tpl.md` para `docs/TAXONOMY.md`, defina nele núcleo, módulo, plugin e adaptador, com um caso
+  negativo, e cite o arquivo no boot. A régua de outro repo não vale como a sua (`BACKLOG.md` INIT-SKILL).
 - **`vault` e `identity`**: adiáveis quando dependem de uma pessoa, com data (até 30 dias) e item do `BACKLOG.md`.
 - **Os outros**: sempre possíveis, até em repo vazio. Adiar é recusado.
 

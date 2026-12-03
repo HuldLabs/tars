@@ -730,6 +730,43 @@ describe("tars-sync — hooks do git (fatia 3b)", () => {
     expect(fs.existsSync(path.join(project, ".githooks", "commit-msg"))).toBe(false);
   });
 
+  it("o hook julga o toplevel da worktree, nao o TARS_PROJECT herdado (kerr, 08/11)", () => {
+    // Real git worktree of a temp repo; TARS_PROJECT points at ANOTHER checkout (here, the
+    // catalog's own root) and still the hook must judge the worktree's index.
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "tars-wt-"));
+    const repo = path.join(root, "repo");
+    const stubs = path.join(root, "stubs");
+    const marker = path.join(root, "project");
+    const g = (...a) => execFileSync("git", ["-C", repo, ...a], { encoding: "utf8" }).trim();
+    fs.mkdirSync(repo);
+    g("init", "-q");
+    g("config", "user.email", "t@t");
+    g("config", "user.name", "t");
+    fs.writeFileSync(path.join(repo, "a.txt"), "a\n");
+    g("add", "a.txt");
+    g("commit", "-qm", "init");
+    const wt = path.join(root, "wt");
+    g("worktree", "add", "-q", wt, "-b", "feat/x");
+    fs.mkdirSync(path.join(wt, ".githooks"), { recursive: true });
+    fs.writeFileSync(path.join(wt, ".githooks", "pre-commit"), hookBody("pre-commit"));
+    fs.chmodSync(path.join(wt, ".githooks", "pre-commit"), 0o755);
+    // `tars` no PATH is a stub that records what the engine would receive.
+    fs.mkdirSync(stubs);
+    fs.writeFileSync(path.join(stubs, "tars"), `#!/usr/bin/env sh\nprintf '%s' "$TARS_PROJECT" > "${marker}"\n`);
+    fs.chmodSync(path.join(stubs, "tars"), 0o755);
+    g("config", "core.hooksPath", ".githooks");
+    fs.writeFileSync(path.join(wt, "b.txt"), "b\n");
+    execFileSync("git", ["-C", wt, "add", "b.txt"]);
+
+    const r = spawnSync("git", ["-C", wt, "commit", "-qm", "✧ chore(t): prova"], {
+      encoding: "utf8",
+      env: { ...process.env, TARS_PROJECT: "/outro/checkout", TARS_HOME: path.join(root, "sem-tars"), PATH: `${stubs}${path.delimiter}${process.env.PATH}` },
+    });
+    expect(r.status, r.stderr).toBe(0);
+    // realpath: on macOS `/tmp` is a symlink and `git rev-parse` answers the real path.
+    expect(fs.realpathSync(fs.readFileSync(marker, "utf8"))).toBe(fs.realpathSync(wt));
+  });
+
   it("rodar de novo nao reescreve o hook (idempotente)", async () => {
     const { tars, project } = scaffold();
     fs.mkdirSync(path.join(project, ".githooks"), { recursive: true });
