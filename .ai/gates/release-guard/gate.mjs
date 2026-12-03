@@ -65,7 +65,8 @@ export function levelChanges(de, para) {
   if (a.major !== b.major) kinds.push('major')
   if (a.minor !== b.minor) kinds.push('minor')
   if (a.patch !== b.patch) kinds.push('patch')
-  if (devA && devB) return +devB[1] === +devA[1] + 1 ? [] : ['skipping N']
+  // N restarts when the number changes; the number is what needs the owner then.
+  if (!kinds.length && devA && devB) return +devB[1] === +devA[1] + 1 ? [] : ['skipping N']
   if (!kinds.length) kinds.push(`pre-release ${a.pre ?? '-'} -> ${b.pre ?? '-'}`)
   return kinds
 }
@@ -75,7 +76,6 @@ export function levelChanges(de, para) {
  * `mensagem` (opcional) e' o texto do commit, para o escape `No-Release:`.
  */
 export function julgar(root, { mensagem = null, arquivos = staged(root), head = versaoNoHead(root), atual = versaoDe(root) } = {}) {
-  if (!tocaMotor(arquivos)) return { ok: true, motivo: 'nao toca o motor do Tars' }
   // The RC lives in the TAG, never in the version source (release.md, "Versao candidata").
   if (atual && /-rc\.\d+$/.test(atual)) return { ok: false, motivo: `.ai/VERSION has -rc suffix (${atual}); the RC is a tag, not the source` }
   const levels = levelChanges(head, atual)
@@ -83,6 +83,7 @@ export function julgar(root, { mensagem = null, arquivos = staged(root), head = 
     const approved = /^\s*Level-Approved:\s*\d{4}-\d{2}-\d{2}\s+\S.{2,}/im.test(mensagem ?? '')
     if (!approved) return { ok: false, motivo: `level change (${levels.join(' + ')}) without \`Level-Approved: <date> <where>\`` }
   }
+  if (!tocaMotor(arquivos)) return { ok: true, motivo: 'nao toca o motor do Tars' }
   if (mensagem && /No-Release:\s*\S[\s\S]{9,}/i.test(mensagem)) return { ok: true, motivo: 'No-Release declarado' }
   const subiuVersao = atual && atual !== head
   const changelog = arquivos.some((a) => a === 'CHANGELOG.md')

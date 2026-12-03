@@ -57,7 +57,7 @@ export function prepare({ project = process.cwd(), tars = findTars() } = {}) {
   // The "O que entra" bullets are the section's "O que mudou": one source (R3). The
   // checklist heading spells the version with an accent (`<versão>`), so the last replace
   // covers that placeholder too — every version in the body comes from the single source.
-  const what = /^###\s+O que mudou\s*\n([\s\S]*?)(?=^###\s|\s*$)/m.exec(top.corpo)?.[1].trim() ?? ''
+  const what = top.corpo.split(/^###\s+O que mudou[^\n]*\n/m)[1].split(/^###\s/m)[0].trim()
   const marker = '### O que entra\n'
   const at = body.indexOf(marker)
   const next = body.indexOf('\n### ', at + marker.length)
