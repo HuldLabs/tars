@@ -29,7 +29,7 @@ if printf '%s' "$CMD" | grep -Eq "(^|[[:space:]])${OVERRIDE_VAR}=1([[:space:]]|$
   exit 0
 fi
 
-LC="$(so_comando "$CMD" | tr '[:upper:]"\047' '[:lower:]  ')"
+LC="$(expose_substitution "$(so_comando "$CMD")" | tr '[:upper:]"\047' '[:lower:]  ')"
 
 # docker compose down -v/--volumes (qualquer ordem de flags)
 if printf '%s' "$LC" | grep -Eq '(^|[;&|[:space:]])docker([[:space:]]+compose|-compose)([[:space:]]+[^;&|[:space:]]+)*[[:space:]]+down([[:space:]]+[^;&|[:space:]]+)*[[:space:]]+(-v|--volumes)([[:space:]]|$)'; then
@@ -97,7 +97,7 @@ printf '%s' "$LC" | grep -Eq '(^|[;&|[:space:]])wsl(\.exe)?[[:space:]][^;&|]*[[:
 # do comando: `TARS_PROD_ORDER=<data/motivo> <comando>`. O gate de agente `.ai/gates/
 # prod-guard/` traz a versao Node (com teste); aqui fica a regra do guard de todo consumidor.
 if ! printf '%s' "$CMD" | grep -Eq 'TARS_PROD_ORDER[[:space:]]*=[[:space:]]*[^[:space:]]'; then
-  printf '%s' "$LC" | grep -Eq '(^|[;&|[:space:]])docker([[:space:]]+compose|-compose)([[:space:]]+[^;&|[:space:]]+)*[[:space:]]+(up|down|restart|rm|stop|kill)([[:space:]]|$)' && block "'docker compose up/down/restart/...' muda producao — sem a ordem direta do dono. Reenvie com 'TARS_PROD_ORDER=<data/motivo> docker compose up -d'."
+  dev_compose "$LC" || { printf '%s' "$LC" | grep -Eq '(^|[;&|[:space:]])docker([[:space:]]+compose|-compose)([[:space:]]+[^;&|[:space:]]+)*[[:space:]]+(up|down|restart|rm|stop|kill)([[:space:]]|$)' && block "'docker compose up/down/restart/...' muda producao — sem a ordem direta do dono. Reenvie com 'TARS_PROD_ORDER=<data/motivo> docker compose up -d'."; }
   printf '%s' "$LC" | grep -Eq '(^|[;&|[:space:]])docker[[:space:]]+stack[[:space:]]+deploy([[:space:]]|$)' && block "'docker stack deploy' muda producao — sem a ordem direta do dono. Reenvie com 'TARS_PROD_ORDER=<data/motivo> docker stack deploy ...'."
   printf '%s' "$LC" | grep -Eq '(^|[;&|[:space:]])systemctl[[:space:]]+(restart|stop|start|reload|disable|mask|kill)([[:space:]]|$)' && block "'systemctl restart/stop/...' muda servico do host — sem a ordem direta do dono. Reenvie com 'TARS_PROD_ORDER=<data/motivo> systemctl restart ...' (leitura: 'status', 'is-active')."
   printf '%s' "$LC" | grep -Eq '(^|[;&|[:space:]])kubectl[[:space:]]+(apply|delete|replace|patch|scale|drain|cordon|rollout[[:space:]]+restart)([[:space:]]|$)' && block "'kubectl apply/delete/...' muda o cluster — sem a ordem direta do dono. Reenvie com 'TARS_PROD_ORDER=<data/motivo> kubectl ...'."
