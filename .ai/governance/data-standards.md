@@ -41,7 +41,7 @@
 | Q6 | Plano que depende do estimador (tempo varia com o plano, não com o dado) é bug: fixar a forma da consulta | group-closure-delta: 5,3 s pelo plano escolhido, 47 linhas gravadas | adotado |
 | Q7 | Tabela com soft-delete: índice **parcial** `(tenant_id, created_at) WHERE deleted_at IS NULL` | huldlabs `poc/sql-otimizacao/indice-parcial-softdelete` (2 M linhas, 90% apagadas): p50 0,435 → 0,181 ms, índice com 10% do tamanho, mesmas 50 linhas | adotado |
 | Q8 | `CREATE STATISTICS` só com PoC que mostre **mudança de plano**; corrigir a estimativa sozinho não basta | huldlabs `create-statistics` (2 M): estimativa 0,19× → 0,94×, plano igual (BitmapAnd) | adotado |
-| Q9 | JIT é irrelevante no OLTP: a consulta típica não passa do limiar de custo (não se mexe no `jit`) | huldlabs `jit-oltp` (1 M): 0 de 8 planos com JIT, custo 12–45 mil < 100 mil | adotado |
+| Q9 | **`jit=off` no papel da aplicação (OLTP)**: plano da lista com RLS passa do `jit_above_cost` e paga a compilação | SELD `gap-rls-fast` rodada 8c LIVE (DO): JIT 141,9 ms de 148,1 ms de execução; `jit=off` 4,2 ms. A PoC huldlabs `jit-oltp` só testou consultas abaixo do limiar (custo 12–45 mil) e **não** refuta isto | adotado |
 
 ## 4. Segurança por linha (RLS)
 
