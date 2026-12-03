@@ -1,10 +1,10 @@
-// Lista UNICA de padroes de SEGREDO em texto puro, compartilhada por:
-//   - `.githooks/pre-commit` (guarda de CONTEUDO, bloco 2b) — julga o diff staged;
-//   - `tools/framework/ai-memory.mjs` (add/--doctor) — recusa segredo na memoria.
-// O hook e' shell e nao importa JS: ele le este arquivo por `node --print` e monta
-// o `grep -E`. Assim a lista mora so' aqui (antes estava duplicada no hook).
-// Origem: bloco "guarda de CONTEUDO" do .githooks/pre-commit + familia do
-// .ai/guards/block-secret-dump.sh. Porte da IDEIA (nao do motor) do Fabber.
+// SINGLE list of PLAINTEXT SECRET patterns, shared by:
+//   - `.githooks/pre-commit` (CONTENT guard, block 2b) — judges the staged diff;
+//   - `tools/framework/ai-memory.mjs` (add/--doctor) — refuses secrets in memory.
+// The hook is shell and does not import JS: it reads this file via `node --print` and assembles
+// the `grep -E`. That way the list lives only here (it used to be duplicated in the hook).
+// Origin: "CONTENT guard" block of .githooks/pre-commit + family of
+// .ai/guards/block-secret-dump.sh. Port of the IDEA (not the engine) from Fabber.
 export const SECRET_PATTERNS = [
   { id: "pem-private-key", label: "chave privada (PEM)", re: "-----BEGIN [A-Z ]*PRIVATE KEY-----" },
   { id: "aws-access-key-id", label: "AWS access key id", re: "AKIA[0-9A-Z]{16}" },
@@ -14,7 +14,7 @@ export const SECRET_PATTERNS = [
   { id: "gitlab-pat", label: "GitLab PAT", re: "glpat-[A-Za-z0-9_-]{20,}" },
   { id: "google-api-key", label: "Google API key", re: "AIza[0-9A-Za-z_-]{35}" },
   { id: "age-secret-key", label: "chave age (AGE-SECRET-KEY)", re: "AGE-SECRET-KEY-[0-9A-Z]{10,}" },
-  // Atribuicao generica: so' conta com valor literal (nao op://, ${VAR}, placeholder).
+  // Generic assignment: only counts with a literal value (not op://, ${VAR}, placeholder).
   {
     id: "generic-literal",
     label: "atribuicao generica de segredo com valor literal",
@@ -23,16 +23,16 @@ export const SECRET_PATTERNS = [
   },
 ];
 
-/** Compila os padroes para o formato grep ERE (usado pelo hook e pelo --doctor). */
+/** Compiles the patterns to the grep ERE format (used by the hook and by --doctor). */
 export function secretRegexes() {
   return SECRET_PATTERNS.map((p) => ({ id: p.id, label: p.label, re: new RegExp(p.re, "i") }));
 }
 
 /**
- * Os `id` dos padroes casados — a chave ESTAVEL. Existe porque quem reporta achado (o
- * `tars secrets scan`) precisa de um nome que nao mude quando o rotulo for reescrito para
- * humano; `findSecrets` e' a projecao dele em rotulos, e as duas saem da MESMA varredura
- * (a lista de padroes e' uma so'; o que muda e' so o que se devolve).
+ * The `id`s of the matched patterns — the STABLE key. It exists because whoever reports a finding (the
+ * `tars secrets scan`) needs a name that does not change when the label is rewritten for
+ * humans; `findSecrets` is its projection into labels, and both come from the SAME scan
+ * (the pattern list is a single one; only what is returned changes).
  */
 export function findSecretsIds(text) {
   const hits = [];
@@ -48,8 +48,8 @@ export function findSecretsIds(text) {
 }
 
 /**
- * Procura segredo em QUALQUER linha do texto. Retorna a lista de rotulos casados
- * (vazia = limpo). O `generic` respeita o `ignoreRe` (sem valor literal = nao e' segredo).
+ * Looks for a secret in ANY line of the text. Returns the list of matched labels
+ * (empty = clean). The `generic` one respects the `ignoreRe` (no literal value = not a secret).
  */
 export function findSecrets(text) {
   const ids = new Set(findSecretsIds(text));

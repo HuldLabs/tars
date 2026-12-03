@@ -1,6 +1,6 @@
-// `tars adopt` (dev.19) — o roteiro de adocao de repo PRE-EXISTENTE. O contrato: SO' LEITURA
-// (nao altera nada), nomeia o que falta com o comando de cada item e ACUSA o hook manual fora
-// do Tars (o que o sync recusa sobrescrever).
+// `tars adopt` (dev.19) — the adoption roadmap for a PRE-EXISTING repo. The contract: READ-ONLY
+// (changes nothing), names what is missing with the command of each item and FLAGS the manual hook outside
+// Tars (the one sync refuses to overwrite).
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -19,7 +19,7 @@ afterEach(() => {
   for (const r of roots.splice(0)) fs.rmSync(r, { recursive: true, force: true });
 });
 
-/** Um repo git minimo com manifesto opcional e hooks. */
+/** A minimal git repo with an optional manifest and hooks. */
 const repo = ({ manifest = null, hooksPath = ".githooks", hooks = {} } = {}) => {
   const dir = tmp();
   execFileSync("git", ["init", "-q"], { cwd: dir });
