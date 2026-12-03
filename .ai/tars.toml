@@ -48,3 +48,7 @@ commit-msg = ["commit-msg", "release-guard"]
 # do projeto e o Tars (modo `self`) nao tem `config/file_placement.toml` — sem matriz o gate
 # reprova por desenho (fail-closed). O par doutrina->gate->prova vive no `.ai/doctrines.toml`
 # (`colocacao/matriz-de-familias`), com prova por `--arquivos`.
+
+[identity]
+# Who authors an agent commit here (the commit-msg hook refuses any other).
+git_email = "daneel-bot@pabloaugusto.com"
