@@ -1,20 +1,20 @@
-// Validador da CAMADA DE IA canônica (`.ai/`) — ADR-019 rev. 2 (SOF-4/SEG-844).
+// Validator of the canonical AI LAYER (`.ai/`) — ADR-019 rev. 2 (SOF-4/SEG-844).
 //
-// Duas provas:
-//  1) DRIFT — roda `rulesync generate --check` sobre `.ai/` e compara com as
-//     saídas versionadas (`AGENTS.md`, `CLAUDE.md`, `.claude/skills/**`,
-//     `.agents/skills/**`, `.opencode/skills/**`). Qualquer diferença reprova,
-//     nomeando cada arquivo e mandando rodar `task ai:generate`. Editar à mão
-//     uma saída gerada = reprovar.
-//  2) ESTRUTURA — `.ai/rules/*.md` com exatamente uma regra `root: true` por
-//     alvo; cada `.ai/skills/*/SKILL.md` com `name`/`description` no frontmatter;
-//     `.ai/VERSION` SemVer; `.ai/memory/` existe. (A árvore `skills/{project,
-//     vendor}` do farmega.v2 não é mais exigida — é a proporção do ADR-019.)
+// Two proofs:
+//  1) DRIFT — runs `rulesync generate --check` over `.ai/` and compares with the
+//     versioned outputs (`AGENTS.md`, `CLAUDE.md`, `.claude/skills/**`,
+//     `.agents/skills/**`, `.opencode/skills/**`). Any difference fails,
+//     naming each file and telling one to run `task ai:generate`. Editing a generated
+//     output by hand = fail.
+//  2) STRUCTURE — `.ai/rules/*.md` with exactly one `root: true` rule per
+//     target; each `.ai/skills/*/SKILL.md` with `name`/`description` in the frontmatter;
+//     `.ai/VERSION` SemVer; `.ai/memory/` exists. (The `skills/{project,
+//     vendor}` tree of farmega.v2 is no longer required — it is the ADR-019 proportion.)
 //
-// TOOLING GLOBAL (fica em tools/, NÃO sob hub/ — hub é o APP).
-// Uso: node tools/framework/ai-layer-check.mjs [--root <dir>] [--json]
-//   Sem a flag = raiz do repo. Sai 0 quando a camada está íntegra e 1 quando há
-//   drift ou falta qualquer peça obrigatória — é gate, não relatório.
+// GLOBAL TOOLING (lives in tools/, NOT under hub/ — hub is the APP).
+// Usage: node tools/framework/ai-layer-check.mjs [--root <dir>] [--json]
+//   Without the flag = repo root. Exits 0 when the layer is intact and 1 when there is
+//   drift or any mandatory piece is missing — it is a gate, not a report.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -25,14 +25,14 @@ import { jsRuntime } from "./tars-runtime.mjs";
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const AI = ".ai";
 
-// Alvos do `rulesync.jsonc` — a prova de drift roda com a MESMA lista (e com as
-// mesmas features), senão a comparação não é a tradução que o repo versiona.
+// `rulesync.jsonc` targets — the drift proof runs with the SAME list (and the
+// same features), otherwise the comparison is not the translation the repo versions.
 export const TARGETS = ["claudecode", "codexcli", "opencode"];
 export const FEATURES = ["rules", "skills"];
 
-// A ordem NORMATIVA esperada: cada item tem de casar em sequência no README. Se
-// alguém renumerar/reordenar a escada, o validador acusa (a precedência é o
-// contrato, não texto solto).
+// The expected NORMATIVE order: each item must match in sequence in the README. If
+// someone renumbers/reorders the ladder, the validator reports it (the precedence is the
+// contract, not loose text).
 export const PRECEDENCE = [
   ".ai/rules/*.md",
   ".ai/governance/*.md",
@@ -48,19 +48,19 @@ const read = (root, rel) => {
   }
 };
 
-/** Extrai os itens de uma lista numerada ("1. x") na ordem do arquivo. */
+/** Extracts the items of a numbered list ("1. x") in file order. */
 export function numberedItems(md) {
   const out = [];
   for (const line of md.split("\n")) {
     const m = line.match(/^\s*\d+\.\s+(.*\S)\s*$/);
-    // Descarta crase e a anotacao entre parenteses apos o caminho (ex.: " (raiz)",
-    // " — ponte gerada"); o que a escada compara e o CAMINHO, nao a prosa.
+    // Drops the backtick and the parenthetical note after the path (e.g. " (raiz)",
+    // " — ponte gerada"); what the ladder compares is the PATH, not the prose.
     if (m) out.push(m[1].replace(/`/g, "").replace(/\s+[(—–].*$/, "").replace(/\s+\s.*$/, "").trim());
   }
   return out;
 }
 
-/** Frontmatter YAML simples: devolve as chaves de topo (sem parser externo). */
+/** Simple YAML frontmatter: returns the top-level keys (no external parser). */
 const frontmatter = (md) => {
   const m = md.match(/^---\r?\n([\s\S]*?)\r?\n---/);
   if (!m) return null;
@@ -72,7 +72,7 @@ const frontmatter = (md) => {
   return keys;
 };
 
-/** Valida a ESTRUTURA (sem tocar em subprocesso). Devolve os erros. */
+/** Validates the STRUCTURE (without touching a subprocess). Returns the errors. */
 export function validateStructure(root = REPO) {
   const errs = [];
   const aiDir = path.join(root, AI);
@@ -81,22 +81,22 @@ export function validateStructure(root = REPO) {
 
   const version = read(root, `${AI}/VERSION`);
   if (version === null) errs.push(`falta ${AI}/VERSION`);
-  // SemVer completo (X.Y.Z ou X.Y.Z-prerelease): a extracao nasce em `0.0.1-dev.N`
-  // (doutrina versionamento-de-extracao), entao o pre-release tambem e' valido.
+  // Full SemVer (X.Y.Z or X.Y.Z-prerelease): the extraction is born at `0.0.1-dev.N`
+  // (versionamento-de-extracao doctrine), so the pre-release is also valid.
   else if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?\s*$/.test(version))
     errs.push(`${AI}/VERSION nao e SemVer (esperado X.Y.Z ou X.Y.Z-dev.N)`);
 
   if (!fs.existsSync(path.join(root, `${AI}/memory`))) errs.push(`falta ${AI}/memory/`);
 
-  // Regras: cada `.ai/rules/*.md` precisa de `root: true` e de `targets`; e cada
-  // alvo declarado em TARGETS tem de ter EXATAMENTE uma regra root que o cobre.
+  // Rules: each `.ai/rules/*.md` needs `root: true` and `targets`; and each
+  // target declared in TARGETS must have EXACTLY one root rule covering it.
   const rulesDir = path.join(root, `${AI}/rules`);
   const ruleFiles = fs.existsSync(rulesDir) ? fs.readdirSync(rulesDir).filter((f) => f.endsWith(".md")) : [];
   if (ruleFiles.length === 0) errs.push(`falta ${AI}/rules/*.md (nenhuma regra)`);
   const covered = new Map(TARGETS.map((t) => [t, 0]));
   for (const f of ruleFiles) {
     const fm = frontmatter(read(root, `${AI}/rules/${f}`) ?? "");
-    // `root: false` e' regra de apoio declarada (`ambiente.md`): nao conta como raiz do alvo.
+    // `root: false` is a declared support rule (`ambiente.md`): it does not count as the target's root.
     if (fm?.root === "false") continue;
     if (!fm || fm.root !== "true") {
       errs.push(`${AI}/rules/${f} sem "root: true" no frontmatter`);
@@ -113,7 +113,7 @@ export function validateStructure(root = REPO) {
     if (n !== 1) errs.push(`alvo "${t}": esperado exatamente 1 regra root, veio ${n}`);
   }
 
-  // Skills: cada `.ai/skills/*/SKILL.md` com `name` e `description`.
+  // Skills: each `.ai/skills/*/SKILL.md` with `name` and `description`.
   const skillsDir = path.join(root, `${AI}/skills`);
   const skills = fs.existsSync(skillsDir) ? fs.readdirSync(skillsDir).filter((d) => fs.existsSync(path.join(skillsDir, d, "SKILL.md"))) : [];
   if (skills.length === 0) errs.push(`falta ${AI}/skills/*/SKILL.md`);
@@ -126,7 +126,7 @@ export function validateStructure(root = REPO) {
     }
   }
 
-  // Escada de precedencia: README e source-of-truth numeram a MESMA ordem.
+  // Precedence ladder: README and source-of-truth number the SAME order.
   const readme = read(root, `${AI}/README.md`);
   if (readme === null) errs.push(`falta ${AI}/README.md`);
   else {
@@ -151,29 +151,29 @@ export function validateStructure(root = REPO) {
 }
 
 /**
- * Prova de DRIFT: roda o `rulesync generate --check` com a config do repo e
- * devolve os erros. O `--check` do rulesync 25 sai 1 sem imprimir quando roda
- * sob vitest, então o veredito é o BYTE: geramos numa cópia descartável do repo
- * (mesma árvore, mesmos alvos) e comparamos com as saídas versionadas.
+ * DRIFT proof: runs `rulesync generate --check` with the repo config and
+ * returns the errors. rulesync 25's `--check` exits 1 without printing when it runs
+ * under vitest, so the verdict is the BYTE: we generate in a disposable copy of the repo
+ * (same tree, same targets) and compare with the versioned outputs.
  */
 export function validateDrift(root = REPO) {
   const bin = path.join(root, "node_modules/rulesync/dist/cli/index.js");
   if (!fs.existsSync(bin)) return [`rulesync ausente em node_modules — rode bun install`];
 
-  // As saídas que o rulesync escreve no repo (versionadas): AGENTS.md/CLAUDE.md e
-  // `.claude|.agents|.opencode/skills/**`. Lista montada ANTES de gerar na cópia.
+  // The outputs rulesync writes in the repo (versioned): AGENTS.md/CLAUDE.md and
+  // `.claude|.agents|.opencode/skills/**`. List assembled BEFORE generating in the copy.
   const tracked = generatedFiles(root);
 
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ai-layer-drift-"));
   try {
-    // Cópia mínima: a fonte de entrada (.ai/), o package.json (o rulesync lê a
-    // versão) e a config. Sem .git/.claude originais, o output nasce limpo.
+    // Minimal copy: the input source (.ai/), the package.json (rulesync reads the
+    // version) and the config. Without the original .git/.claude, the output is born clean.
     for (const rel of [AI, "package.json", "rulesync.jsonc"]) {
       const src = path.join(root, rel);
       if (fs.existsSync(src)) fs.cpSync(src, path.join(tmp, rel), { recursive: true });
     }
-    // O rulesync e' um CLI Node: quem executa o `.js` dele e' um runtime JS DE VERDADE, nao o
-    // `process.execPath` (que no binario compilado do Tars e' o proprio `tars` — Incident).
+    // rulesync is a Node CLI: what runs its `.js` is a REAL JS runtime, not
+    // `process.execPath` (which in the compiled Tars binary is `tars` itself — Incident).
     const rt = jsRuntime() ?? { cmd: "node", env: {} };
     const res = spawnSync(
       rt.cmd,
@@ -187,7 +187,7 @@ export function validateDrift(root = REPO) {
     const errs = [];
     for (const rel of tracked) {
       const fresh = read(tmp, rel);
-      if (fresh === null) continue; // a fonte não gera mais este arquivo → drift abaixo
+      if (fresh === null) continue; // the source no longer generates this file → drift below
       const cur = read(root, rel);
       if (cur !== fresh) errs.push(`saida gerada divergente da fonte .ai/: ${rel}`);
     }
@@ -198,7 +198,7 @@ export function validateDrift(root = REPO) {
   }
 }
 
-/** As saídas geradas que o repo versiona (o que o gate compara). */
+/** The generated outputs the repo versions (what the gate compares). */
 export function generatedFiles(root = REPO) {  const files = ["AGENTS.md", "CLAUDE.md"];
   for (const dir of [".claude/skills", ".agents/skills", ".opencode/skills"]) {
     const abs = path.join(root, dir);
@@ -216,11 +216,11 @@ export function generatedFiles(root = REPO) {  const files = ["AGENTS.md", "CLAU
 }
 
 /**
- * SEG-869: BOOT BUDGET — estima o custo em tokens (caracteres/4, a proporção
- * do dono) dos arquivos que o agente lê no boot e reprova acima do teto.
- * Lê `.ai/boot-budget.json` (`{"arquivos": [...], "teto_tokens": N}`); um
- * arquivo ausente conta 0 (o nome já sai na tabela).
- * Devolve { linhas, errors, maior }: `linhas` é a tabela pronta pro CLI.
+ * SEG-869: BOOT BUDGET — estimates the token cost (characters/4, the owner's
+ * proportion) of the files the agent reads at boot and fails above the ceiling.
+ * Reads `.ai/boot-budget.json` (`{"arquivos": [...], "teto_tokens": N}`); a
+ * missing file counts 0 (the name already shows in the table).
+ * Returns { linhas, errors, maior }: `linhas` is the table ready for the CLI.
  */
 export function validateBootBudget(root = REPO) {
   const budget = JSON.parse(read(root, path.join(AI, "boot-budget.json")) ?? "{}");
@@ -242,15 +242,15 @@ export function validateBootBudget(root = REPO) {
   return { linhas, errors, maior, total };
 }
 
-/** Valida estrutura + drift. */
+/** Validates structure + drift. */
 export function validate(root = REPO) {
   return [...validateStructure(root), ...validateDrift(root)];
 }
 
-// CLI — só roda quando executado direto (o teste importa as funções acima).
-// Mesma guarda do `ai-memory.mjs`: no `bun build --compile` todo modulo embutido responde o
-// `import.meta.url` do entrypoint, entao `isMain` viraria verdadeiro ao apenas IMPORTAR este
-// modulo — `TARS_AS_MODULE` (posto pelo `tars.mjs`) desliga o auto-run quando somos biblioteca.
+// CLI — only runs when executed directly (the test imports the functions above).
+// Same guard as `ai-memory.mjs`: under `bun build --compile` every embedded module answers the
+// entrypoint's `import.meta.url`, so `isMain` would become true when merely IMPORTING this
+// module — `TARS_AS_MODULE` (set by `tars.mjs`) turns off the auto-run when we are a library.
 const isMain = !process.env.TARS_AS_MODULE && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const argv = process.argv.slice(2);
