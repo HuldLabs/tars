@@ -20,12 +20,11 @@
 
 | # | item | o que falta |
 |---|---|---|
-| AUTOR-T | **Commits da dev.31 com autor `t <a@b>` na `main`** (9 do lote; assinados pela chave do Daneel) | um worker trocou o `user.email` da config comum (03/12). Corrigir reescreve a `main` publicada (push forçado); manter custa só a autoria. Prevenção entregue: `[identity].git_email` |
-| E8-STACK-DEVCONTAINER | `tars doctor` confere marcadores de stack contra as features do devcontainer (Endurance, Kerr, SEO Brain, Homelab; 02/11) | aprovar a implementação |
-| H1-SSH-AGENT | `tars identity ssh-agent` com a chave de `[identity].key_cache` (Homelab, 02/11) | aprovar a implementação |
+| AUTOR-T | Commits da dev.31 com autor `t <a@b>` na `main` (9 do lote e 5 merges) | decidido em 03/12: manter, sem reescrever a `main` |
+| E8-STACK-DEVCONTAINER | `tars doctor` confere marcadores de stack contra as features do devcontainer (Endurance, Kerr, SEO Brain, Homelab; 02/11) | aprovado pelo dono em 03/12; em execução |
+| H1-SSH-AGENT | `tars identity ssh-agent` com a chave de `[identity].key_cache` (Homelab, 02/11) | adiado pelo dono em 03/12; reabre quando um segundo projeto pedir |
 | PROCEDENCIA | Procedência do código portado: manifesto por repo e checagem dos avisos da origem (kerr, 08/11; SELD ADR-0002 §7.4) | aprovar |
-| AVISO-TESTE | Aviso de segurança vira teste gerado por LLM, rodado pelo segtools (kerr, 08/11; SELD ADR-0002 §7.4) | aprovar |
-| WT-ANTIGAS | Worktrees `wt-pend` (alteração staged no `no-foreign-runtime`) e `wt-sec` (saída gerada): sem commit fora da `main` | dizer se apaga |
+| AVISO-TESTE | Aviso de segurança vira teste gerado por LLM, rodado pelo segtools (kerr, 08/11; SELD ADR-0002 §7.4) | PoC aprovada em 03/12: 5 falhas conhecidas; o teste falha na versão vulnerável e passa na corrigida |
 
 ## Bugs reportados por consumidores
 
