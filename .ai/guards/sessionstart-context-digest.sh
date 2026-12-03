@@ -44,24 +44,7 @@ print_line "estado: branch $BRANCH | cursor -> HANDOFF.md | fila -> BACKLOG.md |
 # --- memoria operacional (SES-02): durable + verified + nao expirada, com teto ---
 MEM="$ROOT/.ai/memory/operational-memory.jsonl"
 if [ -f "$MEM" ]; then
-  MEM_LINES="$(python3 -c '
-import json,sys,datetime
-today=datetime.date.today().isoformat(); n=0
-try:
-    fh=open(sys.argv[1],encoding="utf-8")
-except Exception:
-    sys.exit(0)
-for line in fh:
-    line=line.strip()
-    if not line: continue
-    try: e=json.loads(line)
-    except Exception: continue
-    if e.get("durability")!="durable" or e.get("validation_status")!="verified": continue
-    exp=e.get("expires_at")
-    if exp and exp < today: continue
-    print("  - ["+str(e.get("id",""))+"] "+str(e.get("statement",""))[:120]); n+=1
-    if n>=6: break
-' "$MEM" 2>/dev/null || node -e '
+  MEM_LINES="$(node -e '
 const fs=require("fs");let out="";try{const L=fs.readFileSync(process.argv[1],"utf8").split(/\r?\n/);const today=new Date().toISOString().slice(0,10);let n=0;
 for(const l of L){const s=l.trim();if(!s)continue;let e;try{e=JSON.parse(s)}catch{continue}
 if(e.durability!=="durable"||e.validation_status!=="verified")continue;if(e.expires_at&&e.expires_at<today)continue;

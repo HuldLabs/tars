@@ -17,10 +17,10 @@ que declarar. Faça-o **na adoção** e **em toda atualização**, sem esperar a
 3. Para cada pendente, leia a ficha (`GATE.md`, `SKILL.md`) e decida:
    - **Adotar:** declare no `.ai/tars.toml`.
    - **Adaptar:** adote e registre o parâmetro em `[gates.params.<nome>]`.
-   - **Recusar:** registre o motivo em `.ai/catalogo-decisoes.json`.
+   - **Recusar:** registre o motivo em `.ai/catalog-decisions.json`.
 
    ```json
-   { "gates/healthcheck": { "porque": "repo sem serviço" } }
+   { "gates/healthcheck": { "because": "repo sem serviço" } }
    ```
 
 4. Compare as regras próprias do repo com o catálogo: a duplicata sai do repo, e o que for

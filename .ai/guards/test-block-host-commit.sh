@@ -2,7 +2,7 @@
 # Prova do block-host-commit, simulando o host (TARS_GUARD_FORCE_HOST): toda operacao git que pode
 # assinar ou abrir SSH barra; leitura e local que nao assina passam; docker exec e bypass passam.
 G="$(dirname "$0")/block-host-commit.sh"; fail=0
-roda() { python3 -c 'import json,sys;print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.argv[1]}}))' "$1" | env -u REMOTE_CONTAINERS TARS_GUARD_FORCE_HOST=1 bash "$G" 2>/dev/null; echo $?; }
+roda() { uv run --no-project --quiet python -c 'import json,sys;print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.argv[1]}}))' "$1" | env -u REMOTE_CONTAINERS TARS_GUARD_FORCE_HOST=1 bash "$G" 2>/dev/null; echo $?; }
 for c in 'git commit -m x' 'git tag -a v1 -m v1' 'git merge x' 'git rebase main' 'git cherry-pick a' \
          'git revert a' 'git am p' 'git stash' 'git stash pop' 'git pull --ff-only origin main' \
          'git push' 'git fetch origin' 'git -C /x push origin y' 'git -c a=b commit -m x'; do

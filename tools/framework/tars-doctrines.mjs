@@ -390,7 +390,8 @@ export function doctor({ tars, project, env = process.env } = {}) {
 /** Uma linha por doutrina: `STATUS  id  onde  gate`, com o detalhe abaixo quando ha' o que dizer. */
 export function format({ itens, porStatus, tars, project, wiring, classes, incidentes, segredos, divida, releases }, log = console.log) {
   log(`tars doctor — ${itens.length} doutrina(s) · catalogo ${tars} · projeto ${project}`)
-  for (const i of itens) {
+  // Another project's doctrine is not this reader's business (B8): the total below counts it.
+  for (const i of itens.filter((x) => x.status !== 'PROJETO')) {
     log(`${i.status.padEnd(9)} ${i.id}  [${i.onde}]  gate=${i.gate}`)
     if (i.status !== 'OK') log(`          ${i.detalhe}`)
   }

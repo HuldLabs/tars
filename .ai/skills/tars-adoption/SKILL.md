@@ -40,14 +40,14 @@ O `tars check` reprova enquanto um passo obrigatório estiver sem prova ou com p
 - **Recusar:** `tars catalog --refuse skills/x --because "motivo medido neste repo"`.
 - **Definição é de cada repo.** Núcleo, módulo, plugin e adaptador saem da taxonomia do próprio repo, nunca da do vizinho.
 
-Decisões do repo ficam em `.ai/catalogo-decisoes.json`:
+Decisões do repo ficam em `.ai/catalog-decisions.json`:
 
 ```json
-{ "adopt/own-rules": { "porque": "comparadas uma a uma", "evidencia": "docs/engineering/adocao-tars.md" } }
+{ "adopt/own-rules": { "because": "comparadas uma a uma", "evidence": "docs/engineering/adocao-tars.md" } }
 ```
 
-Chaves com `porque` e `evidencia`: `adopt/own-rules`, `adopt/placement`, `adopt/identity`, `adopt/agent-gates`.
-Aviso do `tars adopt` mantido: `adopt/<id>` com `porque`.
+Chaves com `because` e `evidence`: `adopt/own-rules`, `adopt/placement`, `adopt/identity`, `adopt/agent-gates`.
+Aviso do `tars adopt` mantido: `adopt/<id>` com `because`.
 
 ## Passo que ainda não dá para fazer
 
