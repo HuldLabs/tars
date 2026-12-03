@@ -5,9 +5,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { isTracked, stagedPaths, touchesStaged, trackedPaths } from '../../.ai/gates/lib-staged.mjs'
 
-// O gate julga o INDICE, nao a arvore (regra do dono, 14/10; porte da SEG-236/245). Os casos
-// abaixo provam as duas pontas: (a) o arquivo sujo-fora-do-stage NAO entra; (b) o staged entra.
-// Prova-se pelo git de verdade (repo tmp), nao por leitura do codigo.
+// The gate judges the INDEX, not the tree (owner's rule, 14/10; port of SEG-236/245). The cases
+// below prove both ends: (a) the dirty-out-of-stage file does NOT enter; (b) the staged one enters.
+// It is proven by real git (tmp repo), not by reading the code.
 
 let repo
 const sh = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
@@ -28,7 +28,7 @@ describe('stagedPaths', () => {
   it('devolve SO o que esta no indice — o arquivo sujo da arvore nao aparece', () => {
     escreve('a.mjs', 'export const a = 1\n')
     sh('add', '--', 'a.mjs')
-    // O rascunho de OUTRO worker: existe no disco, nao foi staged.
+    // ANOTHER worker's draft: it exists on disk, it was not staged.
     escreve('b.mjs', 'export const b = 2\n')
     expect(stagedPaths(repo)).toEqual(['a.mjs'])
   })

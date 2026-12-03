@@ -1,16 +1,16 @@
-// Caminho de item do catalogo — SEMPRE com `/`, em qualquer sistema (R3: um lugar so').
+// Catalog item path — ALWAYS with `/`, on any system (R3: a single place).
 //
-// PORQUE EXISTE (Incident: chave de lock divergente entre Linux e Windows): o `destOf` montava
-// a chave do `.ai/tars.lock` com `path.join`, que no win32 separa com `\`. O consumidor Windows
-// gravava `gates\\commit-msg` no lock e o Linux (ou o CI, ou o repo compartilhado) comparava com
-// `gates/commit-msg`: o `tars sync --check` acusava DRIFT FALSO num projeto intocado, e a
-// familia D (poda de saida orfa, que casa a chave do lock contra `skills/<nome>`) nao
-// reconhecia skill nenhuma. Caminho de catalogo e' identificador, nao caminho de disco: ele
-// nao pode depender de quem o escreveu.
+// WHY IT EXISTS (Incident: lock key diverging between Linux and Windows): `destOf` built
+// the `.ai/tars.lock` key with `path.join`, which on win32 separates with a backslash. The Windows
+// consumer wrote the backslash form to the lock and Linux (or CI, or the shared repo) compared with
+// `gates/commit-msg`: `tars sync --check` accused a FALSE DRIFT on an untouched project, and the
+// D family (orphan output prune, which matches the lock key against `skills/<nome>`) did not
+// recognize any skill. A catalog path is an identifier, not a disk path: it
+// cannot depend on who wrote it.
 //
-// O que NAO muda: o caminho de DISCO (join de `project`, `tars`, `.ai`) continua com o
-// separador da plataforma — quem abre arquivo usa `node:path.join`. So' o identificador
-// gravado/comparado (lock, drift, poda, chaves de dedupe) passa por aqui.
+// What does NOT change: the DISK path (join of `project`, `tars`, `.ai`) keeps the
+// platform separator — whoever opens a file uses `node:path.join`. Only the identifier
+// written/compared (lock, drift, prune, dedupe keys) goes through here.
 
 /**
  * Normaliza UM caminho para separador `/`. Idempotente: o que ja' e' `/` volta igual, e

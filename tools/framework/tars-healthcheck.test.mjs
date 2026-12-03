@@ -1,6 +1,6 @@
-// Testes do gate healthcheck (B6.1), fatia da curadoria/g3. Prova-se pelo EXIT CODE e pela
-// mensagem — nao pela leitura do codigo. O par obrigatorio: positivo (`/healthz` de dentro
-// do container passa) e negativo (`--version` no healthcheck REPROVA nomeando arquivo:linha).
+// Tests of the healthcheck gate (B6.1), a slice of the curadoria/g3. It is proven by the EXIT CODE and by the
+// message — not by reading the code. The mandatory pair: positive (`/healthz` from inside
+// the container passes) and negative (`--version` in the healthcheck FAILS naming arquivo:linha).
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -11,7 +11,7 @@ import { julgaArquivo } from "../../.ai/gates/healthcheck/gate.mjs";
 
 const GATE = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", ".ai", "gates", "healthcheck", "gate.mjs");
 
-/** Repo minimo com os arquivos dados, ja' staged (o gate julga o STAGED). */
+/** Minimal repo with the given files, already staged (the gate judges the STAGED set). */
 function repo(arquivos) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tars-hc-"));
   spawnSync("git", ["init", "-q"], { cwd: dir });

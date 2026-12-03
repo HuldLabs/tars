@@ -1,10 +1,10 @@
-// Resolvedor do runtime JS (Incident: `dist/tars` roda gate com `process.execPath` = ele mesmo).
+// JS runtime resolver (Incident: `dist/tars` runs a gate with `process.execPath` = itself).
 //
-// A tabela cobre os QUATRO casos que decidem o destino do gate `.mjs`:
-//   binario bun compilado -> reexecuta o proprio binario com `BUN_BE_BUN=1` (vira `bun`);
-//   fonte (node/bun)      -> o proprio `process.execPath`;
-//   binario sem a flag    -> `node`/`bun` do PATH;
-//   nenhum runtime        -> `null`, e o MOTOR grita (nao pode sair 0 calado).
+// The table covers the FOUR cases that decide the fate of the `.mjs` gate:
+//   compiled bun binary -> re-executes the binary itself with `BUN_BE_BUN=1` (becomes `bun`);
+//   source (node/bun)     -> `process.execPath` itself;
+//   binary without the flag -> `node`/`bun` from the PATH;
+//   no runtime            -> `null`, and the ENGINE shouts (it cannot exit 0 silently).
 import { describe, expect, it } from 'vitest'
 import { jsRuntime } from './tars-runtime.mjs'
 

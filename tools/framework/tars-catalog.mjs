@@ -1,8 +1,8 @@
-// `tars catalog`: o catalogo disponivel e, num repo, o que ainda nao foi AVALIADO. So' le.
+// `tars catalog`: the available catalog and, in a repo, what has not yet been ASSESSED. Read-only.
 //
-// O `adopt` diz se a instalacao esta' de pe; o `sync` so' traz o declarado. Ninguem respondia
-// "o que do catalogo serve a este repo?", e item novo de versao nova passava sem ser visto.
-// Cada item fica declarado, recusado (com o porque, em `.ai/catalog-decisions.json`) ou pendente.
+// `adopt` says whether the installation is up; `sync` only brings what is declared. Nobody answered
+// "what of the catalog serves this repo?", and a new item of a new version went by unseen.
+// Each item ends up declared, refused (with the why, in `.ai/catalog-decisions.json`) or pending.
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -19,7 +19,7 @@ export const AREAS = [
   { area: 'contracts', ficha: (n) => `${n}/CONTRATO.md`, nome: (f, dir) => (existsSync(join(dir, f, 'v1')) ? `${f}/v1` : null) },
 ]
 
-/** A linha que descreve o item: `description:` do frontmatter, `O que cobra` ou o 1o texto. */
+/** The line that describes the item: frontmatter `description:`, `O que cobra` or the 1st text. */
 export function resumo(txt = '') {
   const d = /^description:\s*(.+)$/m.exec(txt)
   const c = /\*\*O que cobra\*\*\s*[—-]\s*(.+)/.exec(txt)
@@ -59,9 +59,9 @@ export function listar(tars) {
   })
 }
 
-/** Junta catalogo, manifesto e decisoes. Declarado em qualquer hook de `[gates]` conta. */
+/** Joins catalog, manifest and decisions. Declared in any hook of `[gates]` counts. */
 export function avaliar(itens, manifest = {}, decisoes = {}) {
-  // `agent_gates` tambem e' adocao: o sync copia e liga o gate (Endurance, 01/11).
+  // `agent_gates` is adoption too: sync copies it and wires the gate (Endurance, 01/11).
   const gates = [...Object.values(manifest.gates ?? {}).flat(), ...(manifest.agentGates ?? [])]
   const declarados = (area) => (area === 'gates' ? gates : (manifest[area] ?? []))
   return itens.map((i) => {

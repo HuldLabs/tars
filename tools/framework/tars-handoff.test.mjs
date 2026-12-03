@@ -1,6 +1,6 @@
-// `tars handoff check` — o contrato: o cursor do topo tem estado + proximo + branch que bate
-// com o git. O caso que importa e' o NEGATIVO: HANDOFF velho, branch apagada ou sha inventado
-// tem de reprovar — senao o check nao protege o sucessor de retrabalho.
+// `tars handoff check` — the contract: the top cursor has state + next + a branch that matches
+// git. The case that matters is the NEGATIVE one: old HANDOFF, deleted branch or invented sha
+// must fail — otherwise the check does not protect the successor from rework.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -20,7 +20,7 @@ const escreve = (dir, nome, texto) => {
   fs.writeFileSync(f, texto)
   return f
 }
-/** `git` falso: commits e branches conhecidas. */
+/** Fake `git`: known commits and branches. */
 const gitFalso = ({ commits = [], branches = [] } = {}) => (args) => {
   if (args[0] === 'cat-file') {
     const sha = args[2].replace(/\^\{commit\}$/, '')

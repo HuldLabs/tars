@@ -1,53 +1,53 @@
 #!/usr/bin/env node
-// `tars memory audit` — a FONTE de cada fato da memoria operacional vira dado e o
-// audit cobra os tres modos de a prova morrer (TARS-CONSUME fatia 4, item 1; fonte
-// `/workspace/.cache/tars-fabber/RELATORIO.md` item 10 e memoria do farmega.v2
+// `tars memory audit` — the SOURCE of each operational memory fact becomes data and the
+// audit enforces the three ways a proof dies (TARS-CONSUME slice 4, item 1; source
+// `/workspace/.cache/tars-fabber/RELATORIO.md` item 10 and farmega.v2 memory
 // `.ai/scripts/memory_integrity.py` + `memory_runtime.audit_memory_integrity`, HEAD 617239d).
 //
-// PORQUE EXISTE: `source_refs` ja' e' campo do schema, mas o gate so' confere que o
-// CAMINHO existe. Um fato pode apontar para `arquivo.md:12`, o arquivo ser reescrito e a
-// linha 12 virar outra coisa — o fato fica VERDADEIRO no texto e MENTIRA na prova. Os tres
-// modos de falha que este audit nomeia:
-//   MISSING — o arquivo sumiu (ref morta);
-//   ANCHOR  — a ancora (`#ancora`) nao existe mais no arquivo;
-//   DRIFT   — o trecho mudou: o hash curto gravado nao casa o hash do trecho atual.
+// WHY IT EXISTS: `source_refs` is already a schema field, but the gate only checks that the
+// PATH exists. A fact may point to `arquivo.md:12`, the file gets rewritten and
+// line 12 turns into something else — the fact stays TRUE in the text and FALSE in the proof. The three
+// failure modes this audit names:
+//   MISSING — the file vanished (dead ref);
+//   ANCHOR  — the anchor (`#ancora`) no longer exists in the file;
+//   DRIFT   — the snippet changed: the recorded short hash does not match the current snippet's hash.
 //
-// FORMATO DA REF (SchemaKey `source_refs`, cada item uma string):
-//   `arquivo.md:12`                       — linha 12 (o hash cobre essa linha);
-//   `arquivo.md:12-15`                    — intervalo de linhas;
-//   `arquivo.md#ancora`                   — ancora markdown (`## Ancora`);
-//   `arquivo.md:12#SHA`                   — linha 12 + hash curto do trecho (prova);
-//   `repo:caminho.md:12`                  — fato FEDERADO: a prova mora no repo de origem
-//                                           (nao ha' arquivo local para conferir -> NAO julgado).
+// REF FORMAT (SchemaKey `source_refs`, each item a string):
+//   `arquivo.md:12`                       — line 12 (the hash covers that line);
+//   `arquivo.md:12-15`                    — line range;
+//   `arquivo.md#ancora`                   — markdown anchor (`## Ancora`);
+//   `arquivo.md:12#SHA`                   — line 12 + short snippet hash (proof);
+//   `repo:path.md:12`                     — FEDERATED fact: the proof lives in the origin repo
+//                                           (no local file to check -> NOT judged).
 //
-// MIGRACAO GRADUAL (decisao do dono): entrada sem hash em NENHUMA ref = AVISO (conta no
-// report, nao reprova); com hash, o trecho tem de casar — se nao casar, e' DRIFT e reprova.
-// Assim a memoria antiga entra aos poucos, e a nova nasce provada.
+// GRADUAL MIGRATION (owner's decision): an entry with a hash in NO ref = WARNING (counts in the
+// report, does not fail); with a hash, the snippet must match — if it does not, it is DRIFT and fails.
+// So the old memory comes in little by little, and the new one is born proven.
 //
-// Uso:
+// Usage:
 //   node tools/framework/tars-memory.mjs audit [--file <jsonl>] [--json] [--root <dir>]
 //   tars memory audit [--file <jsonl>] [--json]
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 
-/** Quantos caracteres do hash sha256 entram na ref (`arquivo.md:12#a1b2c3d4`). */
+/** How many sha256 hash characters enter the ref (`arquivo.md:12#a1b2c3d4`). */
 export const HASH_LEN = 8
 
-/** Hash curto de um trecho: sha256 dos bytes normalizados (sem `\r`, sem espaco nas pontas). */
+/** Short hash of a snippet: sha256 of the normalized bytes (no `\r`, no space at the edges). */
 export function trechoHash(texto) {
   return crypto.createHash('sha256').update(String(texto ?? '').replace(/\r/g, '').trim()).digest('hex').slice(0, HASH_LEN)
 }
 
 /**
- * Parse de UMA ref. Devolve `{ repo, file, linha, fim, ancora, hash }` — campos ausentes
- * como undefined. Nunca lanca: ref malformada volta com `erro` (o audit a reporta).
+ * Parse of ONE ref. Returns `{ repo, file, linha, fim, ancora, hash }` — absent fields
+ * as undefined. Never throws: a malformed ref comes back with `erro` (the audit reports it).
  */
 export function parseRef(ref) {
   const s = String(ref ?? '').trim()
   if (!s) return { erro: 'ref vazia' }
-  // `repo:caminho` — o `:` do repo nao tem `/` nem extensao antes dele. Um caminho
-  // LOCAL nunca tem `:` antes da primeira `/` (nao ha' drive letter aqui).
+  // `repo:caminho` — the repo `:` has no `/` nor extension before it. A LOCAL
+  // path never has `:` before the first `/` (there is no drive letter here).
   let repo
   let resto = s
   const mRepo = /^([a-z0-9_.-]+):(.*)$/i.exec(s)
@@ -55,7 +55,7 @@ export function parseRef(ref) {
     repo = mRepo[1]
     resto = mRepo[2]
   }
-  // `#ancora` ou `#hash`: o ultimo `#` separa. Ancora comeca com letra; hash e' hex de HASH_LEN.
+  // `#ancora` or `#hash`: the last `#` separates. An anchor starts with a letter; a hash is HASH_LEN hex.
   let ancora
   let hash
   const iHash = resto.lastIndexOf('#')
@@ -65,7 +65,7 @@ export function parseRef(ref) {
     if (new RegExp(`^[0-9a-f]{${HASH_LEN}}$`).test(sufixo)) hash = sufixo
     else ancora = sufixo
   }
-  // `:linha` ou `:linha-fim`: o ULTIMO `:` que precede so' digitos (e opcional `-digitos`).
+  // `:line` or `:line-end`: the LAST `:` that is followed only by digits (and an optional `-digits`).
   let linha
   let fim
   const mLin = /:(\d+)(?:-(\d+))?$/.exec(resto)
@@ -79,8 +79,8 @@ export function parseRef(ref) {
 }
 
 /**
- * Linhas de 1..n do texto. `fim` ausente = so' a linha. O TRECHO e' o texto dessas linhas
- * (o hash cobre exatamente o que se citou — mudar o alvo muda o hash).
+ * Lines 1..n of the text. Absent `fim` = only the line. The SNIPPET is the text of those lines
+ * (the hash covers exactly what was cited — changing the target changes the hash).
  */
 export function trechoDe(texto, linha, fim) {
   const linhas = String(texto).split(/\r?\n/)
@@ -92,8 +92,8 @@ export function trechoDe(texto, linha, fim) {
 }
 
 /**
- * A ancora existe? Aceita cabecalho markdown cujo slug casa a ancora: minusculas, sem
- * acento, espacos -> `-`. (`## Fechamento de sessao` -> `fechamento-de-sessao`).
+ * Does the anchor exist? Accepts a markdown header whose slug matches the anchor: lowercase, no
+ * accent, spaces -> `-`. (`## Fechamento de sessao` -> `fechamento-de-sessao`).
  */
 export function temAncora(texto, ancora) {
   const alvo = String(ancora ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
@@ -107,14 +107,14 @@ export function temAncora(texto, ancora) {
 }
 
 /**
- * Julga UMA ref contra o repo. Devolve `{ ref, status, motivo }` com status
- * `ok` | `aviso` | `missing` | `anchor` | `drift` | `ignorada` (federada).
- * `ler(rel)` injetavel para o teste nao tocar o FS.
+ * Judges ONE ref against the repo. Returns `{ ref, status, motivo }` with status
+ * `ok` | `aviso` | `missing` | `anchor` | `drift` | `ignorada` (federated).
+ * `ler(rel)` injectable so the test does not touch the FS.
  */
 export function julgaRef(ref, { root, ler } = {}) {
   const p = parseRef(ref)
   if (p.erro) return { ref, status: 'malformada', motivo: p.erro }
-  // Fato FEDERADO: a prova mora no repo de origem — sem arquivo local, nao ha' o que julgar.
+  // FEDERATED fact: the proof lives in the origin repo — without a local file, there is nothing to judge.
   if (p.repo) return { ref, status: 'ignorada', motivo: `fato federado (prova em '${p.repo}')` }
   if (!p.file) return { ref, status: 'malformada', motivo: 'ref sem caminho' }
   if (path.isAbsolute(p.file)) return { ref, status: 'ignorada', motivo: 'caminho absoluto' }
@@ -135,13 +135,13 @@ export function julgaRef(ref, { root, ler } = {}) {
       ? { ref, status: 'ok' }
       : { ref, status: 'drift', motivo: `DRIFT em '${p.file}:${p.linha}': hash gravado ${p.hash}, atual ${atual}` }
   }
-  // Sem linha e sem ancora: so' o caminho — o gate basico (`source_ref existe`) ja' cobre.
+  // No line and no anchor: only the path — the basic gate (`source_ref exists`) already covers it.
   return { ref, status: 'aviso', motivo: 'ref sem linha/ancora (so o caminho)' }
 }
 
 /**
- * O audit: le o jsonl, julga cada ref de cada entrada e agrega. Reprova (exit != 0) quando
- * ha' `missing`/`anchor`/`drift`/`malformada`; entrada sem hash e' AVISO, nunca erro.
+ * The audit: reads the jsonl, judges each ref of each entry and aggregates. Fails (exit != 0) when
+ * there is `missing`/`anchor`/`drift`/`malformada`; an entry without a hash is WARNING, never an error.
  */
 export function auditMemory(file, { root = process.cwd(), ler } = {}) {
   const linhas = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split(/\r?\n/).filter((l) => l.trim()) : []
@@ -167,7 +167,7 @@ export function auditMemory(file, { root = process.cwd(), ler } = {}) {
   return { file, entradas, refs, porStatus, semHash, falhas, ok: falhas.length === 0 }
 }
 
-/** Texto curto do report: os numeros primeiro, o que revisar depois. */
+/** Short text of the report: the numbers first, what to review afterwards. */
 export function format(r) {
   const c = r.porStatus
   const l = [`tars memory audit: ${r.entradas} entradas, ${r.refs.length} refs — ok ${c.ok}, missing ${c.missing}, anchor ${c.anchor}, drift ${c.drift}, malformada ${c.malformada}, federada ${c.ignorada}`]

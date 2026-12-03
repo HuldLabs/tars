@@ -1,13 +1,13 @@
-// Materializa o CATALOGO embutido e devolve sua raiz — o `TARS_HOME` do binario sozinho.
+// Materializes the embedded CATALOG and returns its root — the standalone binary's `TARS_HOME`.
 //
-// PORQUE (fatia 2a, item 2): o binario publicado (asset / imagem `FROM scratch`) roda num
-// ambiente SEM checkout do Tars e SEM `TARS_HOME`. `tars-embedded.mjs` (gerado em build) traz
-// versao + arquivos; aqui eles sao escritos num diretorio de CACHE (uma vez por versao) e a
-// raiz resultante vira o `TARS_HOME` — assim `sync`, `doctor` e `hooks` acham o catalogo.
+// WHY (slice 2a, item 2): the published binary (asset / `FROM scratch` image) runs in an
+// environment WITHOUT a Tars checkout and WITHOUT `TARS_HOME`. `tars-embedded.mjs` (generated at build) brings
+// version + files; here they are written to a CACHE directory (once per version) and the
+// resulting root becomes `TARS_HOME` — so `sync`, `doctor` and `hooks` find the catalog.
 //
-// IDEMPOTENTE (mantra): a pasta leva a versao no nome; se a sentinela existe, nao reescreve.
-// O cache e' do USUARIO (`~/.cache/tars/...`), nunca do repo — o binario nao pode escrever
-// ao lado de si (imagem `FROM scratch` e' somente leitura).
+// IDEMPOTENT (mantra): the folder carries the version in its name; if the sentinel exists, it does not rewrite.
+// The cache belongs to the USER (`~/.cache/tars/...`), never to the repo — the binary cannot write
+// next to itself (`FROM scratch` image is read-only).
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -22,15 +22,15 @@ try {
   if (e?.code !== 'ERR_MODULE_NOT_FOUND') throw e
 }
 
-/** Raiz do cache de catalogos embutidos. `TARS_EMBED_CACHE` permite isolamento em teste. */
+/** Root of the embedded catalogs cache. `TARS_EMBED_CACHE` allows isolation in tests. */
 export function raizCache(env = process.env) {
   const base = env.TARS_EMBED_CACHE ?? join(env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'tars', 'catalog')
   return join(base, VERSION ?? 'sem-catalogo')
 }
 
 /**
- * Escreve o catalogo embutido no cache (se ainda nao estiver la') e devolve a raiz.
- * Devolve `null` quando o modulo gerado esta vazio (build sem `task build:embed`).
+ * Writes the embedded catalog to the cache (if not already there) and returns the root.
+ * Returns `null` when the generated module is empty (build without `task build:embed`).
  */
 export function materializar({ env = process.env } = {}) {
   const nomes = Object.keys(ARQUIVOS)
@@ -38,14 +38,14 @@ export function materializar({ env = process.env } = {}) {
   const raiz = raizCache(env)
   const sentinela = join(raiz, '.ai', 'VERSION')
   if (existsSync(sentinela)) return raiz
-  // Escrita ATOMICA por arquivo: o cache so' e' considerado pronto quando a sentinela
-  // (`.ai/VERSION`, o marcador de catalogo) existe. Duas execucoes concorrentes escrevem o
-  // mesmo conteudo — idempotente por construcao.
+  // ATOMIC write per file: the cache is only considered ready when the sentinel
+  // (`.ai/VERSION`, the catalog marker) exists. Two concurrent runs write the
+  // same content — idempotent by construction.
   for (const [rel, conteudo] of Object.entries(ARQUIVOS)) {
     const dest = join(raiz, rel)
     mkdirSync(dirname(dest), { recursive: true })
     writeFileSync(dest, conteudo)
-    // Guardas e hooks do git precisam ser executaveis (o `cp` do sync preserva o modo).
+    // Guards and git hooks must be executable (sync's `cp` preserves the mode).
     if (/\.(sh|mjs)$/.test(rel) || rel.includes('/guards/') || rel.startsWith('tools/')) {
       try { chmodSync(dest, 0o755) } catch { /* melhor esforco: FS sem modo */ }
     }

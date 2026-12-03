@@ -1,4 +1,4 @@
-// `tars release-notes` — notas de release geradas do CHANGELOG + artefatos (dono, 14/10).
+// `tars release-notes` — release notes generated from the CHANGELOG + artifacts (owner, 14/10).
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'

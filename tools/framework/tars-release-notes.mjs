@@ -1,27 +1,27 @@
-// `tars release-notes` — as notas da Release geradas, nunca escritas a mao (dono, 14/10).
+// `tars release-notes` — the Release notes generated, never written by hand (owner, 14/10).
 //
-// Toda tag do ecossistema sai com notas de release madura: destaques, downloads (arquivo, para
-// quem, tamanho, sha256), imagem por digest, instalar, atualizar, adotar, a secao inteira do
-// CHANGELOG, verificacao e comparacao. A FONTE e' o que ja' existe (R3): a secao da versao no
-// `CHANGELOG.md` e os artefatos do build. O comando so' monta; o workflow publica.
+// Every tag of the ecosystem comes out with mature release notes: highlights, downloads (file, for
+// whom, size, sha256), image by digest, install, update, adopt, the whole section of the
+// CHANGELOG, verification and comparison. The SOURCE is what already exists (R3): the version section in
+// `CHANGELOG.md` and the build artifacts. The command only assembles; the workflow publishes.
 //
 //   tars release-notes --version 0.0.1-dev.20 [--dist <dir>] [--image ghcr.io/o/r@sha256:...]
 //                      [--repo Org/repo] [--run <url>] [--prev <tag>] [--changelog <arquivo>]
 //                      [--bin <nome>] [--kind bin|image] [--out <arquivo>]
 //
-// O nome sai de `--bin`, senao do `--repo` (HuldLabs/kipp -> kipp): fora do Tars o titulo
-// dizia "tars" (Kipp, 14/10). `--kind image` e' para quem publica IMAGEM (base, feature):
-// sem "binario em /<bin>", sem COPY, e a verificacao fala da imagem (Endurance, 14/10).
-// A imagem vai so' por DIGEST: a tag mutavel tinha convencao diferente por repo (com e sem `v`).
+// The name comes from `--bin`, otherwise from `--repo` (HuldLabs/kipp -> kipp): outside Tars the title
+// said "tars" (Kipp, 14/10). `--kind image` is for whoever publishes an IMAGE (base, feature):
+// no "binary at /<bin>", no COPY, and the verification speaks of the image (Endurance, 14/10).
+// The image goes only by DIGEST: the mutable tag had a different convention per repo (with and without `v`).
 //
-// Asset desconhecido (fora da tabela PUBLICO) entra na lista sem "para quem" — nunca some.
+// An unknown asset (outside the PUBLICO table) enters the list without "for whom" — it never vanishes.
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseChangelog } from './tars-upgrade.mjs'
 import { versaoDoProjeto } from './tars-release-health.mjs'
 
-/** Para quem e' cada asset, pelo sufixo do nome. A ordem e' a da tabela. */
+/** For whom each asset is, by the name suffix. The order is the table's. */
 const PUBLICO = [
   [/-linux-amd64$/, 'Ubuntu, WSL, Debian (x86-64)'],
   [/-linux-arm64$/, 'Ubuntu/Debian ARM (Raspberry/Orange Pi, Graviton)'],
@@ -37,7 +37,7 @@ const ordem = (nome) => {
 }
 const tamanho = (bytes) => (bytes >= 1048576 ? `${Math.round(bytes / 1048576)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`)
 
-/** Assets do `dist`: nome, bytes, sha256 (o `sha256sums` em si fica fora da tabela). */
+/** `dist` assets: name, bytes, sha256 (`sha256sums` itself stays out of the table). */
 export function assets(dist) {
   if (!dist || !existsSync(dist)) return []
   return readdirSync(dist)
@@ -49,7 +49,7 @@ export function assets(dist) {
     .sort((a, b) => ordem(a.nome) - ordem(b.nome) || a.nome.localeCompare(b.nome))
 }
 
-/** A secao `## <versao>` do CHANGELOG; ausente = erro alto (release sem notas nao sai). */
+/** The CHANGELOG's `## <versao>` section; absent = loud error (a release without notes does not go out). */
 export function secao(changelog, version) {
   const ruins = changelog.split('\n').filter((l) => /^##\s/.test(l) && !/^##\s+\d+\.\d+\.\d+(?:-dev\.\d+)?\s*$/.test(l))
   if (ruins.length) throw new Error(`CHANGELOG com cabecalho fora do formato "## X.Y.Z[-dev.N]" (sem data/texto): ${ruins.slice(0, 3).join(' | ')}`)
@@ -58,7 +58,7 @@ export function secao(changelog, version) {
   return b.corpo
 }
 
-/** Os destaques: o primeiro paragrafo em negrito de cada item de "O que mudou". */
+/** The highlights: the first bold paragraph of each "O que mudou" item. */
 export function destaques(corpo) {
   const m = /### O que mudou\n([\s\S]*?)(\n### |$)/.exec(corpo)
   if (!m) return []
@@ -109,7 +109,7 @@ export function gerar({ version, changelog, dist = null, image = null, repo = nu
   return L.join('\n')
 }
 
-// --- CLI (despacho fino em tars.mjs) ---------------------------------------
+// --- CLI (thin dispatch in tars.mjs) ---------------------------------------
 export function cli(rest, { cwd = process.cwd(), log = console.log } = {}) {
   const v = (n) => {
     const i = rest.indexOf(n)

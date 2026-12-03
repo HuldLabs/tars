@@ -1,8 +1,8 @@
-// TARS-INCIDENTE-AUTO fatia 1: o ledger deixa de ser escrito a mao.
-// O que estes testes PROVAM: campo vazio e' recusado NOMEANDO o campo; id/data/repo sao
-// derivados; a entrada passa no MESMO esquema do pre-commit (`validateLedgerEntry`); a
-// recorrencia (mesma tag + >= 50% das palavras) marca `recorrencia` e imprime RECORRENTE; e a
-// 2a ocorrencia imprime o lembrete de harness-postmortem.
+// TARS-INCIDENTE-AUTO slice 1: the ledger stops being written by hand.
+// What these tests PROVE: an empty field is refused NAMING the field; id/date/repo are
+// derived; the entry passes the SAME pre-commit schema (`validateLedgerEntry`); the
+// recurrence (same tag + >= 50% of the words) sets `recorrencia` and prints RECORRENTE; and the
+// 2nd occurrence prints the harness-postmortem reminder.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -15,12 +15,12 @@ import {
   recorrenciaDe,
   slugify,
 } from './tars-incident.mjs'
-// Os dois helpers do doctor moram no modulo DONO da `tars doctor` (a linha INCIDENTES e' de la').
+// The two doctor helpers live in the OWNER module of `tars doctor` (the INCIDENTES line is from there).
 import { citaGuarda, incidentesSemGuarda } from './tars-doctrines.mjs'
 
 const BASE = { title: 'Queda do MCP durante a sessao', what: 'o MCP caiu', cause: 'sem supervisao', fix: 'vigiar o MCP', source: 'sessao:abc123' }
 
-/** Roda o add contra um arquivo temporario e devolve o resultado + as linhas gravadas. */
+/** Runs add against a temporary file and returns the result + the recorded lines. */
 function add(over = {}, existentes = []) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inc-'))
   const file = path.join(dir, 'incident-ledger.jsonl')
@@ -64,7 +64,7 @@ describe('tars incident add', () => {
 
   it('recusa dois incidentes de conteudo IDENTICO (mesma prova)', () => {
     const { r } = add()
-    // Mesmo esquema de prova (a `fonte`) + mesma identidade: o `addEntry` do ai-memory recusa.
+    // Same proof schema (the `fonte`) + same identity: ai-memory's `addEntry` refuses.
     expect(() => incidentAdd({ ...r.entrada, file: r.file })).toThrow(/duplicata exata/)
   })
 
@@ -73,7 +73,7 @@ describe('tars incident add', () => {
     const file = path.join(dir, 'incident-ledger.jsonl')
     const t = 'Falha de rede no despacho'
     const r1 = incidentAdd({ ...BASE, title: t, file, hoje: '2026-10-07' })
-    // O 2o difere no CONTEUDO (o id nao entra na identidade): mesmo assunto, id novo.
+    // The 2nd differs in the CONTENT (the id does not enter the identity): same subject, new id.
     const r2 = incidentAdd({ ...BASE, title: t, what: 'o mesmo tema, outra medicao', file, hoje: '2026-10-07' })
     expect(r1.entrada.id).toBe('inc-falha-de-rede-no-despacho')
     expect(r2.entrada.id).toBe('inc-falha-de-rede-no-despacho-2')

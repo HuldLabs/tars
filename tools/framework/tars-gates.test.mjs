@@ -5,13 +5,13 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Testes dos GATES do catalogo (fatia 4) e da ponta CLI do motor. Cada gate e' um
-// programa: prova-se pelo exit code e pela mensagem, com o payload/arquivo real — nao
-// pela leitura do codigo. O gate `commit-msg` e' o unico que depende do app (mensagem de
-// commit); `gitleaks` sai 0 avisando quando o binario falta; `no-add-all` julga o payload
-// do PreToolUse.
-// `new URL(...).pathname` no win32 devolve `/C:/...` — `fileURLToPath` e' o disco certo
-// nas duas plataformas (mesma classe do incident de paridade).
+// Tests of the catalog GATES (slice 4) and of the engine's CLI tip. Each gate is a
+// program: it is proven by the exit code and by the message, with the real payload/file — not
+// by reading the code. The `commit-msg` gate is the only one that depends on the app (commit
+// message); `gitleaks` exits 0 with a warning when the binary is missing; `no-add-all` judges the PreToolUse
+// payload.
+// `new URL(...).pathname` on win32 returns `/C:/...` — `fileURLToPath` is the right disk
+// on both platforms (same class as the parity incident).
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const GATE = (nome, arquivo) => path.join(HERE, "..", "..", ".ai", "gates", nome, arquivo);
 

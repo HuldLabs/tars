@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { KNOWLEDGE_PATHS, deltaOf, headOf, readState, siblingRepos, curate, writeState } from './tars-curation.mjs'
 
-// Um repo git de verdade num tmp: a curadoria e' medida por `git log/diff`, entao um mock de
-// fs nao serviria — o teste prova contra o mesmo mecanismo que roda em producao.
+// A real git repo in a tmp: curation is measured by `git log/diff`, so an fs mock
+// would not do — the test proves against the same mechanism that runs in production.
 function gitInit(dir) {
   const g = (args) => execFileSync('git', ['-C', dir, ...args], { stdio: ['ignore', 'pipe', 'ignore'] })
   g(['init', '-q'])
@@ -60,10 +60,10 @@ describe('tars curation — delta por ponteiro', () => {
     gitInit(repo)
     commit(repo, { 'docs/estudos/a.md': 'x' }, 'estudo')
     const before = headOf(repo)
-    // codigo de produto (nao e' caminho de conhecimento): nao conta
+    // product code (not a knowledge path): does not count
     commit(repo, { 'src/app.js': 'x' }, 'feat codigo')
     expect(deltaOf(repo, before.sha).novel).toBe(false)
-    // agora conhecimento: conta
+    // now knowledge: counts
     commit(repo, { 'docs/estudos/b.md': 'y' }, 'estudo novo')
     const d = deltaOf(repo, before.sha)
     expect(d.novel).toBe(true)
@@ -99,7 +99,7 @@ describe('tars curation — delta por ponteiro', () => {
     commit(b, { 'BACKLOG.md': '# b' }, 'backlog b')
     const stateFile = join(root, 'state.json')
     writeState(stateFile, { repos: { aa: { sha: headOf(a).sha, iso: '2026-01-01' } } })
-    // bb nunca teve ponteiro: ganha o inicial; aa nao andou mas ja' tinha ponteiro -> nao muda.
+    // bb never had a pointer: gets the initial one; aa did not move but already had a pointer -> unchanged.
     curate({ reposDir: root, stateFile, advance: true, reviewed: ['bb'] })
     const st = readState(stateFile).repos
     expect(Object.keys(st)).toEqual(['aa', 'bb'])
@@ -119,12 +119,12 @@ describe('tars curation — delta por ponteiro', () => {
     writeState(stateFile, { repos: { aa: { ...base }, bb: { ...base } } })
     const before = readFileSync(stateFile, 'utf8')
 
-    // `--advance` sem `--reviewed` = amostra: mede, avisa e NAO grava nada.
+    // `--advance` without `--reviewed` = sample: measures, warns and writes NOTHING.
     const semLeitura = curate({ reposDir: root, stateFile, advance: true })
     expect(semLeitura.advanced).toEqual([])
     expect(readFileSync(stateFile, 'utf8')).toBe(before)
 
-    // Declarando so' `aa` lido por inteiro: `bb` (o que ficou na amostra) NAO avanca.
+    // Declaring only `aa` read in full: `bb` (what stayed in the sample) does NOT advance.
     const parcial = curate({ reposDir: root, stateFile, advance: true, reviewed: ['aa'] })
     expect(parcial.advanced).toEqual(['aa'])
     const st = readState(stateFile).repos

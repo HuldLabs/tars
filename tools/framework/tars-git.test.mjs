@@ -1,6 +1,6 @@
-// `tars git prune` — a poda de branches incorporadas. O contrato: a incorporada SOME,
-// a nao incorporada FICA, `main` e a atual FICAM, `--dry-run` nao apaga, `--remote` so'
-// toca o `origin`. Repo temporario real (git de verdade), nunca o repo da suite.
+// `tars git prune` — the prune of merged branches. The contract: the merged one GOES,
+// the unmerged one STAYS, `main` and the current one STAY, `--dry-run` does not delete, `--remote` only
+// touches `origin`. Real temporary repo (real git), never the suite's repo.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -8,12 +8,12 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { gitPrune } from './tars-git.mjs'
 
-/** `git <args>` no repo de teste (config minima: sem user global, sem hooks). */
+/** `git <args>` in the test repo (minimal config: no global user, no hooks). */
 function g(cwd, ...args) {
   return execFileSync('git', args, { cwd, encoding: 'utf8' })
 }
 
-/** Cria um commit vazio na branch atual (nao depende de arquivos). */
+/** Creates an empty commit on the current branch (depends on no files). */
 function commit(cwd, msg) {
   g(cwd, 'commit', '--allow-empty', '-m', msg)
 }
@@ -30,11 +30,11 @@ describe('tars git prune', () => {
   afterEach(() => rmSync(repo, { recursive: true, force: true }))
 
   it('apaga a incorporada e preserva main, a atual e a nao incorporada', async () => {
-    // `feita`: nasce de main e volta sem commit -> ancestral de main e da atual.
+    // `feita`: born from main and back without a commit -> ancestor of main and of the current one.
     g(repo, 'branch', 'feita')
-    // A atual e' `trabalho`, feita a partir de main (deve ficar mesmo sem commit).
+    // The current one is `trabalho`, made from main (must stay even without a commit).
     g(repo, 'checkout', '-q', '-b', 'trabalho')
-    // `pendente`: ramifica de MAIN (nao da atual) e ganha commit proprio — fica.
+    // `pendente`: branches from MAIN (not from the current one) and gets its own commit — stays.
     g(repo, 'checkout', '-q', '-b', 'pendente', 'main')
     commit(repo, 'so-na-pendente')
     g(repo, 'checkout', '-q', 'trabalho')
@@ -59,7 +59,7 @@ describe('tars git prune', () => {
   })
 
   it('branch de main tambem e' + ' alvo da poda', async () => {
-    // `velha`: incorporada em main, mas nao alcancavel da atual (a atual tem so' c0).
+    // `velha`: merged into main, but not reachable from the current one (the current one has only c0).
     g(repo, 'checkout', '-q', '-b', 'velha')
     commit(repo, 'so-na-velha')
     g(repo, 'checkout', '-q', 'main')
@@ -81,7 +81,7 @@ describe('tars git prune', () => {
   })
 
   it('--remote apaga a incorporada do origin e mantem main no servidor', async () => {
-    // Bare como `origin`; a `feita` la' fica SOH no servidor (sem local homonima).
+    // Bare as `origin`; `feita` there stays ONLY on the server (no local namesake).
     const origin = mkdtempSync(join(tmpdir(), 'tars-origin-'))
     try {
       execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin])

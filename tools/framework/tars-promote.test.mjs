@@ -5,9 +5,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadMemory, promoteGate, promoteMemory, promoteSkill, renderMemory } from "./tars-promote.mjs";
 
-// AI-TARS fatia 5 (docs/TARS.md §Memoria em duas camadas): `tars promote` sobe UM item
-// do projeto consumidor para o catalogo do Tars. A prova roda sobre fixture temporaria
-// (Tars e projeto de verdade, nenhum dos dois e' o repo real).
+// AI-TARS slice 5 (docs/TARS.md §Memoria em duas camadas): `tars promote` raises ONE item
+// from the consumer project to the Tars catalog. The proof runs on a temporary fixture
+// (a real Tars and project, neither of which is the real repo).
 const here = path.dirname(fileURLToPath(import.meta.url));
 const TARS_FIXTURE = path.join(here, "tars-sync-fixtures", "tars");
 
@@ -21,7 +21,7 @@ memory  = ["git"]
 pre-commit = ["commit-msg"]
 `;
 
-/** Tars (copia da fixture) + projeto consumidor temporarios. */
+/** Tars (fixture copy) + temporary consumer project. */
 function scaffold({ manifest = MANIFEST } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "tars-promote-"));
   const tars = path.join(root, "tars");
@@ -32,7 +32,7 @@ function scaffold({ manifest = MANIFEST } = {}) {
   return { root, tars, project };
 }
 
-/** Memoria do projeto: um fato curado (`agent/<name>.md`) + dois no JSONL. */
+/** Project memory: one curated fact (`agent/<name>.md`) + two in the JSONL. */
 function seedProjectMemory(project, agent) {
   const dir = path.join(project, ".ai", "memory");
   fs.mkdirSync(path.join(dir, "agent"), { recursive: true });
@@ -152,7 +152,7 @@ describe("tars-promote — skill e gate local", () => {
     expect(doc).toContain("## O que cobra");
     expect(doc).toContain("TODO (dono)");
     expect(doc).toContain("tools/gates/meu.sh");
-    // O gate local NAO entra no lock: `[gates].local` e' do projeto (fatia 4).
+    // The local gate does NOT enter the lock: `[gates].local` is the project's (slice 4).
     expect(fs.existsSync(path.join(tars, ".ai", "tars.lock"))).toBe(false);
   });
 
