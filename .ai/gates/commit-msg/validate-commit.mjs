@@ -236,6 +236,9 @@ function exigeTesteVermelho(msg, tr) {
   const arquivos = r.stdout.split('\0').filter(Boolean);
   if (!arquivos.length) return; // merge/rebase sem staged: nao ha' o que julgar
   if (arquivos.some((f) => TEST_RE.test(f) || TEST_FILE_RE.test(f))) return;
+  // Rust keeps the test in the source file (TARS-BUG-34): it counts when the commit ADDS a test.
+  const rust = spawnSync('git', ['diff', '--cached', '-U0', '--no-ext-diff', '--no-color', '--', '*.rs'], { cwd, encoding: 'utf8' });
+  if (/^\+\s*#\[(?:\w+::)?test\b/m.test(rust.stdout ?? '')) return;
   console.error('\ncommit-msg: fix/bug/hotfix sem TESTE no commit (TARS-RED-1).');
   console.error('  a correcao veio, mas nada prova que ela reprovava ANTES (R4).');
   console.error('  toque o arquivo de teste que cobre o caso (ou o que REPRODUZ a falha) —');
