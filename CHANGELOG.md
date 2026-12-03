@@ -38,6 +38,8 @@ versao: o comando imprime SO' as notas entre a versao do `.ai/tars.lock` e a atu
 - **`release-guard`:** mudar o nível da versão exige `Level-Approved: <data> <onde>`; `-rc.M` na fonte reprova.
 - **Comandos novos:** `tars release prepare`, `tars session audit`, `tars memory migrate`, `tars catalog --migrate`.
 - **Guards julgam o comando, não o texto:** compose de dev passa, `grep` do texto passa, `mv`/`--env-file` passam.
+- **Hooks mortos:** `core.hooksPath` que não existe deste lado é acusado pelo `check` e pelo resumo de sessão; o `sync`
+  grava o caminho relativo. `catalog` e `adopt --prove` nomeiam os itens pendentes.
 - **`tars-adoption` é obrigatória:** `tars init` já a declara e o passo `manifest` reprova sem ela.
 - **Metodologias:** deploy, rollback, hotfix, incidente em produção, dependências, descontinuar; `TAXONOMY.tpl.md`;
   `templates/ci-gates.yml`; bloco "só neste salto" no aviso.
@@ -45,7 +47,7 @@ versao: o comando imprime SO' as notas entre a versao do `.ai/tars.lock` e a atu
 
 ### Por que
 Bugs reportados que esta versão fecha (repo, data):
-- kerr: `tars:runtime-ok` sem motivo (03/12); `lint-swallow` julga o `TARS_PROJECT`, não a worktree (08/11); guarda de
+- kerr: commits no container sem gate nenhum, por `core.hooksPath` absoluto do host (27/11 e 03/12); `tars:runtime-ok` sem motivo (03/12); `lint-swallow` julga o `TARS_PROJECT`, não a worktree (08/11); guarda de
   produção barra compose de dev e texto de `grep` (27/11); `block-secret-dump` barra template (27/11); comando longo em
   primeiro plano (08/11); caminhos do boot sem `.ai/base` (TARS-BUG-33, 02/12); gate roda a suíte com `GIT_*` (03/12, a
   origem era o `gate_on_index` do kerr, corrigido lá; `affected-tests` e o vitest do Tars também limpam); lacuna de
