@@ -28,22 +28,52 @@ versao: o comando imprime SO' as notas entre a versao do `.ai/tars.lock` e a atu
 - **`gates baseline`** não grava a linha de sucesso de gate local; checkout limpo roda sem gerar o catálogo embutido.
 - **vitest do Tars:** os testes que importavam `tars-embedded.mjs` (gerado no build, fora do git) passam a gerá-lo
   antes (`vitest-embed.mjs`); a suíte não depende de build prévio.
+- **Chaves do ledger de incidentes em inglês** (`date`, `title`, `what`, `cause`, `fix`, `recurrence`, `source`, `class`,
+  `destination`, `workaround`, `environment`, `origin`, `hypotheses`, `propagation`): a forma antiga **reprova**;
+  `tars memory migrate` renomeia. `tars incident add` usa `--title --what --cause --fix --source --date`.
+- **Decisões do catálogo em inglês:** `.ai/catalog-decisions.json` (`because`, `evidence`, `card`); `tars catalog --migrate`.
+- **Commit de agente só como o bot declarado:** com `[identity].git_email`, o hook `commit-msg` recusa outro autor.
+- **Gates novos (opcionais):** `docs-adr`, `api-contract`, `affected-tests`, `push-after-commit` (hook `post-commit`),
+  `read-router` (ponta de agente: nega a edição sem a leitura da área). Guard novo: `foreground-long-command`.
+- **`release-guard`:** mudar o nível da versão exige `Level-Approved: <data> <onde>`; `-rc.M` na fonte reprova.
+- **Comandos novos:** `tars release prepare`, `tars session audit`, `tars memory migrate`, `tars catalog --migrate`.
+- **Guards julgam o comando, não o texto:** compose de dev passa, `grep` do texto passa, `mv`/`--env-file` passam.
+- **`tars-adoption` é obrigatória:** `tars init` já a declara e o passo `manifest` reprova sem ela.
+- **Metodologias:** deploy, rollback, hotfix, incidente em produção, dependências, descontinuar; `TAXONOMY.tpl.md`;
+  `templates/ci-gates.yml`; bloco "só neste salto" no aviso.
+- **Comentários do motor, gates e guards em inglês.** Teste que confere todo comando `tars` citado nos docs.
 
 ### Por que
-Bugs reportados em 03/12: um worker passou pelo guard com `tars:runtime-ok` sem motivo (Kerr, missão do corte A);
-2 arquivos do vitest falhavam na `main` por `tars-embedded.mjs` ausente (Tars, 03/12). Bugs fechados: os dois, e o
-fechamento da cerca achado no caminho (HuldLabs/tars#90).
+Bugs reportados que esta versão fecha (repo, data):
+- kerr: `tars:runtime-ok` sem motivo (03/12); `lint-swallow` julga o `TARS_PROJECT`, não a worktree (08/11); guarda de
+  produção barra compose de dev e texto de `grep` (27/11); `block-secret-dump` barra template (27/11); comando longo em
+  primeiro plano (08/11); caminhos do boot sem `.ai/base` (TARS-BUG-33, 02/12); gate roda a suíte com `GIT_*` (03/12, a
+  origem era o `gate_on_index` do kerr, corrigido lá; `affected-tests` e o vitest do Tars também limpam); lacuna de
+  método na compactação (TARS-BUG-29, 04/11).
+- segtools/kerr: `no-foreign-runtime` barra prosa antiga (28/11). hullb: teste inline de Rust (TARS-BUG-34, 27/11).
+- tomo: `python3` no digest (13/11); TypeError do Incident (13/11); B4, B5, B6, B7, B8, B9, B10 e B1 da adoção da dev.30.
+- kerr-crawler: `secrets exec` fora da raiz (TARS-BUG-31, 07/11). seo-brain: erro do self-update sem causa (TARS-BUG-6).
+- ai-asset-studio: hook `post-commit` citado e inexistente (02/12). seld: as falhas da adoção (03/12), menos o boot longo (BACKLOG, BOOT-CURTO).
+- coord Tars: suíte intermitente (TEST-FLAKY-1), vitest sem embutido, cerca de fechamento, gitleaks na lição.
+Fechados sem mudança, com a razão medida: TARS-BUG-1 (o doctor dá OK), B2 (`git.md:16` é a regra da tag), `.venv` do kerr
+(já usa `UV_NO_SYNC`), CHANGELOG com data (o `release-notes` falha alto), ADOPT-GHCR (a imagem é pública), IMG-TRIXIE (a
+imagem só carrega o binário; a base mais antiga prova a glibc mínima).
 
 ### Arquivos impactados
-- `.ai/gates/no-foreign-runtime/{gate.mjs,GATE.md,gate.test.mjs}`
-- `tools/framework/{tars-embed-catalog.mjs,vitest-embed.mjs,tars-embedded.test.mjs}`, `vitest.config.mjs`
+- `.ai/gates/**`, `.ai/guards/**`, `.ai/governance/**`, `.ai/skills/tars-adoption/`, `.ai/memory/`, `templates/**`
+- `tools/framework/**`, `.githooks/**` (regerados pelo `tars sync`), `vitest.config.mjs`, `docs/**`
 
 ### O que o consumidor faz
-`tars sync --upgrade` e depois a skill `tars-adoption` até `tars adopt --prove` sair 0; commite `.ai/adoption.lock`.
-Até lá o `tars check` reprova. Recusas antigas sem hash voltam a pendente: releia a ficha e use `tars catalog --refuse`.
-Commits com bloco de lição passam a usar as chaves em inglês (a reprovação diz a troca); modelo, skill ou script do
-repo que gere o bloco em português precisa ser ajustado. Confira os gates com `/` nos seus hooks: agora rodam.
-Linha com `tars:runtime-ok` sem motivo passa a reprovar: escreva o motivo depois do marcador.
+Na ordem, numa worktree própria:
+1. `tars self-update` e `tars sync --upgrade` (os hooks do git são regerados).
+2. `tars catalog --migrate` e `tars memory migrate`; commite os arquivos renomeados.
+3. Declare `"tars-adoption"` em `[tars].skills` e siga a skill até `tars adopt --prove` sair 0; commite
+   `.ai/adoption.lock`. Até lá o `tars check` reprova. Passo ainda impossível se adia com `defer`.
+4. Recusas antigas sem hash voltam a pendente: releia a ficha e use `tars catalog --refuse`.
+5. Bloco de lição com chaves em inglês (a reprovação diz a troca); ajuste modelo, skill ou script que o gere, e todo
+   script que chame `tars incident add` ou leia o ledger.
+6. Linha com `tars:runtime-ok` sem motivo reprova: escreva o motivo. Gate com `/` listado em hook agora roda: confira.
+7. Opcional: `[identity].git_email` para travar a autoria dos commits de agente; os gates novos da lista.
 
 ## 0.0.1-dev.30
 

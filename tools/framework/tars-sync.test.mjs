@@ -1031,7 +1031,14 @@ describe("tars-sync — poda da saida gerada orfa", () => {
   });
 });
 
+const scaffoldBase = scaffold;
 describe("tars-sync — init", () => {
+  const scaffold = (o) => {
+    const r = scaffoldBase(o);
+    fs.mkdirSync(path.join(r.tars, ".ai", "skills", "tars-adoption"), { recursive: true });
+    fs.writeFileSync(path.join(r.tars, ".ai", "skills", "tars-adoption", "SKILL.md"), "---\nname: tars-adoption\n---\n");
+    return r;
+  };
   it("projeto novo ganha manifesto minimo, memoria vazia e ja' sincroniza", async () => {
     const { tars, project, base, lock } = scaffold({ manifest: null });
 
@@ -1040,9 +1047,9 @@ describe("tars-sync — init", () => {
     const toml = fs.readFileSync(path.join(project, ".ai", "tars.toml"), "utf8");
     expect(r.version).toBe("1.2.3");
     expect(toml).toContain("version = \"1.2.3\"");
-    expect(toml).toContain("skills  = []");
+    expect(toml).toContain('skills  = ["tars-adoption"]');
     expect(toml).toContain("# Manifesto do consumidor do Tars");
-    expect(declare(await readManifest(project))).toEqual([]);
+    expect(declare(await readManifest(project))).toEqual([{ area: "skills", item: "tars-adoption" }]);
     expect(fs.existsSync(path.join(project, ".ai", "memory"))).toBe(true);
     expect(fs.existsSync(lock)).toBe(true);
   });

@@ -75,6 +75,10 @@ function decided(c, id) {
 }
 const evidenceOf = (c, id) => c.decisions[`adopt/${id}`]?.evidence
 
+/** The script of the adoption itself must reach the agent of this repo. */
+const hasSkill = (c) =>
+  (c.manifest?.tars?.skills ?? []).includes('tars-adoption') ? pass('skill tars-adoption declared') : fail('declare "tars-adoption" in [tars].skills: it is the script of every adoption and upgrade')
+
 /** The commit-msg hook of this repo must refuse a message outside the standard. */
 function hooksReject(c) {
   const base = adoptItems(c, 'hooks')
@@ -159,7 +163,7 @@ const labelOf = (i) => i.label ?? i
 
 /** Steps of docs/adocao.md §3 and docs/avaliar-catalogo.md, in order. Every one is required. */
 export const STEPS = [
-  { id: 'manifest', inputs: () => [TOML], probe: (c) => adoptItems(c, 'manifesto') },
+  { id: 'manifest', inputs: () => [TOML], probe: (c) => all(adoptItems(c, 'manifesto'), hasSkill(c)) },
   { id: 'catalog', inputs: (c) => [manifestPart(c), LOCK, catalogDecisions(c)], probe: (c) => mustExitZero(c, 'catalog') },
   { id: 'base', inputs: () => [TOML, LOCK], probe: (c) => all(adoptItems(c, 'base'), mustExitZero(c, 'check', '--no-proof')) },
   {

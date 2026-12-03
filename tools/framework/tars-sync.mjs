@@ -1356,7 +1356,7 @@ export const MANIFEST_TEMPLATE = `# Manifesto do consumidor do Tars (docs/TARS.m
 # usa. O MOTOR vem sempre (ai-memory, ai-layer-check, o sync e os hooks), sem declarar.
 [tars]
 version = "\${version}"
-skills  = []                                        # ex.: ["agent-coordination", "segtools-sdd"]
+skills  = ["tars-adoption"]                         # roteiro de adoção; ex. de outras: "agent-coordination", "segtools-sdd"
 rules   = []                                        # ex.: ["base"]
 memory  = []                                        # fatias da memoria base por tema, ex.: ["git", "db"]
 guards  = []                                        # ex.: ["block-secret-dump", "sessionstart-context-digest"]
