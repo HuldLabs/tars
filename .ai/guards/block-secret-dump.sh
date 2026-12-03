@@ -12,7 +12,8 @@ HOOK_INPUT="$(cat 2>/dev/null || true)"
 CMD="$(jget tool_input.command)"; TOOL="$(jget tool_name)"
 case "$TOOL" in Bash|PowerShell) ;; *) exit 0 ;; esac
 [ -z "$CMD" ] && exit 0
-LC="$(printf '%s' "$CMD" | tr '[:upper:]' '[:lower:]')"
+# A heredoc body written to a file is text, not a read; a body that something runs stays (strip_heredoc).
+LC="$(expose_substitution "$(strip_heredoc "$CMD")" | tr '[:upper:]' '[:lower:]')"
 
 block() {
   {
@@ -56,7 +57,8 @@ SECRETFILE='(^|[[:space:]/])(\.env([.][a-z0-9_-]+)?|secrets/[^[:space:]]+|[^[:sp
 SRCCODE='\.(tpl|sh|bash|zsh|py|mjs|cjs|js|ts|tsx|jsx|go|rs|rb|java|kt|md|json|toml|ya?ml|txt|html|css|scss)([[:space:]]|$)'
 # Filtro do jq (`jq -r .token`) e' campo de JSON, nao arquivo (Endurance, 01/11: com `sed`/`cat`
 # no mesmo comando, o `.token` casava como arquivo de segredo).
-SCAN="$(printf '%s' "$LC" | sed -E "s/(^|[^a-z])jq([[:space:]]+-[a-z]+)*[[:space:]]+['\"]?\.[a-z0-9_.]+//g")"
+# `--env-file X` hands the file to the program (`op run`, docker) without printing it.
+SCAN="$(printf '%s' "$LC" | sed -E "s/--env-file[=[:space:]]+[^[:space:]]+//g; s/(^|[^a-z])jq([[:space:]]+-[a-z]+)*[[:space:]]+['\"]?\.[a-z0-9_.]+//g")"
 if printf '%s' "$LC" | grep -Eq "$READERS"; then
   if printf '%s' "$SCAN" | grep -Eq "$SECRETFILE" && ! { printf '%s' "$LC" | grep -Eq '(^|[[:space:]/])secrets/.*'"$SRCCODE"; }; then
     # ler um .sops (CIFRADO) e inofensivo; mas so o VERBO-LEITOR puro: `cat a.sops`,

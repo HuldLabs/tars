@@ -107,6 +107,16 @@ export function runtimesDeclarados(textoToml) {
   return declarados
 }
 
+/** Lines the commit adds to `file`: old prose in a touched file is not this commit's. */
+function addedLines(file) {
+  const r = spawnSync('git', ['diff', '--cached', '-U0', '--no-ext-diff', '--no-color', '--', file], { cwd: project, encoding: 'utf8' })
+  if (r.status !== 0) throw new Error(`git diff did not run: ${r.stderr}`)
+  const lines = new Set()
+  for (const [, from, count] of r.stdout.matchAll(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gm))
+    for (let i = 0; i < Number(count ?? 1); i++) lines.add(Number(from) + i)
+  return lines
+}
+
 const mensagem = (achados) => [
   'NO-FOREIGN-RUNTIME: o `.ai/` copiado exige runtime que o consumidor nao usa (B1.5).',
   '',
@@ -139,7 +149,9 @@ if (process.argv[1] && new URL(import.meta.url).pathname === process.argv[1]) {
   for (const f of arquivos) {
     let texto
     try { texto = readFileSync(path.join(project, f), 'utf8') } catch { continue } // sumiu do disco: nada a julgar
+    const added = addedLines(f)
     for (const a of julgaTexto(f, texto)) {
+      if (!added.has(Number(/:(\d+) — /.exec(a)[1]))) continue
       if (declarados.some((d) => /\bpython/.test(d) && a.endsWith('— python'))) continue
       if (declarados.some((d) => /\b(ruby|php|perl|powershell|rscript)/.test(d) && a.toLowerCase().endsWith('— ' + d))) continue
       achados.push(a)

@@ -116,6 +116,13 @@ de atualização, o que conferir depois e o que mudou para ele. O texto **termin
 "Em caso de dúvida, bug ou problema, fale com o coord do <repo>." No Tars, o texto sai do
 modelo `templates/AVISO-CONSUMIDORES.tpl.md`.
 
+**O campo "só neste salto"** (BACKLOG AVISO-SALTO). Mudança que só vale **depois de instalada** — o caso da
+dev.27, cujo token opcional o self-update da versão anterior ainda não aceita — não pode ser contada como se
+valesse na versão antiga. O aviso separa dois blocos: a **versão** (o que mudou para você, no CHANGELOG) e o
+**salto** (o que só existe na passagem de `<anterior>` para `<versão>`: comando novo, migração, flag que some
+depois). Quem não tem nada de salto escreve "nada"; o bloco nunca fica vazio, porque aviso sem esse campo é
+tratado como decidido.
+
 ### 7. Consumidores atualizam
 
 - Binário: `tars self-update` (ou o asset da Release com `sha256sum -c`). Nunca compilar.

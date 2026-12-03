@@ -14,7 +14,7 @@
 // Contrato do hook (igual aos guards de `.ai/guards/` e ao `no-add-all`): stdin = JSON do
 // harness {hook_event_name, tool_name, tool_input:{command}}; exit 2 = block (stderr = motivo);
 // FALHA ABERTA em payload ruim (guarda-corpo, nao barreira).
-import { soComando } from '../lib-comando.mjs'
+import { devCompose, soComando } from '../lib-comando.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -42,6 +42,7 @@ export function achar(comando, env = {}) {
   if (temOrdem) return null
   for (const [re, nome, dica] of REGRAS) {
     const m = comando.match(re)
+    if (m && nome.startsWith('docker compose') && devCompose(comando)) continue
     if (m) return { nome, dica, trecho: m[0].trim() }
   }
   return null

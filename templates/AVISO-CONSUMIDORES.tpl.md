@@ -2,6 +2,12 @@ Tars v<versão> publicada: https://github.com/HuldLabs/tars/releases/tag/v<vers�
 O repo e a imagem do Tars são públicos: atualizar não precisa de token nem de PAT
 (se esbarrar no limite de taxa do GitHub, o self-update tenta de novo com GH_TOKEN ou `gh auth token`).
 
+Só neste salto (de <versão anterior> para <versão>):
+- <mudança que vale por uma versão e some do caminho depois — ex.: um comando novo que o self-update da
+  versão antiga não conhece, um passo de migração, uma flag que existe só até a dev.N+1>
+- <se não houver nada: "nada: este salto não muda o caminho de atualização">
+Este bloco é sobre o SALTO, não sobre a versão: quem já está em <versão> e lê o aviso depois não repete o passo.
+
 Como atualizar (nunca compile o Tars):
 1. tars self-update
    (Se o seu tars for anterior à dev.23 e não tiver o comando, baixe uma vez à mão:
