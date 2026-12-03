@@ -15,5 +15,10 @@ que mudou; a doutrina `versionamento-de-extracao` torna isso cobravel.
 
 **Parametros** — nenhum.
 
+**Troca de nivel (dev.31)** — `dev.N` -> `dev.N+1` e' do coord. Sair de `-dev`, subir
+patch/minor/major ou pular `N` e' do DONO (`release.md`): o commit precisa de
+`Level-Approved: <AAAA-MM-DD> <onde>` no corpo, e `No-Release` **nao** isenta. `-rc.M` na
+fonte da versao (`.ai/VERSION`) **reprova** sempre: o RC e' tag, a fonte fica em `dev.N`.
+
 **Escape** — `No-Release: <motivo>` no corpo da mensagem (ex.: refactor interno sem efeito
 no consumidor, regeneracao de indice).
