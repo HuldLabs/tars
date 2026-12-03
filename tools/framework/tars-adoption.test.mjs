@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ADOPTION_LOCK, STEPS, proofStatus, prove } from "./tars-adoption.mjs";
 
 const REPO = path.resolve(import.meta.dirname, "../..");
+const VERSION = fs.readFileSync(path.join(REPO, ".ai/VERSION"), "utf8").trim();
 const roots = [];
 afterEach(() => {
   for (const r of roots.splice(0)) fs.rmSync(r, { recursive: true, force: true });
@@ -18,7 +19,7 @@ const write = (dir, rel, text) => {
 };
 const reason = "reason written by the test fixture";
 const TOML = `[tars]
-version = "0.0.1-dev.1"
+version = "${VERSION}"
 agent_gates = ["no-add-all"]
 [gates]
 pre-commit = ["gitleaks"]
@@ -37,7 +38,7 @@ function adoptedRepo() {
   git("init", "-q");
   git("config", "core.hooksPath", ".githooks");
   write(dir, ".ai/tars.toml", TOML);
-  write(dir, ".ai/tars.lock", '{"tars":{"version":"0.0.1-dev.1"}}');
+  write(dir, ".ai/tars.lock", JSON.stringify({ tars: { version: VERSION } }));
   write(dir, ".ai/gates-baseline.json", "{}");
   write(dir, ".ai/memory/INDEX.md", "# index");
   for (const f of ["BACKLOG.md", "HANDOFF.md", "evidence.md"]) write(dir, f, "x");

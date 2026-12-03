@@ -21,8 +21,10 @@ import {
   GIT_HOOKS,
   declaredGitHooks,
   effectiveHooksPath,
+  findTarsSafely,
   hooksPathOf,
   parseToml,
+  readVersion,
 } from './tars-sync.mjs'
 
 /** Le o `.ai/tars.toml` do projeto (vazio se ausente/ilegivel — o roteiro acusa o que falta). */
@@ -108,18 +110,24 @@ export function adopt({ project } = {}) {
 
   // 2. Base do catalogo — o `.ai/base/` e o que o sync copia; sem lock nao ha' versao pinada.
   const temLock = existsSync(join(root, '.ai', 'tars.lock'))
+  const locked = temLock ? JSON.parse(readFileSync(join(root, '.ai', 'tars.lock'), 'utf8')).tars?.version : null
+  const tars = findTarsSafely()
+  const engine = tars && readVersion(tars)
+  const stale = Boolean(locked && engine && locked !== engine) // B5: plain `tars sync` refuses this case
   const temBase = existsSync(join(root, '.ai', 'base')) || temManifesto
   itens.push(
     item(
       'base',
       'base sincronizada do catalogo (.ai/base + .ai/tars.lock)',
-      temManifesto && temBase ? (temLock ? 'ok' : 'aviso') : 'falta',
+      temManifesto && temBase ? (temLock && !stale ? 'ok' : 'aviso') : 'falta',
       !temManifesto
         ? 'depende do manifesto (item anterior)'
-        : temLock
+        : stale
+          ? `lock on ${locked}, engine on ${engine}`
+          : temLock
           ? 'tars.lock presente'
           : 'sem `.ai/tars.lock` — a versao do catalogo nao esta pinada',
-      'tars sync',
+      stale ? 'tars sync --upgrade' : 'tars sync',
     ),
   )
 

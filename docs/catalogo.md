@@ -63,13 +63,13 @@ Gerado por `tars catalog --md`; não edite à mão.
 
 | Item | O que é |
 |---|---|
-| `block-destructive-commands` |  |
-| `block-host-commit` |  |
-| `block-secret-dump` |  |
-| `ensure-memory-link` |  |
-| `precompact-persist-state` |  |
-| `sessionstart-context-digest` |  |
-| `stop-unfinished-work` |  |
+| `block-destructive-commands` | PreToolUse — bloqueia comandos DESTRUTIVOS (volumes Docker, reset/clean). |
+| `block-host-commit` | PreToolUse - barra operacao git de AGENTE fora do container que pode ASSINAR ou abrir SSH. |
+| `block-secret-dump` | PreToolUse — bloqueia comandos que DESPEJAM segredos (sops/age, .env, env, docker). |
+| `ensure-memory-link` | Hook SessionStart e `task ai:setup`. |
+| `precompact-persist-state` | PreCompact (matcher. |
+| `sessionstart-context-digest` | SessionStart (matcher. |
+| `stop-unfinished-work` | Stop — ADAPTADO do Fabber. |
 
 ## governance
 

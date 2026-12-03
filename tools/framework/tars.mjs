@@ -439,11 +439,19 @@ async function handoffCommand(rest, project) {
  * parser so'); a config resolvida e' que vai para o modulo.
  */
 async function secretsCommand(rest, project) {
-  const raiz = resolve(project ?? process.env.TARS_PROJECT ?? process.cwd())
+  const start = resolve(project ?? process.env.TARS_PROJECT ?? process.cwd())
+  const raiz = syncMod.nearestProject(start) ?? start
   const file = join(raiz, '.ai', 'tars.toml')
-  const toml = existsSync(file) ? syncMod.parseToml(readFileSync(file, 'utf8')) : {}
+  const found = existsSync(file)
+  const toml = found ? syncMod.parseToml(readFileSync(file, 'utf8')) : {}
   const tabela = toml.secrets ?? {}
-  const cfg = secretsMod.lerConfig(tabela, { project: raiz, identityBot: toml.identity?.bot })
+  let cfg
+  try {
+    cfg = secretsMod.lerConfig(tabela, { project: raiz, identityBot: toml.identity?.bot })
+  } catch (e) {
+    if (!found) e.message += ` (no .ai/tars.toml in ${start} nor above it, up to the root of the git repo)`
+    throw e
+  }
   const sub = rest[0]
   // Dois donos, um despacho: o ciclo do cofre (refresh/check/rotate/token) fica no modulo
   // original; a manipulacao de segredo, no de operacoes. `exec` e' do segundo porque e' la'

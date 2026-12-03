@@ -57,6 +57,8 @@ export function escolher(releases, version) {
 export async function selfUpdate({ atual, version = null, exe = process.execPath, fetchFn = fetch, env = process.env, log = console.log, nome = assetName() } = {}) {
   // Rodando pelo fonte (`node tars.mjs`), o execPath e' o node: trocar seria sobrescrever o runtime.
   if (/(^|\/)(node|bun)(\.exe)?$/.test(exe)) throw new Error("self-update: so' o binario publicado se atualiza (rodando pelo fonte: git pull).")
+  // mise owns what is under its installs: a swapped binary is undone in silence by the next `mise install` (B6).
+  if (/\/mise\/installs\//.test(exe)) throw new Error(`self-update: ${exe} belongs to mise; change the version there (\`mise use -g <tool>@<version>\`) or install the binary outside mise.`)
   const h = { 'X-GitHub-Api-Version': '2022-11-28' }
   let tk // so' buscado se a anonima falhar; depois disso vale para o resto
   const get = async (url, accept) => {
@@ -94,6 +96,10 @@ export async function selfUpdate({ atual, version = null, exe = process.execPath
   return { mudou: true, versao: alvo }
 }
 
+/** The new binary is in place and its sync failed: say why, not only that (TARS-BUG-6). */
+export const syncFailure = (r) =>
+  `self-update: binary replaced, but \`sync --upgrade\` failed (${r.error?.message ?? (r.signal ? `signal ${r.signal}` : `exit ${r.status}`)}): ${(r.stderr ?? '').trim() || 'no error output'}`
+
 // --- CLI (despacho fino em tars.mjs) ---------------------------------------
 export async function cli(rest, { atual, project = process.cwd() } = {}) {
   const i = rest.indexOf('--version')
@@ -102,7 +108,8 @@ export async function cli(rest, { atual, project = process.cwd() } = {}) {
   if (!r.mudou || rest.includes('--no-sync')) return r
   if (!existsSync(join(project, '.ai', 'tars.toml'))) return r
   // O binario NOVO faz o sync: e' ele quem carrega o catalogo da versao nova.
-  const s = spawnSync(process.execPath, ['sync', '--upgrade'], { cwd: project, stdio: 'inherit' })
-  if (s.status !== 0) throw new Error('self-update: binario trocado, mas o `sync --upgrade` falhou — rode-o e confira.')
+  const s = spawnSync(process.execPath, ['sync', '--upgrade'], { cwd: project, encoding: 'utf8' })
+  process.stdout.write(s.stdout ?? '')
+  if (s.status !== 0) throw new Error(syncFailure(s))
   return r
 }
