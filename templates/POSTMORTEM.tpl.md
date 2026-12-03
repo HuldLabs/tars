@@ -33,4 +33,4 @@
 
 ## Contorno até a correção
 
-<o `contorno` gravado no ledger>
+<o `workaround` gravado no ledger>
