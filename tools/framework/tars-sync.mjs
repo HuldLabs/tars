@@ -41,7 +41,7 @@ import { joinPosix, posix } from './tars-paths.mjs'
 export const HERE = dirname(fileURLToPath(import.meta.url))
 export const AREAS = ['skills', 'rules', 'memory', 'gates', 'guards', 'governance', 'contracts']
 /** Nomes que o manifesto pode declarar em `[gates]` (docs/TARS.md §Modelo). */
-export const HOOKS = ['pre-commit', 'commit-msg', 'pre-push', 'local']
+export const HOOKS = ['pre-commit', 'commit-msg', 'pre-push', 'post-commit', 'local']
 
 // ---------------------------------------------------------------------------
 // Parser TOML minimo: secoes `[x]`, array de tabelas `[[x]]` (as doutrinas do doctor),
@@ -995,7 +995,7 @@ export async function writeWiring(project, manifest) {
 // (`.githooks/` existe ou `core.hooksPath` ja' aponta para la'): o Tars nao troca o
 // `core.hooksPath` de quem nao pediu — wiring silencioso quebrado e' pior que ausente.
 // ---------------------------------------------------------------------------
-export const GIT_HOOKS = ['pre-commit', 'commit-msg', 'pre-push']
+export const GIT_HOOKS = ['pre-commit', 'commit-msg', 'pre-push', 'post-commit']
 export const DEFAULT_HOOKS_PATH = '.githooks'
 
 /** Onde os hooks do git moram: `core.hooksPath` do consumidor, ou `null` se ele nao declarou. */
