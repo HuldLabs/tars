@@ -1,14 +1,14 @@
-// Gate de COLOCACAO DE ARQUIVO (B1.1 e B1.2 do plano de release de 14/10).
+// FILE PLACEMENT gate (B1.1 and B1.2 of the 14/10 release plan).
 //
-// Uso: node gate.mjs [--matriz <arquivo.toml>] [--app <raiz do app>] [--arquivos <a,b>]
+// Usage: node gate.mjs [--matriz <file.toml>] [--app <app root>] [--arquivos <a,b>]
 //
-// Julga o STAGED por padrao (o pre-commit); `--arquivos` julga uma lista explicita (o teste
-// usa isso, e o consumidor pode chamar da CI). A REGRA mora em `regra.mjs` — este arquivo so'
-// le' o disco, resolve a matriz e traduz o veredito em exit code.
+// Judges the STAGED by default (pre-commit); `--arquivos` judges an explicit list (the test
+// uses this, and the consumer can call it from CI). The RULE lives in `regra.mjs` — this file only
+// reads the disk, resolves the matrix and translates the verdict into an exit code.
 //
-// Parametros (`[gates.params.colocacao-arquivo]` do `.ai/tars.toml`):
-//   matriz = caminho da matriz de colocacao (RELATIVO ao projeto). Sem ela o gate NAO julga.
-//   app    = raiz do app (default 'apps/') — a fronteira do B1.2.
+// Parameters (`[gates.params.colocacao-arquivo]` of `.ai/tars.toml`):
+//   matriz = placement matrix path (RELATIVE to the project). Without it the gate does NOT judge.
+//   app    = app root (default 'apps/') — the B1.2 boundary.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -33,7 +33,7 @@ const falha = (msg) => {
   process.exit(1);
 };
 
-// --- fail-closed: o que impede o JULGAMENTO reprova, nunca passa calado ---------------
+// --- fail-closed: what prevents JUDGING fails, never passes silently ---------------
 if (!matrizRel) {
   falha(
     "gate colocacao-arquivo: NAO julguei — nenhuma matriz declarada. " +
@@ -56,7 +56,7 @@ if (!familias.length) {
   );
 }
 
-// --- alvo: o staged (pre-commit) ou a lista explicita ----------------------------------
+// --- target: the staged (pre-commit) or the explicit list ----------------------------------
 let arquivos;
 if (arquivosFlag !== undefined) {
   arquivos = arquivosFlag
@@ -74,7 +74,7 @@ if (arquivosFlag !== undefined) {
   arquivos = r.stdout
     .split("\0")
     .filter(Boolean)
-    // Arquivo deletado/symlink-p-diretorio nao tem LOCAL a conferir.
+    // A deleted file/symlink-to-directory has no LOCATION to check.
     .filter((f) => {
       try {
         return fs.statSync(path.join(project, f)).isFile();

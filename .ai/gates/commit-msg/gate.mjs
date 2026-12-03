@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// gate commit-msg — valida a MENSAGEM do commit (INV-GIT-2 + INV-LESSON-1).
+// gate commit-msg — validates the commit MESSAGE (INV-GIT-2 + INV-LESSON-1).
 //
-// Contrato do motor (tars-hooks.mjs): recebe o argumento do hook em argv (o caminho do
-// arquivo da mensagem, no commit-msg) e o projeto em TARS_PROJECT. exit != 0 = o commit
-// nao passa. A regra em si (tipos, emoji, 72 chars, trailers) NAO mora aqui: este arquivo
-// so' chama `validate-commit.mjs`, que e' a fonte unica — duplicar o regex seria o defeito
-// que a R3 proibe.
+// Engine contract (tars-hooks.mjs): receives the hook argument in argv (the message
+// file path, in commit-msg) and the project in TARS_PROJECT. exit != 0 = the commit
+// does not pass. The rule itself (types, emoji, 72 chars, trailers) does NOT live here: this file
+// only calls `validate-commit.mjs`, which is the single source — duplicating the regex would be the defect
+// that R3 forbids.
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -14,8 +14,8 @@ import { fileURLToPath } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
 const project = process.env.TARS_PROJECT ?? process.cwd()
 
-// O validador viaja junto do gate (item de catalogo = pasta). O caminho do projeto e' a
-// saida de emergencia para quem ja' tem a camada do segtools no lugar.
+// The validator travels with the gate (catalog item = folder). The project path is the
+// emergency exit for whoever already has the segtools layer in place.
 const validator =
   [join(here, 'validate-commit.mjs'), join(project, 'tools', 'framework', 'githooks', 'validate-commit.mjs')].find((p) =>
     existsSync(p),
