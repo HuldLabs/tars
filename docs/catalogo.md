@@ -18,6 +18,7 @@ Gerado por `tars catalog --md`; não edite à mão.
 | `no-add-all` | nenhum `git add` amplo (`-A`, `--all`, `-u`, `.`), nenhum `git add -f` e nenhum |
 | `no-foreign-runtime` | o `.ai/` que o consumidor COPIA nao pode exigir runtime que ele nao usa. Le' os |
 | `prod-guard` | nenhum comando que MUDA estado em producao sem a ORDEM DIRETA DO DONO, |
+| `read-router` | **O que cobra:** editar um arquivo de uma área exige ter **lido inteiros**, neste contexto, os documentos da área, e |
 | `release-guard` | um commit que toca o MOTOR do Tars (`tools/framework/tars-*.mjs`, |
 | `source-doc` | **O que cobra**: o contrato mínimo de **código como documentação** no que vai ser commitado. Lê os arquivos |
 

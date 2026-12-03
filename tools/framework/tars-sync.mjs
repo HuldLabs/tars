@@ -881,12 +881,15 @@ export function alheios(entries = []) {
     .map((h) => ({ matcher: e.matcher, command: h.command }))))
 }
 
-/** A ponta `PreToolUse` dos gates de `agent_gates` (BUG-11): `.ai/base/gates/<nome>/<nome>.sh`. */
+/** `PreToolUse` end of the `agent_gates` (BUG-11). The gate script declares its tools: `matcher: X)`; default is Bash. */
 export function agentGateHooks(project, manifest) {
-  const cmds = (manifest.agentGates ?? [])
-    .filter((g) => project && existsSync(join(project, '.ai', 'base', 'gates', g, `${g}.sh`)))
-    .map((g) => ({ type: 'command', command: `bash "$CLAUDE_PROJECT_DIR/.ai/base/gates/${g}/${g}.sh"` }))
-  return cmds.length ? [{ matcher: 'Bash', hooks: cmds }] : []
+  const entries = (manifest.agentGates ?? []).flatMap((g) => {
+    const file = project && join(project, '.ai', 'base', 'gates', g, `${g}.sh`)
+    if (!file || !existsSync(file)) return []
+    const matcher = /^# .*\(matcher: ([^)]+)\)/m.exec(readFileSync(file, 'utf8'))?.[1] ?? 'Bash'
+    return [{ matcher, command: `bash "$CLAUDE_PROJECT_DIR/.ai/base/gates/${g}/${g}.sh"` }]
+  })
+  return byMatcher(entries)
 }
 
 export function claudeSettings(manifest, project = null, atual = null) {
