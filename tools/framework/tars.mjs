@@ -38,6 +38,9 @@ import * as handoffMod from './tars-handoff.mjs'
 import * as upgradeMod from './tars-upgrade.mjs'
 // `tars release-notes` (dev.20): as notas da Release geradas do CHANGELOG + artefatos.
 import * as releaseNotesMod from './tars-release-notes.mjs'
+// `tars release prepare` (dev.31): imprime o corpo do PR final da versao (template + secao do
+// topo do CHANGELOG). So' imprime; o dono mora no modulo proprio (R3).
+import * as releasePrepareMod from './tars-release-prepare.mjs'
 // `tars self-update` (dev.23): baixa a Release, confere o sha256, troca o binario e roda o sync.
 import * as selfUpdateMod from './tars-self-update.mjs'
 // `tars gates baseline` (item B3.3 do eixo de gates): a linha de base da adocao — a divida
@@ -599,6 +602,10 @@ const COMMANDS = {
   handoff: handoffCommand,
   'upgrade-notes': upgradeCommand,
   'release-notes': (rest) => releaseNotesMod.cli(rest),
+  release: (rest, project) => {
+    if (rest[0] !== 'prepare') throw new Error('uso: tars release prepare [--project <dir>] [--tars <dir>]')
+    return releasePrepareMod.cli(rest.slice(1), { cwd: project })
+  },
   'self-update': (rest, project) =>
     selfUpdateMod.cli(rest, { atual: syncMod.readVersion(resolve(tarsHome() ?? syncMod.findTars())), project }),
   git: gitCommand,
