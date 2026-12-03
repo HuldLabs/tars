@@ -250,10 +250,10 @@ export function adopt({ project } = {}) {
   const semRt = ['container', 'user', 'path'].filter((k) => !rt[k])
   itens.push(item('runtime', '[runtime] (onde o agente opera este repo)', semRt.length ? 'aviso' : 'ok', semRt.length ? `faltam: ${semRt.join(', ')}` : `${rt.user}@${rt.container}:${rt.path}`, 'declarar [runtime] container, user e path no .ai/tars.toml'))
 
-  // A warning is a decision only when its reason is written (`adopt/<id>` in catalogo-decisoes.json).
+  // A warning is a decision only when its reason is written (`adopt/<id>` in catalog-decisions.json).
   const decisoes = lerDecisoes(root)
   for (const i of itens) {
-    const porque = String(decisoes[`adopt/${i.id}`]?.porque ?? '').trim()
+    const porque = String(decisoes[`adopt/${i.id}`]?.because ?? '').trim()
     if (i.estado === 'aviso' && porque.length >= 20) Object.assign(i, { decidido: true, detalhe: `${i.detalhe} · decidido: ${porque}` })
   }
   const semMotivo = itens.filter((i) => i.estado === 'aviso' && !i.decidido)
@@ -271,7 +271,7 @@ export function format({ project, itens, falta, aviso, semMotivo = [] }, log = c
     if (i.detalhe) log(`       ${i.detalhe}`)
     if (i.estado !== 'ok') log(`       -> ${i.comando}`)
   }
-  if (semMotivo.length) log(`\n${semMotivo.length} aviso(s) sem motivo escrito (${semMotivo.map((i) => i.id).join(', ')}): corrija, ou registre "adopt/<id>": { "porque": "..." } em .ai/catalogo-decisoes.json.`)
+  if (semMotivo.length) log(`\n${semMotivo.length} aviso(s) sem motivo escrito (${semMotivo.map((i) => i.id).join(', ')}): corrija, ou registre "adopt/<id>": { "porque": "..." } em .ai/catalog-decisions.json.`)
   log(
     falta.length
       ? `\n${falta.length} item(ns) FALTANDO (${falta.map((i) => i.id).join(', ')}); ${aviso.length} aviso(s). Nada foi alterado — rode os comandos acima.`

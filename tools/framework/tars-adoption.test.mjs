@@ -49,10 +49,10 @@ function adoptedRepo() {
   fs.cpSync(path.join(REPO, ".ai/gates/no-add-all"), path.join(dir, ".ai/base/gates/no-add-all"), { recursive: true });
   for (const f of fs.readdirSync(path.join(REPO, ".ai/gates")).filter((n) => n.startsWith("lib-") && n.endsWith(".mjs")))
     fs.copyFileSync(path.join(REPO, ".ai/gates", f), path.join(dir, ".ai/base/gates", f));
-  const d = { porque: reason, evidencia: "evidence.md" };
+  const d = { because: reason, evidence: "evidence.md" };
   const decisions = { "adopt/own-rules": d, "adopt/placement": d, "adopt/identity": d };
-  for (const id of ["secrets", "doutrinas", "gates-locais", "hooks"]) decisions[`adopt/${id}`] = { porque: reason };
-  write(dir, ".ai/catalogo-decisoes.json", JSON.stringify(decisions));
+  for (const id of ["secrets", "doutrinas", "gates-locais", "hooks"]) decisions[`adopt/${id}`] = { because: reason };
+  write(dir, ".ai/catalog-decisions.json", JSON.stringify(decisions));
   return dir;
 }
 /** Every tars command succeeds, except the bad commit message, which must be refused. */
@@ -114,7 +114,7 @@ describe("adoption lock", () => {
 
   it("a decision without reason or evidence fails", () => {
     const dir = adoptedRepo();
-    write(dir, ".ai/catalogo-decisoes.json", JSON.stringify({ "adopt/own-rules": { porque: "ok" } }));
+    write(dir, ".ai/catalog-decisions.json", JSON.stringify({ "adopt/own-rules": { because: "ok" } }));
     expect(go(dir).missing).toEqual(expect.arrayContaining(["own-rules", "placement", "identity", "vault"]));
   });
 
@@ -128,7 +128,7 @@ describe("adoption lock", () => {
   });
 
   const defer = (dir, extra) => {
-    const f = path.join(dir, ".ai/catalogo-decisoes.json");
+    const f = path.join(dir, ".ai/catalog-decisions.json");
     fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, "utf8")), ...extra }));
   };
 

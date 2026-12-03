@@ -139,6 +139,7 @@ const USAGE = [
   '                             memoria, doutrinas) e acusa hook manual fora do Tars.',
   '                             SO` LEITURA: diagnostica, nao altera (exit != 0 se falta algo).',
   '  catalog [--json|--md]      o catalogo x este repo: adotado, recusado ou pendente',
+  '    --migrate                renames the old decisions file and its Portuguese keys',
   '    --refuse <area/item> --because <motivo>  grava a recusa com o hash da ficha lida',
   '  hooks <hook> [args...]     roda os gates do hook (pre-commit|commit-msg|pre-push|local)',
   '  promote --area <> --item   sobe um item comprovado do projeto para o catalogo',
@@ -560,6 +561,7 @@ function versionCommand() {
 async function catalogCommand(rest, project) {
   const tars = resolve(tarsHome() ?? syncMod.findTars())
   const itens = catalogMod.listar(tars)
+  if (rest.includes('--migrate')) return console.log(`${catalogMod.migrateDecisions(resolve(argValue(rest, '--project') ?? project ?? process.cwd()))} decision(s) in .ai/catalog-decisions.json`)
   if (rest.includes('--md')) return console.log(catalogMod.markdown(itens))
   const raiz = resolve(argValue(rest, '--project') ?? project ?? process.cwd())
   const recusado = argValue(rest, '--refuse')
