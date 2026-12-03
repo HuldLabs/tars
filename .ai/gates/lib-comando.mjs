@@ -1,25 +1,44 @@
-// O comando sem o que comprovadamente e' TEXTO: corpo de heredoc e o argumento entre aspas de
-// -m/--message/echo/printf. As aspas que sobram sao do comando e viram espaco, para
-// `bash -c "git add -A"` seguir julgado. Par JS do `so_comando` de `.ai/guards/lib-json.sh`:
-// mesma regra, mesmos casos de teste (Endurance, 01/11).
-export function soComando(cmd) {
-  const linhas = []
-  let fim = null
-  for (const l of String(cmd ?? '').split('\n')) {
-    if (fim !== null) {
-      if (l === fim) fim = null
+// The command without what is provably TEXT: heredoc bodies and the quoted arguments of -m/--message, echo, printf, grep
+// and rg. A body stays when something runs it (shell, interpreter, ssh, or a substitution under an unquoted delimiter),
+// and double quotes with a substitution stay too. Quotes left over belong to the command and become spaces, so
+// `bash -c "git add -A"` is judged. JS twin of `.ai/guards/lib-json.sh`: same rules, same cases (Endurance, 01/11).
+const RUNS = /(?:^|[\s;&|/(])(?:(?:ba|z|da|k)?sh|ssh|python[\d.]*|node|nodejs|bun|deno|perl|ruby|php|psql|mysql|source|eval|xargs)(?=[\s;&|)]|$)/
+
+export function stripHeredoc(cmd) {
+  const out = []
+  let open = null
+  for (const line of String(cmd ?? '').split('\n')) {
+    if (open) {
+      if ((open.dash ? line.replace(/^\t+/, '') : line) === open.end) open = null
+      else if (open.keep || (!open.quoted && /\$\(|`/.test(line))) out.push(line)
       continue
     }
-    const h = /<<-?\s*["']?([A-Za-z_]\w*)["']?/.exec(l)
-    if (h) fim = h[1]
-    linhas.push(l)
+    const h = /(?:^|[^<])<<(-?)\s*(["']?)([A-Za-z_]\w*)["']?/.exec(line)
+    if (h) open = { end: h[3], dash: Boolean(h[1]), quoted: Boolean(h[2]), keep: RUNS.test(line) }
+    out.push(line)
   }
-  let s = linhas.join('\n').replace(/((?:^|\s)(?:-m|--message)\s+)("[^"]*"|'[^']*')/g, '$1_')
-  // echo/printf so' imprimem: todo argumento citado do segmento e' texto. Canalizado para um
-  // shell, o texto vira comando e segue julgado (Endurance, 01/11: `printf '%s' 'git add -A'`).
+  return out.join('\n')
+}
+
+export function soComando(cmd) {
+  let s = stripHeredoc(cmd).replace(/((?:^|\s)(?:-m|--message)\s+)("[^"$`]*"|'[^']*')/g, '$1_')
+  // Piped into a shell, what was printed becomes a command (Endurance, 01/11: `printf '%s' 'git add -A'`).
   if (!/\|\s*(?:ba|z|da)?sh\b/.test(s)) {
-    // O segmento vai ate' o separador FORA de aspas: `;` citado nao o encerra (Endurance, 01/11).
-    s = s.replace(/(?:^|[\s;&|])(?:echo|printf)\b(?:"[^"]*"|'[^']*'|[^;&|\n"'])*/g, (seg) => seg.replace(/"[^"]*"|'[^']*'/g, '_'))
+    // The segment ends at a separator OUTSIDE quotes: a quoted `;` does not end it (Endurance, 01/11).
+    s = s.replace(/(?:^|[\s;&|])(?:echo|printf|grep|rg)\b(?:"[^"]*"|'[^']*'|[^;&|\n"'])*/g, (seg) => seg.replace(/"[^"$`]*"|'[^']*'/g, '_'))
   }
   return s.replace(/["']/g, ' ')
+}
+
+const COMPOSE = /docker(?:\s+compose|-compose)(?:\s+\S+)*\s+(?:up|down|restart|rm|stop|kill)(?=\s|$)/i
+
+/** EVERY compose that changes state in the command is local dev (twin of `dev_compose`). */
+export function devCompose(cmd) {
+  if (/(?:^|[\s;&|])(?:ssh|docker_host=|docker_context=|compose_file=)|--context|\s-h\s|--host/i.test(cmd)) return false
+  const changes = cmd.split(/[;&|\n]/).filter((s) => COMPOSE.test(s))
+  return changes.length > 0 && changes.every((s) => {
+    const files = [...s.matchAll(/(?:^|\s)(?:-f|--file)[=\s]+(\S+)/g)].map((m) => m[1])
+    if (!files.length) return /(?:^|\s)(?:-p|--project-name)[=\s]+[a-z0-9_-]*-dev(?=\s|$)/.test(s)
+    return files.every((f) => !f.includes('..') && /(?:^|\/)deploy\/dev\/|\.dev\.ya?ml$/.test(f))
+  })
 }

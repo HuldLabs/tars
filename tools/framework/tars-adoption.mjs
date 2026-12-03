@@ -27,7 +27,7 @@ import { jsRuntime } from './tars-runtime.mjs'
 export const ADOPTION_LOCK = '.ai/adoption.lock'
 const TOML = '.ai/tars.toml'
 const LOCK = '.ai/tars.lock'
-const DECISIONS = '.ai/catalogo-decisoes.json'
+const DECISIONS = '.ai/catalog-decisions.json'
 const MIN_REASON = 20
 const MAX_DEFER_DAYS = 30
 const DAY = 86_400_000
@@ -69,11 +69,11 @@ function gateRejects(c, gate, args, input) {
 /** A decision about the repo: a reason and an evidence file that exists (bound by hash in the lock). */
 function decided(c, id) {
   const d = c.decisions[`adopt/${id}`]
-  if (String(d?.porque ?? '').trim().length < MIN_REASON) return fail(`missing "adopt/${id}" with \`porque\` in ${DECISIONS}`)
-  if (!d.evidencia || !existsSync(join(c.root, d.evidencia))) return fail(`"adopt/${id}" without \`evidencia\` (a file of the repo)`)
-  return pass(`${d.porque} (${d.evidencia})`)
+  if (String(d?.because ?? '').trim().length < MIN_REASON) return fail(`missing "adopt/${id}" with \`because\` in ${DECISIONS}`)
+  if (!d.evidence || !existsSync(join(c.root, d.evidence))) return fail(`"adopt/${id}" without \`evidence\` (a file of the repo)`)
+  return pass(`${d.because} (${d.evidence})`)
 }
-const evidenceOf = (c, id) => c.decisions[`adopt/${id}`]?.evidencia
+const evidenceOf = (c, id) => c.decisions[`adopt/${id}`]?.evidence
 
 /** The commit-msg hook of this repo must refuse a message outside the standard. */
 function hooksReject(c) {
