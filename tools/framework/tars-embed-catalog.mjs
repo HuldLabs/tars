@@ -1,18 +1,18 @@
 #!/usr/bin/env node
-// Gera `tars-embedded.mjs` — o CATALOGO embutido no binario (`bun build --compile`).
+// Generates `tars-embedded.mjs` — the CATALOG embedded in the binary (`bun build --compile`).
 //
-// PORQUE EXISTE (fatia 2a, item 2 — "binario sem checkout"): o `dist/tars` e publicado
-// como asset da release e como imagem OCI `FROM scratch` com SO' `/tars`. Nesse ambiente
-// NAO ha' repo do Tars nem `TARS_HOME`: `findTars()` (que sobe do binario ate' achar
-// `.ai/VERSION`) nao acha nada e `--version`/`doctor`/`sync --check` morriam com "nao achei
-// a raiz do Tars". A saida e' EMBUTIR o catalogo no binario em tempo de build: o runtime o
-// MATERIALIZA num diretorio de cache e passa a usa-lo como `TARS_HOME`.
+// WHY IT EXISTS (slice 2a, item 2 — "binary without checkout"): `dist/tars` is published
+// as a release asset and as an OCI image `FROM scratch` with ONLY `/tars`. In that environment
+// there is NO Tars repo nor `TARS_HOME`: `findTars()` (which climbs from the binary until it finds
+// `.ai/VERSION`) finds nothing and `--version`/`doctor`/`sync --check` died with "nao achei
+// a raiz do Tars". The way out is to EMBED the catalog in the binary at build time: the runtime
+// MATERIALIZES it into a cache directory and starts using it as `TARS_HOME`.
 //
-// R3 (um lugar so'): o catalogo e' lido de `.ai/` + `templates/` — a MESMA fonte que o
-// `sync` copia. Nada e' mantido em paralelo; este gerador so' SERIALIZA o que ja' existe.
+// R3 (a single place): the catalog is read from `.ai/` + `templates/` — the SAME source that
+// `sync` copies. Nothing is kept in parallel; this generator only SERIALIZES what already exists.
 //
-// Uso:  node tools/framework/tars-embed-catalog.mjs [--tars <dir>] [--out <arquivo>]
-//       (rodado por `task build:embed` / pelo workflow antes do `bun build --compile`)
+// Usage:  node tools/framework/tars-embed-catalog.mjs [--tars <dir>] [--out <arquivo>]
+//       (run by `task build:embed` / by the workflow before `bun build --compile`)
 import { readdirSync, readFileSync, statSync, writeFileSync, existsSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -23,14 +23,14 @@ const arg = (nome, def) => {
   return i === -1 ? def : process.argv[i + 1]
 }
 
-/** Areas do catalogo que o binario precisa para `sync`/`doctor`/`hooks`. Tudo, menos lixo.
- *  O `CHANGELOG.md` e' area tambem: sem ele o `tars upgrade-notes` do binario publicado
- *  falhava com "CHANGELOG.md ausente no catalogo" (Kipp, 14/10). */
+/** Catalog areas the binary needs for `sync`/`doctor`/`hooks`. Everything, minus junk.
+ *  `CHANGELOG.md` is an area too: without it the published binary's `tars upgrade-notes`
+ *  failed with "CHANGELOG.md ausente no catalogo" (Kipp, 14/10). */
 const AREAS = ['.ai', 'templates', 'CHANGELOG.md']
-/** Nunca embutir: cache, lock e saida de build (nao sao asset; alguns sao do ambiente). */
+/** Never embed: cache, lock and build output (they are not assets; some belong to the environment). */
 const EXCLUI = [/^\.ai\/memory\/operational-memory\.jsonl$/, /\.sops$/, /(^|\/)\.DS_Store$/, /(^|\/)\.cache\//, /(^|\/)__pycache__\//]
 
-/** Varre uma arvore devolvendo `caminho/relativo -> conteudo`, sempre com `/` (tars-paths). */
+/** Scans a tree returning `relative/path -> content`, always with `/` (tars-paths). */
 function varrer(raiz, base = raiz, out = {}) {
   for (const nome of readdirSync(join(raiz)).sort()) {
     const abs = join(raiz, nome)
@@ -51,7 +51,7 @@ export function gerar({ tars, out }) {
       if (st.isDirectory()) varrer(join(tars, area), tars, arquivos)
       else if (st.isFile()) arquivos[area] = readFileSync(join(tars, area), 'utf8')
     } catch {
-      /* area ausente: segue (o catalogo pode nao ter `templates/`) */
+      /* area absent: continue (the catalog may not have `templates/`) */
     }
   }
   const version = readVersion(tars)

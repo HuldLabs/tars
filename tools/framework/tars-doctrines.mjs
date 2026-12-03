@@ -1,49 +1,49 @@
 #!/usr/bin/env node
-// `tars doctor` — a DOUTRINA como DADO: cada regra que a gente diz seguir declara a FONTE
-// onde esta' escrita, o GATE que a aplica e a PROVA que a falsifica (docs/TARS.md; relatorio
-// do doctor §3). Sem isso o par doutrina->gate so' existe na cabeca de quem escreveu o hook.
+// `tars doctor` — DOCTRINE as DATA: each rule we say we follow declares the SOURCE
+// where it is written, the GATE that applies it and the PROOF that falsifies it (docs/TARS.md; doctor
+// report §3). Without that, the doctrine->gate pair exists only in the head of whoever wrote the hook.
 //
-// A ideia que este modulo embute (fabber `architectural-premises.md:29`, "uma regra de
-// arquitetura que nao e' teste e' uma sugestao"): doutrina cujo `prova` PASSA nao esta' sendo
-// aplicada — e' PHANTOM. O doctor nao inventa gate nenhum: ele declara o par e aponta o orfao.
+// The idea this module embeds (fabber `architectural-premises.md:29`, "an architecture rule
+// that is not a test is a suggestion"): a doctrine whose `prova` PASSES is not being
+// applied — it is PHANTOM. The doctor invents no gate: it declares the pair and points out the orphan.
 //
-// Le DUAS fontes, na mesma forma: o catalogo (`.ai/doctrines.toml`) e o projeto
-// (`.ai/tars.toml`, secao [[doctrine]], que vence pelo `id`). Os caminhos de `fonte`/`gate`/
-// `prova` sao resolvidos na raiz do CATALOGO (o catalogo descreve a si mesmo; o consumidor
-// declara so' o que e' dele, com caminho proprio). Fonte que mora em repo IRMAO usa
-// `<repo>:<relativo>` (ex.: `huldlabs:adr/0002-…`), resolvido pela raiz dos vizinhos.
+// Reads TWO sources, in the same shape: the catalog (`.ai/doctrines.toml`) and the project
+// (`.ai/tars.toml`, [[doctrine]] section, which wins by `id`). The `fonte`/`gate`/
+// `prova` paths are resolved at the CATALOG root (the catalog describes itself; the consumer
+// declares only what is its own, with its own path). A source that lives in a SIBLING repo uses
+// `<repo>:<relative>` (e.g.: `huldlabs:adr/0002-…`), resolved from the neighbors root.
 //
-// Uso (dentro do projeto consumidor):
+// Usage (inside the consumer project):
 //   node <tars>/tools/framework/tars-doctrines.mjs [--tars <dir>] [--project <dir>] [--json]
 //
-// Saida: uma linha por doutrina, `STATUS id  fonte  gate`, e exit != 0 quando ha PHANTOM ou
-// DRIFT (`--ci` e' o mesmo exit, explicito para o leitor do pipeline). SEM GATE e' aviso:
-// doutrina orfa declarada e' divida nomeada, nao esquecimento — nao derruba o build.
+// Output: one line per doctrine, `STATUS id  fonte  gate`, and exit != 0 when there is PHANTOM or
+// DRIFT (`--ci` is the same exit, explicit for the pipeline reader). SEM GATE is a warning:
+// a declared orphan doctrine is named debt, not forgetfulness — it does not break the build.
 import { existsSync, readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { findTars, parseToml, NONINTERACTIVE_ENV, effectiveHooksPath, usesGitHooks, GIT_HOOKS, hookVivo } from './tars-sync.mjs'
-// TARS-REC-1: a classe que repetiu no ledger e' cobrada pelo doctor (a camada "acusa o estado
-// errado" da doutrina incidente-vira-prevencao). A CONTAGEM mora no ai-memory — aqui so' se le'.
+// TARS-REC-1: the class that repeated in the ledger is enforced by the doctor (the "flags the wrong
+// state" layer of the incident-vira-prevencao doctrine). The COUNT lives in ai-memory — here it is only read.
 import { classesRecorrentes, readJsonl } from './ai-memory.mjs'
 import { releaseHealth } from './tars-release-health.mjs'
-// S3 (dev.9): o doctor de SEGREDOS mora no modulo dono (`tars-secrets.mjs`) — aqui so' se
-// anexa o que ele julga quando o projeto declara `[secrets]`/`[identity]` (R3).
+// S3 (dev.9): the SECRETS doctor lives in the owner module (`tars-secrets.mjs`) — here only
+// what it judges is attached when the project declares `[secrets]`/`[identity]` (R3).
 import { doctorDoProjeto } from './tars-secrets.mjs'
-// B3.3: o doctor mostra o TAMANHO DA DIVIDA da linha de base (quantas violacoes adotadas o
-// projeto carrega). A leitura mora no modulo dono da base (R3); aqui so' a linha do relatorio.
+// B3.3: the doctor shows the SIZE OF THE DEBT of the baseline (how many adopted violations the
+// project carries). The reading lives in the baseline owner module (R3); here only the report line.
 import { divida as dividaBaseline } from './tars-gates-baseline.mjs'
 
 export const HERE = dirname(fileURLToPath(import.meta.url))
 
-/** Onde cada doutrina RODA. E' o unico eixo que muda entre projetos (docs/TARS.md §Modelo). */
+/** Where each doctrine RUNS. It is the only axis that changes between projects (docs/TARS.md §Modelo). */
 export const WHERE = ['pre-commit', 'commit-msg', 'pre-push', 'post-commit', 'session-start', 'ci']
 
-/** `id` e' `<tema>/<slug>`: o tema agrupa, o slug nomeia. E' a chave de dedup catalogo x projeto. */
+/** `id` is `<theme>/<slug>`: the theme groups, the slug names. It is the dedup key catalog x project. */
 const ID_RE = /^[a-z][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/
 
-/** Doutrina sem `gate` declarado nao e' esquecimento tolerado: e' divida que precisa de motivo. */
+/** A doctrine without a declared `gate` is not tolerated forgetfulness: it is debt that needs a reason. */
 function validate(d, escopo) {
   const onde = escopo === 'catalogo' ? '.ai/doctrines.toml' : '.ai/tars.toml [[doctrine]]'
   const bad = (msg) => { throw new Error(`${onde}: doutrina '${d.id ?? '?'}' ${msg}`) }
@@ -66,7 +66,7 @@ function validate(d, escopo) {
   }
 }
 
-/** Le a secao `[[doctrine]]` de um TOML ja' parseado (o array de tabelas vira `notas`). */
+/** Reads the `[[doctrine]]` section of an already parsed TOML (the array of tables becomes `notas`). */
 const doctrinesOf = (cfg) => (Array.isArray(cfg.doctrine) ? cfg.doctrine : [])
 
 function readToml(file) {
@@ -75,9 +75,9 @@ function readToml(file) {
 }
 
 /**
- * Resolve as doutrinas do catalogo + as do projeto. O projeto VENCE pelo `id` (a mesma regra
- * do conflito de memoria: docs/TARS.md §Memoria em duas camadas) — o que o projeto nao
- * redeclara herda do catalogo.
+ * Resolves the catalog doctrines + the project's. The project WINS by `id` (the same rule
+ * as the memory conflict: docs/TARS.md §Memoria em duas camadas) — what the project does not
+ * redeclare inherits from the catalog.
  */
 export function loadDoctrines({ tars, project }) {
   const catalogo = doctrinesOf(readToml(join(tars, '.ai', 'doctrines.toml')) ?? {})
@@ -90,12 +90,12 @@ export function loadDoctrines({ tars, project }) {
 }
 
 /**
- * `arquivo:linha` ou `arquivo:120-140`; sem linha, o arquivo inteiro. Dois prefixos de
- * repositorio: `segtools:` marca doutrina que so' o PROJETO consumidor tem (a fonte e'
- * conferida la'); `<repo>:` (ex.: `huldlabs:adr/0002-…`) marca arquivo que mora na raiz de um
- * repo IRMAO — o catalogo descreve o par sem cravar caminho ABSOLUTO, que so' existe numa
- * maquina. Os dois saem `externo` (nem a fonte nem a prova rodam aqui), mas o modo muda o que
- * o doctor DIZ quando o repo nao esta' montado.
+ * `arquivo:linha` or `arquivo:120-140`; without a line, the whole file. Two repository
+ * prefixes: `segtools:` marks a doctrine that only the consumer PROJECT has (the source is
+ * checked there); `<repo>:` (e.g.: `huldlabs:adr/0002-…`) marks a file that lives at the root of a
+ * SIBLING repo — the catalog describes the pair without pinning an ABSOLUTE path, which exists on only one
+ * machine. Both come out `externo` (neither the source nor the proof runs here), but the mode changes what
+ * the doctor SAYS when the repo is not mounted.
  */
 export function parseRef(ref) {
   const doProjeto = ref.startsWith('segtools:')
@@ -106,16 +106,16 @@ export function parseRef(ref) {
   return { ...base, externo: doProjeto || irmao !== null, doProjeto, repo: irmao }
 }
 
-/** A raiz dos repos VIZINHOS e' o PAI do catalogo (mesma base do `tars curation`, que usa
- * `join(tars, '..')`). Num worktree (`.worktrees/<slot>`), o pai e' o pai do REPO — os irmaos
- * nao moram dentro do repo. */
+/** The root of the NEIGHBOR repos is the PARENT of the catalog (same base as `tars curation`, which uses
+ * `join(tars, '..')`). In a worktree (`.worktrees/<slot>`), the parent is the PARENT of the REPO — the siblings
+ * do not live inside the repo. */
 export function siblingRoot(tars) {
   const base = resolve(tars)
   const repo = /^(.*)\/\.worktrees\/[^/]+$/.exec(base)?.[1] ?? base
   return resolve(repo, '..')
 }
 
-/** `true` quando o arquivo existe e o range de linhas ainda cabe nele (senao: DRIFT). */
+/** `true` when the file exists and the line range still fits in it (otherwise: DRIFT). */
 function fonteOk(base, ref) {
   const { arquivo, linha, fim } = parseRef(ref)
   const full = isAbsolute(arquivo) ? arquivo : join(base, arquivo)
@@ -127,10 +127,10 @@ function fonteOk(base, ref) {
 }
 
 /**
- * A doutrina de OUTRO repo (irmao): o texto EXISTE fora do catalogo, entao a checagem muda de
- * "arquivo:linha cabem no arquivo?" para "o repo esta' montado e o nao-vazio do texto segue
- * la'?". Repo ausente = FALHA ALTA e nomeada (`REPO AUSENTE … — clone-o ao lado`), nunca
- * silencio: doutrina que nao da' para conferir nao pode passar por conferida (R4).
+ * The doctrine of ANOTHER repo (sibling): the text EXISTS outside the catalog, so the check moves from
+ * "do arquivo:linha fit in the file?" to "is the repo mounted and does the non-empty of the text still hold
+ * there?". Repo absent = HIGH, named FAILURE (`REPO AUSENTE … — clone-o ao lado`), never
+ * silence: a doctrine that cannot be checked cannot pass as checked (R4).
  */
 export function fonteIrmaOk(tars, ref, { exists = existsSync, read = (f) => readFileSync(f, 'utf8') } = {}) {
   const { repo, arquivo, linha, fim } = parseRef(ref)
@@ -153,7 +153,7 @@ export function fonteIrmaOk(tars, ref, { exists = existsSync, read = (f) => read
   return { ok: true, status: 'OK', porque: `${repo}:${arquivo}${linha ? `:${linha}` : ''} (repo irmao montado)` }
 }
 
-/** Roda a `prova` (shell, na raiz do catalogo). Timeout curto: o doctor inteiro e' < 5 s. */
+/** Runs the `prova` (shell, at the catalog root). Short timeout: the whole doctor is < 5 s. */
 function rodaProva(prova, base) {
   const r = spawnSync(prova, { shell: true, cwd: base, encoding: 'utf8', timeout: 20_000 })
   if (r.error) return { rc: 127, out: r.error.message }
@@ -161,24 +161,24 @@ function rodaProva(prova, base) {
 }
 
 /**
- * Classifica uma doutrina:
- *   OK        — a prova REPROVA (exit != 0): a doutrina e' cobrada de verdade
- *   PHANTOM   — nao ha gate, ou a prova PASSA: a regra nao esta' sendo aplicada
- *   SEM GATE  — orfa declarada com motivo: divida nomeada (aviso, nao derruba o build)
- *   DRIFT     — a `fonte` sumiu ou a linha declarada saiu do texto: o punho mudou
+ * Classifies a doctrine:
+ *   OK        — the proof FAILS (exit != 0): the doctrine is truly enforced
+ *   PHANTOM   — there is no gate, or the proof PASSES: the rule is not being applied
+ *   SEM GATE  — orphan declared with a reason: named debt (warning, does not break the build)
+ *   DRIFT     — the `fonte` vanished or the declared line left the text: the grip changed
  */
 export function classify(d, base = process.cwd(), { spawn = rodaProva, tars = base, projeto = base } = {}) {
   const ref = parseRef(d.fonte)
-  // Doutrina de OUTRO projeto (`segtools:`): nem a fonte nem a prova rodam aqui — o catalogo
-  // so' descreve o par. Julgar aqui daria DRIFT falso (o arquivo mora no projeto, nao aqui).
+  // Doctrine of ANOTHER project (`segtools:`): neither the source nor the proof runs here — the catalog
+  // only describes the pair. Judging here would give a false DRIFT (the file lives in the project, not here).
   if (ref.doProjeto) return { ...d, status: 'PROJETO', detalhe: `descreve ${d.fonte} — o doctor roda no projeto consumidor` }
-  // Doutrina cuja fonte mora num repo IRMAO (`huldlabs:adr/…`): aqui SIM da' para conferir — a
-  // raiz dos vizinhos e' conhecida, entao repo ausente vira FALHA alta em vez de link quebrado.
+  // Doctrine whose source lives in a SIBLING repo (`huldlabs:adr/…`): here YES it can be checked — the
+  // neighbors root is known, so an absent repo becomes a high FAILURE instead of a broken link.
   if (ref.repo) {
     const irmao = fonteIrmaOk(tars, d.fonte)
-    // No CONSUMIDOR (base != catalogo) o repo da org nao esta' montado ao lado: quem confere a
-    // doutrina da org e' o doctor do proprio Tars, no CI dele. Aqui ela so' e' descrita — DRIFT
-    // nesse caso era falso e empurrava o consumidor a symlink a mao (Kipp, 14/10).
+    // In the CONSUMER (base != catalog) the org repo is not mounted alongside: whoever checks the
+    // org doctrine is Tars' own doctor, in its CI. Here it is only described — DRIFT
+    // in that case was false and pushed the consumer to a hand-made symlink (Kipp, 14/10).
     if (!irmao.ok && resolve(projeto) !== resolve(tars)) {
       return { ...d, status: 'PROJETO', detalhe: `doutrina da org (${ref.repo}): conferida no doctor do Tars, nao aqui` }
     }
@@ -200,10 +200,10 @@ export function classify(d, base = process.cwd(), { spawn = rodaProva, tars = ba
 }
 
 /**
- * TARS-INCIDENTE-AUTO: a `correcao` de um incidente diz com que ARQUIVO/COMMIT ela foi coberta?
- * A prova e' barata e declarada: um sha de 7-40 hex, um caminho com extensao, ou a ancora
- * `BR-`/`ADR-`/`SEG-` (id de regra). "o agente vai lembrar" nao casa — e' justamente o que
- * nao funciona. `correcao` vazia = sem guarda (nada citado).
+ * TARS-INCIDENTE-AUTO: does an incident's `correcao` say with which FILE/COMMIT it was covered?
+ * The proof is cheap and declared: a 7-40 hex sha, a path with an extension, or the anchor
+ * `BR-`/`ADR-`/`SEG-` (rule id). "the agent will remember" does not match — it is exactly what
+ * does not work. Empty `correcao` = no guard (nothing cited).
  */
 export function citaGuarda(correcao) {
   const s = String(correcao ?? '')
@@ -211,24 +211,24 @@ export function citaGuarda(correcao) {
 }
 
 /**
- * Os incidentes RECORRENTES (`recorrencia: true`) cuja correcao nao cita commit nem arquivo
- * de guarda: repetiram e continuam sem quem os cubra. Booleano legado `true` conta como
- * recorrente; numero >= 2 idem (TARS-REC-1 tornou `recorrencia` contagem).
+ * The RECURRING incidents (`recorrencia: true`) whose correction cites neither a commit nor a guard
+ * file: they repeated and remain with no one covering them. Legacy boolean `true` counts as
+ * recurring; number >= 2 likewise (TARS-REC-1 turned `recorrencia` into a count).
  */
 export function incidentesSemGuarda(entries) {
   return (entries ?? []).filter((e) => e && typeof e === 'object' && !Array.isArray(e) && (e.recurrence === true || (typeof e.recurrence === 'number' && e.recurrence >= 2)) && !citaGuarda(e.fix))
 }
 
-/** A doutrina nao esta' sendo cobrada: o doctor sai != 0 (R4 — falha alta). */
+/** The doctrine is not being enforced: the doctor exits != 0 (R4 — high failure). */
 export const FALHA = ['PHANTOM', 'DRIFT']
 
 /**
- * A PONTA que faz o guard rodar: o `.claude/settings.json` do consumidor. Doutrina OK nao
- * basta se o harness nao roda nada. Duas checagens, ambas de CLASSE (07/10):
- *   - `env` nao interativo ausente: um comando de agente BLOQUEIA esperando senha (o `git fetch`
- *     de 8 min);
- *   - hook apontando arquivo AUSENTE: o harness roda `bash: no such file` em toda sessao.
- * Qualquer das duas = FALHA com o comando de correcao (`tars sync`).
+ * The TIP that makes the guard run: the consumer's `.claude/settings.json`. A doctrine that is OK is not
+ * enough if the harness runs nothing. Two checks, both of CLASS (07/10):
+ *   - non-interactive `env` missing: an agent command BLOCKS waiting for a password (the 8-min
+ *     `git fetch`);
+ *   - hook pointing to an ABSENT file: the harness runs `bash: no such file` in every session.
+ * Either one = FAILURE with the fix command (`tars sync`).
  */
 export function wiringCheck(project) {
   const file = join(project, '.claude', 'settings.json')
@@ -242,16 +242,16 @@ export function wiringCheck(project) {
   const avisos = Object.entries(NONINTERACTIVE_ENV)
     .filter(([k, v]) => s.env?.[k] !== v)
     .map(([k, v]) => `${k} (esperado '${v}')`)
-  // Hook apontando arquivo AUSENTE = FALHA, em TODOS os eventos (o doctor so' olhava o
-  // caminho `.ai/guards/...` e deixava passar um comando que cita qualquer outro arquivo).
-  // Um `bash: no such file` em PreCompact/SessionStart suja a sessao inteira.
+  // Hook pointing to an ABSENT file = FAILURE, on ALL events (the doctor only looked at the
+  // `.ai/guards/...` path and let through a command that cites any other file).
+  // A `bash: no such file` on PreCompact/SessionStart dirties the whole session.
   const orfa = []
   for (const [evento, entradas] of Object.entries(s.hooks ?? {}))
     for (const e of entradas ?? [])
       for (const h of e.hooks ?? []) {
         const cmd = h.command
         if (typeof cmd !== 'string') continue
-        // Todo caminho do projeto citado por `$CLAUDE_PROJECT_DIR/<rel>` tem de existir.
+        // Every project path cited by `$CLAUDE_PROJECT_DIR/<rel>` must exist.
         for (const m of cmd.matchAll(/\$\{?CLAUDE_PROJECT_DIR\}?\/([^"\s;)]+)/g)) {
           const rel = m[1]
           if (!existsSync(join(project, rel))) orfa.push(`${evento}: ${rel}`)
@@ -274,8 +274,8 @@ export function wiringCheck(project) {
 }
 
 /**
- * Os hooks do git que o MANIFESTO declara: so' o declarado ganha hook (o sync nao escreve
- * os outros). Sem manifesto legivel, cai no catalogo inteiro — nao da' para cobrar menos.
+ * The git hooks that the MANIFEST declares: only the declared one gets a hook (sync does not write
+ * the others). Without a readable manifest, it falls back to the whole catalog — less cannot be charged.
  */
 function declaredGitHooks(project) {
   const file = join(project, '.ai', 'tars.toml')
@@ -292,25 +292,25 @@ function declaredGitHooks(project) {
 }
 
 /**
- * `core.hooksPath` que aponta para pasta INEXISTENTE ou sem os hooks do manifesto = FALHA:
- * o git engole o commit sem rodar gate nenhum, calado. A checagem so' vale quando o
- * consumidor USA hooks proprios — quem nao usa nao tem o que cobrar. E cobra so' os hooks
- * DECLARADOS no `[gates]`: exigir os 3 de quem declarou um reprovaria quem esta' certo.
+ * `core.hooksPath` pointing to an NONEXISTENT folder or without the manifest's hooks = FAILURE:
+ * git swallows the commit without running any gate, silently. The check only applies when the
+ * consumer USES its own hooks — whoever does not use them has nothing to charge. And it charges only the hooks
+ * DECLARED in `[gates]`: demanding all 3 from whoever declared one would fail those who are right.
  */
 export function gitHooksCheck(project) {
   if (!usesGitHooks(project)) return { ok: true, detalhe: 'consumidor sem hooks proprios do git' }
   const hooksPath = effectiveHooksPath(project)
   const dir = join(project, hooksPath)
-  // A frase e' a do dono: `HOOKS MORTOS` nomeia o que esta' acontecendo (nenhum gate roda) e o
-  // que fazer (`tars sync`). O git engole o commit calado — o erro tem de GRITAR (R4).
+  // The phrase is the owner's: `HOOKS MORTOS` names what is happening (no gate runs) and the
+  // fix (`tars sync`). Git swallows the commit silently — the error must SHOUT (R4).
   if (!existsSync(dir)) return { ok: false, detalhe: `HOOKS MORTOS: core.hooksPath=${hooksPath} nao existe — nenhum gate roda (rode \`tars sync\`)` }
   const faltando = []
   for (const hook of declaredGitHooks(project)) {
     const f = join(dir, hook)
     if (!existsSync(f)) faltando.push(`${hooksPath}/${hook}`)
-    // "Vivo" e' a mesma pergunta para o doctor e para o sync: bit de execucao no POSIX, e
-    // `#!` no win32 (onde o NTFS nao guarda bit algum — ler `mode & 0o111` reprovava TODO
-    // hook Windows). SSOT: a testemunha mora em `hookVivo` (tars-sync.mjs).
+    // "Alive" is the same question for the doctor and for sync: execution bit on POSIX, and
+    // `#!` on win32 (where NTFS keeps no bit at all — reading `mode & 0o111` failed EVERY
+    // Windows hook). SSOT: the witness lives in `hookVivo` (tars-sync.mjs).
     else if (!hookVivo(f)) faltando.push(`${hooksPath}/${hook} (nao executavel/sem shebang)`)
   }
   return faltando.length
@@ -318,13 +318,13 @@ export function gitHooksCheck(project) {
     : { ok: true, detalhe: `${hooksPath}/ com os hooks do git` }
 }
 
-/** Carrega, classifica e resume. `faltando` e' o que derruba o exit code. */
+/** Loads, classifies and summarizes. `faltando` is what drops the exit code. */
 export function doctor({ tars, project, env = process.env } = {}) {
   const catalogo = resolve(tars ?? findTars())
   const root = resolve(project ?? process.cwd())
-  // A base de cada doutrina e' quem a DECLAROU: a do catalogo (`escopo = "catalogo"`) resolve
-  // contra a raiz do Tars, a do projeto (`[[doctrine]]` no `.ai/tars.toml`) contra a raiz do
-  // projeto. Sem isso a prova do consumidor rodaria contra os arquivos do catalogo.
+  // The base of each doctrine is whoever DECLARED it: the catalog's (`escopo = "catalogo"`) resolves against
+  // the Tars root, the project's (`[[doctrine]]` in `.ai/tars.toml`) against the project
+  // root. Without that, the consumer's proof would run against the catalog files.
   const itens = loadDoctrines({ tars: catalogo, project: root }).map((d) =>
     classify(d, d.escopo === 'catalogo' ? catalogo : root, { tars: catalogo, projeto: root }),
   )
@@ -332,9 +332,9 @@ export function doctor({ tars, project, env = process.env } = {}) {
     ['OK', 'PHANTOM', 'SEM GATE', 'DRIFT', 'PROJETO'].map((s) => [s, itens.filter((i) => i.status === s).length]),
   )
   const wiring = wiringCheck(root)
-  // TARS-REC-1: o ledger de incidentes do PROJETO e' julgado aqui — a classe com >= 2
-  // ocorrencias sem `destino` e' FALHA (o "X = 2" do dono). O ledger e' lido da raiz do
-  // projeto (nao do catalogo): e' o consumidor quem acumula os incidentes.
+  // TARS-REC-1: the PROJECT's incident ledger is judged here — the class with >= 2
+  // occurrences without `destino` is FAILURE (the owner's "X = 2"). The ledger is read from the project
+  // root (not the catalog): it is the consumer who accumulates the incidents.
   const ledgerPath = join(root, '.ai', 'memory', 'incident-ledger.jsonl')
   const ledgerEntries = existsSync(ledgerPath)
     ? readJsonl(ledgerPath).entries.filter((e) => e && typeof e === 'object' && !Array.isArray(e))
@@ -348,9 +348,9 @@ export function doctor({ tars, project, env = process.env } = {}) {
     gate: 'doctor',
     detalhe: `classe repetiu ${c.ocorrencias}x sem 'destination' (id do item de backlog) — ${c.entradas.join(', ')}`,
   }))
-  // S3: so' julga quando o projeto declara `[secrets]`/`[identity]` (senao `null`). Cada linha
-  // reprovada vira uma FALHA nomeada — a mesma forma das doutrinas, para o exit code e o
-  // `--json` nao precisarem de um caminho novo.
+  // S3: only judges when the project declares `[secrets]`/`[identity]` (otherwise `null`). Each failed
+  // line becomes a named FAILURE — the same shape as the doctrines, so the exit code and
+  // `--json` do not need a new path.
   let segredos = null
   try {
     segredos = doctorDoProjeto(root, { env })
@@ -360,7 +360,7 @@ export function doctor({ tars, project, env = process.env } = {}) {
   const segredosFalha = (segredos?.linhas ?? [])
     .filter((l) => !l.ok)
     .map((l) => ({ id: `segredos/${l.nome}`, status: 'FALHA', onde: 'ci', gate: 'doctor', detalhe: l.detalhe }))
-  // dev.23: o formato das releases do PROJETO, so' depois da primeira tag (antes, nada cobra).
+  // dev.23: the format of the PROJECT's releases, only after the first tag (before then, nothing is charged).
   const releases = releaseHealth(root)
   const releasesFalha = releases.linhas
     .filter((l) => !l.ok)
@@ -373,9 +373,9 @@ export function doctor({ tars, project, env = process.env } = {}) {
     porStatus,
     wiring,
     segredos,
-    // O TAMANHO DA DIVIDA da linha de base (B3.3): quantas violacoes adotadas o projeto
-    // carrega por gate. Nao derruba o exit (e' divida declarada, nao regressao) — mas fica
-    // VISIVEL, senao a base vira o lugar onde a violacao some de vista.
+    // The SIZE OF THE DEBT of the baseline (B3.3): how many adopted violations the project
+    // carries per gate. It does not drop the exit (it is declared debt, not a regression) — but it stays
+    // VISIBLE, otherwise the baseline becomes the place where violations vanish from sight.
     divida: dividaBaseline(root),
     classes: recorrencia.classes,
     incidentes: { total: ledgerEntries.length, recorrentesSemGuarda: semGuarda.map((e) => e.id) },
@@ -389,7 +389,7 @@ export function doctor({ tars, project, env = process.env } = {}) {
   }
 }
 
-/** Uma linha por doutrina: `STATUS  id  onde  gate`, com o detalhe abaixo quando ha' o que dizer. */
+/** One line per doctrine: `STATUS  id  onde  gate`, with the detail below when there is something to say. */
 export function format({ itens, porStatus, tars, project, wiring, classes, incidentes, segredos, divida, releases }, log = console.log) {
   log(`tars doctor — ${itens.length} doutrina(s) · catalogo ${tars} · projeto ${project}`)
   // Another project's doctrine is not this reader's business (B8): the total below counts it.
@@ -397,8 +397,8 @@ export function format({ itens, porStatus, tars, project, wiring, classes, incid
     log(`${i.status.padEnd(9)} ${i.id}  [${i.onde}]  gate=${i.gate}`)
     if (i.status !== 'OK') log(`          ${i.detalhe}`)
   }
-  // TARS-REC-1: a recorrencia por classe vem ANTES do resumo — e' o sinal que promove a
-  // backlog; a classe que REPETIU (>= 2) sem destino aparece com FALHA.
+  // TARS-REC-1: recurrence per class comes BEFORE the summary — it is the signal that promotes to the
+  // backlog; the class that REPEATED (>= 2) without destination appears with FAILURE.
   for (const c of classes ?? []) {
     const faltaDestino = c.ocorrencias >= 2 && !c.destination
     log(
@@ -406,24 +406,24 @@ export function format({ itens, porStatus, tars, project, wiring, classes, incid
         `  ${c.ocorrencias} ocorrencia(s)${c.destination ? ` -> ${c.destination}` : faltaDestino ? " sem 'destination'" : ''}`,
     )
   }
-  // TARS-INCIDENTE-AUTO: a linha que o dono pediu — `INCIDENTES: N recorrentes sem guarda`.
-  // Zero recorrentes ainda IMPRIME: saida ausente nao distingue "nada repetiu" de "o doctor
-  // nao olhou". Sem guarda = a correcao nao cita commit nem arquivo (`citaGuarda`).
+  // TARS-INCIDENTE-AUTO: the line the owner asked for — `INCIDENTES: N recorrentes sem guarda`.
+  // Zero recurring still PRINTS: absent output does not distinguish "nothing repeated" from "the doctor
+  // did not look". No guard = the correction cites neither commit nor file (`citaGuarda`).
   if (incidentes) log(`INCIDENTES: ${incidentes.recorrentesSemGuarda.length} recorrentes sem guarda${incidentes.recorrentesSemGuarda.length ? ` (${incidentes.recorrentesSemGuarda.join(', ')})` : ''}`)
-  // S3: as linhas de segredo/identidade so' aparecem quando o projeto declarou a tabela — a
-  // saida ausente continua distinguindo "nao declarou" de "declarou e esta' tudo certo".
+  // S3: the secret/identity lines only appear when the project declared the table — absent
+  // output still distinguishes "did not declare" from "declared and all is right".
   if (segredos) {
     log(`\nSEGREDOS/IDENTIDADE (${segredos.ok ? 'ok' : 'FALHA'}):`)
     for (const l of segredos.linhas) log(`  ${(l.ok ? 'OK    ' : 'FALHA ')}${l.nome.padEnd(12)}  ${l.detalhe}`)
   }
-  // B3.3: o tamanho da divida da linha de base, por gate. Zero TAMBEM imprime — saida
-  // ausente nao distingue "sem base" de "base vazia" (nao esconder o que se decidiu adotar).
+  // B3.3: the size of the baseline debt, per gate. Zero ALSO prints — absent
+  // output does not distinguish "no baseline" from "empty baseline" (do not hide what was decided to adopt).
   if (divida) {
     log(`\nLINHA DE BASE (divida adotada): ${divida.total}`)
     for (const l of divida.linhas) log(`  ${String(l.n).padStart(4)}  ${l.gate}`)
     if (!divida.total) log('  (nenhuma — o gate cobra tudo)')
   }
-  // Zero release tambem IMPRIME: saida ausente nao distingue "nao olhou" de "nada a cobrar".
+  // Zero releases also PRINTS: absent output does not distinguish "did not look" from "nothing to charge".
   if (releases) {
     if (!releases.ativo) log('\nRELEASES: nenhuma ainda (o formato passa a valer na primeira tag v*)')
     else {
