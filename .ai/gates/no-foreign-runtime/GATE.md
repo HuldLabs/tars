@@ -24,7 +24,11 @@ nunca base. Servico e' do compose do projeto, nunca da imagem"*) · `seg-agentme
   fora no sync nao chega em quem consome;
 - o **`runtimes`** declarado em `.ai/tars.toml` (`runtimes = ["python"]`): quem declara o runtime tem
   contrato de instalar — o manifesto e' a prova, o gate so' cobra o que nao foi declarado;
-- linha marcada com o escape `tars:runtime-ok — <motivo>` (isencao NOMEADA, nunca calada);
+- linha marcada com o escape `tars:runtime-ok — <motivo>` (isencao NOMEADA, nunca calada): o
+  marcador **sem motivo** reprova. O motivo e' prosa (ao menos duas palavras de 3+ letras)
+  depois do marcador — `tars:runtime-ok` sozinho, seguido de uma letra ou de um nome de arquivo,
+  nao isenta nada. A isencao vale so' para a linha; a invocacao estrangeira em outra linha segue
+  julgada (o gate olha a linha, nao o paragrafo);
 - o bloco cercado por ` ```tars:nao-copia ` … ` ``` ` (receita que o leitor adapta, nao comando que
   o Tars roda).
 
