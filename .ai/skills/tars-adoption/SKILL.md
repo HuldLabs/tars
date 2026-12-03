@@ -49,6 +49,19 @@ Decisões do repo ficam em `.ai/catalogo-decisoes.json`:
 Chaves com `porque` e `evidencia`: `adopt/own-rules`, `adopt/placement`, `adopt/identity`, `adopt/agent-gates`.
 Aviso do `tars adopt` mantido: `adopt/<id>` com `porque`.
 
+## Passo que ainda não dá para fazer
+
+Repo novo pode não ter o objeto do passo. Não invente a decisão para passar: adie com `defer` (motivo obrigatório). A
+sonda mede se o adiamento vale e ele vence sozinho. `placement` e `own-rules` valem até o primeiro arquivo de produto;
+`vault` e `identity` pedem `until` (até 30 dias) e `backlog`. Os outros não se adiam. Exemplos em `docs/adocao.md` §5.
+Com passo adiado, diga "adotado, com N adiados", nunca "completo".
+
+## Contribuir e testar candidato (RC)
+
+- Bug ou lacuna numa peça: `.ai/governance/contrib.md`. Nunca cópia divergente no consumidor.
+- Aviso de candidato `X.Y.Z-dev.N-rc.M`: `.ai/governance/release.md`, seção "Versão candidata (RC)". Worktree
+  descartável, adoção inteira, relato mesmo quando limpo.
+
 ## Atualizar
 
 `tars sync --upgrade`, `tars upgrade-notes`, `tars catalog` (o novo aparece pendente), `tars adopt --prove`.

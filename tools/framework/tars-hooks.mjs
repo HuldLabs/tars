@@ -58,7 +58,8 @@ export function planGates(manifest, alvo) {
   // `gates.params` e' configuracao, nao lista de gates: fora da varredura.
   const listas = (nome) => (Array.isArray(manifest.gates?.[nome]) ? manifest.gates[nome] : [])
   const base = HOOKS.filter((h) => h === alvo && h !== 'local').flatMap((h) =>
-    listas(h).filter((g) => !g.includes('/')).map((g) => ({ nome: g, origem: 'base' })),
+    // An item with `/` is a gate of the project and runs in the hook that lists it; it was dropped in silence (B1, TARS-BUG-30).
+    listas(h).map((g) => (g.includes('/') ? { nome: g, origem: 'local', caminho: g } : { nome: g, origem: 'base' })),
   )
   // No `local` os nomes simples sao aceitos por simetria (um gate local pode ser bare);
   // nos outros hooks, item bare em `local` nao existe no `.ai/base/` e seria fantasma.

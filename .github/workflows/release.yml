@@ -19,6 +19,8 @@ on:
   push:
     tags:
       - "v*"
+      # A candidate is adopted by consumers from its commit and never published (.ai/governance/release.md).
+      - "!v*-rc.*"
 
 # `contents: write` para criar a Release; `packages: write` para o GHCR; `id-token: write`
 # para o `provenance: true` do build-push-action assinar a atestacao.

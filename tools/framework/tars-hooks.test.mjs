@@ -78,6 +78,12 @@ describe("tars-hooks — plano", () => {
 });
 
 describe("tars-hooks — ordem e parada", () => {
+  it("a project gate runs in the hook that lists it", () => {
+    const m = { gates: { "pre-push": ["ci/check.sh"], "commit-msg": ["commit-msg", "ci/msg.mjs"] } };
+    expect(planGates(m, "pre-push")).toEqual([{ nome: "ci/check.sh", origem: "local", caminho: "ci/check.sh" }]);
+    expect(planGates(m, "commit-msg").map((g) => g.origem)).toEqual(["base", "local"]);
+  });
+
   it("roda os gates na ordem declarada e passa", async () => {
     const { project, manifest } = await projeto();
     const trilha = [];

@@ -44,16 +44,27 @@ const TEST_FILE_RE = /\.(test|spec)\.([cm]?[jt]sx?|sh)$|_test\.sh$|(^|\/)test-[^
 // Licao/incidente em QUATRO CAMPOS (fabber LESSONS-LEARNED.md, item 36 do relatorio).
 // Um checklist sozinho pega o sintoma de novo; os 4 campos forcam a CAUSA. "be more careful"
 // nunca e' causa nem correcao — e o campo `causa raiz` nao pode repetir o `porque`.
-const CAMPOS = ['erro', 'porque', 'causa raiz', 'origem', 'hipoteses', 'correcao'];
+const CAMPOS = ['error', 'why', 'root cause', 'origin', 'hypotheses', 'correction'];
 // 5o campo (doutrina "incidente -> prevencao propagada", governance/incidente-vira-prevencao.md):
-// `propagacao` nomeia a CAMADA do Tars que impede a classe de voltar + o commit, ou `n/a` com
+// `propagation` nomeia a CAMADA do Tars que impede a classe de voltar + o commit, ou `n/a` com
 // motivo. Obrigatorio em licao NOVA; em licao antiga (sem ele) so' AVISA — nao quebra historico.
-const CAMPOS_EXTRA = ['propagacao'];
-// `hipoteses` e' o campo do MEIO (fatia 2/5): entre `origem` e a correcao, registra o que foi
+const CAMPOS_EXTRA = ['propagation'];
+// `hypotheses` e' o campo do MEIO (fatia 2/5): entre `origin` e a correcao, registra o que foi
 // TESTADO E DESCARTADO — uma variavel por experimento. Sem ele a licao guarda so' a hipotese
 // vencedora e a proxima sessao repete os becos sem saida ja' percorridos.
 // Obrigatorio em licao NOVA (bloco); em licao antiga / de 1 linha so' AVISA — nao quebra historico.
-const CAMPOS_MEIO = ['hipoteses'];
+const CAMPOS_MEIO = ['hypotheses'];
+// The commit goes to the history, which is English: a Portuguese key is refused with its English name (owner, 2026-12-03).
+const PORTUGUESE = { erro: 'error', porque: 'why', 'causa raiz': 'root cause', origem: 'origin', hipoteses: 'hypotheses', correcao: 'correction', propagacao: 'propagation' };
+const PORTUGUESE_RE = new RegExp('^\\s*(?:[-*]\\s*)?(' + Object.keys(PORTUGUESE).join('|') + ')\\s*:', 'i');
+function rejectPortugueseKeys(body) {
+  const found = body.split(/\r?\n/).map((l) => l.match(PORTUGUESE_RE)?.[1].toLowerCase()).filter(Boolean);
+  if (!found.length) return;
+  console.error('\ncommit-msg: lesson keys are English (the commit is English). Rename:');
+  for (const k of new Set(found)) console.error(`  ${k}: -> ${PORTUGUESE[k]}:`);
+  console.error('');
+  process.exit(1);
+}
 const CAMPO_RE = new RegExp('^\\s*(?:[-*]\\s*)?(' + [...CAMPOS, ...CAMPOS_EXTRA, ...CAMPOS_MEIO].join('|') + ')\\s*:\\s*(.*)$', 'i');
 const VAGO_RE = /^(seja mais cuidadoso|ter mais cuidado|be more careful|prestar aten[cç][aã]o|mais aten[cç][aã]o)\b/i;
 
@@ -70,7 +81,7 @@ function trailers(msg) {
 /**
  * Le o BLOCO de 4 campos (`erro:` / `porque:` / `causa raiz:` / `correcao:`) do corpo.
  * Devolve o mapa dos que apareceram (min/max de 3-4 campos por secao) — quem exige e' o
- * requireTrailer, que tambem confere `causa raiz` != `porque` (senao nao cavou o nivel).
+ * requireTrailer, que tambem confere `root cause` != `why` (senao nao cavou o nivel).
  */
 function blocoLicao(msg) {
   const campos = {};
@@ -87,9 +98,9 @@ const norm = (s) => String(s ?? '').toLowerCase().replace(/[.;:!?\s]+$/g, '').tr
 /**
  * Exige o registro do tipo. O gate aceita DUAS formas:
  *   1. trailer `Lesson:`/`Incident:` em 1 linha, ou `No-<Kind>: <motivo >=10 chars>`;
- *   2. o bloco de 4 campos (`erro`/`porque`/`causa raiz`/`correcao`) — que o commit de
+ *   2. o bloco de 4 campos (`error`/`why`/`root cause`/`correction`) — que o commit de
  *      `fix` OBRIGA (item 36): o trailer de 1 linha resolve o incidente; a causa raiz exige
- *      os quatro. `causa raiz` == `porque` reprova: nao cavou o nivel.
+ *      os quatro. `root cause` == `why` reprova: nao cavou o nivel.
  */
 function requireTrailer(type, tr, blocos, kind) {
   const cap = kind[0].toUpperCase() + kind.slice(1);
@@ -97,54 +108,54 @@ function requireTrailer(type, tr, blocos, kind) {
   const b = blocos[kind] || {};
   const faltando = CAMPOS.filter((c) => !b[c]);
   const temBloco = faltando.length === 0;
-  // 5o campo `propagacao`: EXIGIDO no bloco (licao nova). Licao em 1 linha so' AVISA — a
+  // 5o campo `propagation`: EXIGIDO no bloco (licao nova). Licao em 1 linha so' AVISA — a
   // forma curta e' legado e nao pode quebrar o historico (doutrina incidente-vira-prevencao).
   const avisoPropaga = (bloco) => {
-    if (!bloco || bloco.propagacao) return;
-    console.error(`\ncommit-msg: AVISO — falta 'propagacao' (5o campo da licao).`);
+    if (!bloco || bloco.propagation) return;
+    console.error(`\ncommit-msg: AVISO — falta 'propagation' (5o campo da licao).`);
     console.error('  diga a CAMADA que impede a classe de voltar + o commit, ou `n/a` com motivo');
     console.error('  (guard > doctor > env/config do sync > gate de CI > skill — o mais automatico ganha):');
-    console.error('    propagacao: guard <commit> | doctor <commit> | ... | n/a <motivo>\n');
+    console.error('    propagation: guard <commit> | doctor <commit> | ... | n/a <motivo>\n');
   };
-  // `hipoteses` fica entre `origem` e a correcao: o que foi testado e descartado, uma variavel
+  // `hypotheses` fica entre `origin` e a correcao: o que foi testado e descartado, uma variavel
   // por experimento. Bloco novo sem ela = licao que so' guarda a hipotese vencedora — REPROVA.
   // Forma curta (1 linha) e' legado: so' AVISA.
-  const faltaHipoteses = (b) => !b.hipoteses;
+  const faltaHipoteses = (b) => !b.hypotheses;
   const avisoHipoteses = () => {
-    console.error(`\ncommit-msg: AVISA — falta 'hipoteses' (o que foi testado e descartado).`);
+    console.error(`\ncommit-msg: AVISA — falta 'hypotheses' (o que foi testado e descartado).`);
     console.error('  registre as hipoteses descartadas, UMA VARIAVEL por experimento:');
-    console.error('    hipoteses: <h1 descartada porque...; h2 descartada porque...>\n');
+    console.error('    hypotheses: <h1 descartada porque...; h2 descartada porque...>\n');
   };
   const exigeHipoteses = (cap2) => {
-    console.error(`\ncommit-msg: '${cap2}' veio sem 'hipoteses' — o que foi testado e descartado.`);
+    console.error(`\ncommit-msg: '${cap2}' veio sem 'hypotheses' — o que foi testado e descartado.`);
     console.error('  sem elas a proxima sessao repete os becos sem saida ja percorridos.');
     console.error('  registre uma variavel por experimento, dizendo por que cada uma caiu:');
-    console.error('    hipoteses: o parser lia a secao errada (descartada: o log mostrava a secao certa);');
+    console.error('    hypotheses: o parser lia a secao errada (descartada: o log mostrava a secao certa);');
     console.error('               faltava reset por item (confirma a causa)\n');
     process.exit(1);
   };
   // A PRIMEIRA pergunta e' a ORIGEM (doutrina "origem antes do sintoma"): a causa raiz e o
-  // buraco estrutural; `origem` e o que fez o buraco nascer. Bloco SEM ela = licao nova
+  // buraco estrutural; `origin` e o que fez o buraco nascer. Bloco SEM ela = licao nova
   // incompleta: REPROVA. Licao em 1 linha e' legado — so' AVISA.
-  const faltaOrigem = (b) => !b.origem;
+  const faltaOrigem = (b) => !b.origin;
   const avisoOrigem = () => {
-    console.error(`\ncommit-msg: AVISA — falta 'origem' (a causa da causa raiz).`);
+    console.error(`\ncommit-msg: AVISA — falta 'origin' (a causa da causa raiz).`);
     console.error('  diga o que fez o buraco ESTRUTURAL nascer — nao repita a causa raiz:');
-    console.error('    origem: <a decisao/ausencia que criou o buraco>\n');
+    console.error('    origin: <a decisao/ausencia que criou o buraco>\n');
   };
   const exigeOrigem = () => {
-    console.error(`\ncommit-msg: '${cap}' veio sem 'origem' — a PRIMEIRA pergunta e a origem.`);
-    console.error('  `causa raiz` e o buraco estrutural; `origem` e o que fez esse buraco nascer.');
+    console.error(`\ncommit-msg: '${cap}' veio sem 'origin' — a PRIMEIRA pergunta e a origem.`);
+    console.error('  `root cause` e o buraco estrutural; `origin` e o que fez esse buraco nascer.');
     console.error("  sem ela, a licao corrige o sintoma e deixa a fonte de pe'.\n");
-    console.error('    origem: <a decisao/ausencia que criou o buraco>\n');
+    console.error('    origin: <a decisao/ausencia que criou o buraco>\n');
     process.exit(1);
   };
-  // `causa raiz` == `porque` = nao cavou o nivel. Vale para o Incident E para a licao: a
+  // `root cause` == `why` = nao cavou o nivel. Vale para o Incident E para a licao: a
   // frase repetida e' o sintoma, nao a causa (fabber LESSONS-LEARNED.md).
-  const mesmas = b['causa raiz'] && b['porque'] && norm(b['causa raiz']) === norm(b['porque']);
+  const mesmas = b['root cause'] && b['why'] && norm(b['root cause']) === norm(b['why']);
   const exigeCausa = () => {
-    console.error(`\ncommit-msg: '${cap}' tem 'causa raiz' igual ao 'porque' — cave um nivel.`);
-    console.error('  `porque` e o mecanismo imediato; `causa raiz` e o buraco ESTRUTURAL que o permitiu');
+    console.error(`\ncommit-msg: '${cap}' tem 'root cause' igual ao 'why' — cave um nivel.`);
+    console.error('  `why` e o mecanismo imediato; `root cause` e o buraco ESTRUTURAL que o permitiu');
     console.error('  (o check que falta, a instrucao ambigua, o buraco de processo). Se forem a mesma frase,');
     console.error('  a licao vai voltar a acontecer.\n');
     process.exit(1);
@@ -160,13 +171,13 @@ function requireTrailer(type, tr, blocos, kind) {
       console.error(`  campos que faltam ou estao vazios: ${faltando.length ? faltando.join(', ') : '—'}`);
       console.error('  escreva no corpo:');
       console.error('    Incident:');
-      console.error('      erro: <o que estava errado, concreto>');
-      console.error('      porque: <o mecanismo imediato>');
-      console.error('      causa raiz: <o buraco estrutural; NAO repita o porque>');
-      console.error('      origem: <o que fez esse buraco nascer — nao repita a causa raiz>');
-      console.error('      hipoteses: <testadas e descartadas, uma variavel por experimento>');
-      console.error('      correcao: <o arquivo/gate que muda — nunca "ter mais cuidado">');
-      console.error('      propagacao: <camada + commit, ou `n/a` com motivo>');
+      console.error('      error: <what was wrong, concrete>');
+      console.error('      why: <the immediate mechanism>');
+      console.error('      root cause: <the structural gap; do NOT repeat the why>');
+      console.error('      origin: <what created the gap; do not repeat the root cause>');
+      console.error('      hypotheses: <tested and discarded, one variable per experiment>');
+      console.error('      correction: <the file/gate that changes, never "be more careful">');
+      console.error('      propagation: <layer + commit, or `n/a` with a reason>');
       console.error(`  ou escape com No-Incident: <motivo com >=${NO_TRAILER_MIN} chars>\n`);
       process.exit(1);
     }
@@ -180,10 +191,14 @@ function requireTrailer(type, tr, blocos, kind) {
   // Licao: trailer de 1 linha OU bloco completo (a escolha e' do autor).
   if (mesmas) exigeCausa();
   // Trailer de 1 linha: forma LEGADO — so' AVISA (nao pode quebrar o historico), tanto pelo
-  // `origem` quanto pelo `propagacao`. O BLOCO e' a forma nova, e ai' a origem e' exigida.
-  if (tr[kind] || temNo) { avisoOrigem(); avisoHipoteses(); return; }
-  // Bloco completo sem `propagacao` = licao nova incompleta: AVISA, nao reprova (historico).
-  // Sem `origem` = licao que corrige o sintoma: REPROVA (doutrina "origem antes do sintoma").
+  // `origin` quanto pelo `propagation`. O BLOCO e' a forma nova, e ai' a origem e' exigida.
+  if (tr[kind] || temNo) {
+    if (faltaOrigem(b)) avisoOrigem();
+    if (faltaHipoteses(b)) avisoHipoteses();
+    return;
+  }
+  // Bloco completo sem `propagation` = licao nova incompleta: AVISA, nao reprova (historico).
+  // Sem `origin` = licao que corrige o sintoma: REPROVA (doutrina "origem antes do sintoma").
   if (temBloco) {
     if (faltaOrigem(b)) exigeOrigem();
     if (faltaHipoteses(b)) exigeHipoteses(cap);
@@ -195,13 +210,13 @@ function requireTrailer(type, tr, blocos, kind) {
   console.error('  registre o aprendizado em 1 linha ou no bloco de 4 campos:');
   console.error(`    Lesson: <texto|id>   (ou No-Lesson: <motivo com >=${NO_TRAILER_MIN} chars>)`);
   console.error('    Lesson:');
-  console.error('      erro: <o que estava errado>');
-  console.error('      porque: <o mecanismo imediato>');
-  console.error('      causa raiz: <o buraco estrutural; NAO repita o porque>');
-  console.error('      origem: <o que fez esse buraco nascer; NAO repita a causa raiz>');
-  console.error('      hipoteses: <testadas e descartadas, uma variavel por experimento>');
-  console.error('      correcao: <o arquivo/gate que muda>');
-  console.error('      propagacao: <camada + commit, ou `n/a` com motivo>');
+  console.error('      error: <what was wrong>');
+  console.error('      why: <the immediate mechanism>');
+  console.error('      root cause: <the structural gap; do NOT repeat the why>');
+  console.error('      origin: <what created the gap; do not repeat the root cause>');
+  console.error('      hypotheses: <tested and discarded, one variable per experiment>');
+  console.error('      correction: <the file/gate that changes>');
+  console.error('      propagation: <layer + commit, or `n/a` with a reason>');
   console.error('  (escapar e' + ' trailer, nunca --no-verify)\n');
   process.exit(1);
 }
@@ -292,8 +307,9 @@ if (mode === '--validate') {
   if (!m) {
     console.error('\ncommit-msg: formato invalido. Use: <emoji> <type>(<scope>): <descricao>');
     console.error('  tipos: ' + Object.keys(TYPES).join(', '));
-    console.error('  ex.:    ? feat(hub): adiciona login local');
-    console.error('  escape: git commit --no-verify\n');
+    console.error('  ex.:    ✨ feat(hub): adiciona login local');
+    console.error(`  subject: ${JSON.stringify(first)}`);
+    console.error('  fix the message; the hook is never bypassed.\n');
     process.exit(1);
   }
   // EMOJI tem de casar com o TIPO (o commit-msg do Fabber usa --require-emoji).
@@ -317,7 +333,7 @@ if (mode === '--validate') {
   const blocos = { incident: blocoLicao(body), lesson: blocoLicao(body) };
   // "be more careful" nunca e' causa raiz nem correcao (fabber LESSONS-LEARNED.md).
   for (const [campo, valor] of Object.entries(blocos.lesson)) {
-    if ((campo === 'causa raiz' || campo === 'correcao') && VAGO_RE.test(valor)) {
+    if ((campo === 'root cause' || campo === 'correction') && VAGO_RE.test(valor)) {
       console.error(`commit-msg: '${campo}' vago ('${valor.slice(0, 40)}') — nomeie o arquivo/gate, nao o cuidado.`);
       process.exit(1);
     }
@@ -326,6 +342,7 @@ if (mode === '--validate') {
   // o registro e' do agente. O TARS-RED-1 (fix sem teste) fica FORA do condicional: a prova
   // da correcao nao e' licao, e vale para os dois autores.
   const cobraLicao = PARAMS.lesson !== 'agent' || (await atorDaMensagem(msg)) === 'agent';
+  if (INCIDENT_TYPES.has(ctype) || LESSON_TYPES.has(ctype)) rejectPortugueseKeys(body);
   if (INCIDENT_TYPES.has(ctype)) {
     if (cobraLicao) requireTrailer(ctype, trailers(body), blocos, 'incident');
     exigeTesteVermelho(msg, trailers(body));

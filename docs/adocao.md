@@ -208,12 +208,42 @@ o `--upgrade` é o caminho.
 
 **Vários repos:** atualize primeiro um consumidor de referência, confira, e só então os outros.
 
-## 5. Como relatar um bug do Tars
+## 5. Repo novo: o que ainda não dá para fazer
+
+Passo obrigatório não se pula; o que **ainda não é possível** se adia, e quem confere é a máquina:
+
+| Estado | Significado | `tars check` |
+|---|---|---|
+| provado | a sonda passou e os insumos não mudaram | passa |
+| não se aplica | a sonda **mediu** que não há objeto (ex.: nenhuma referência de cofre na árvore) | passa |
+| adiado | `defer` com motivo, e a condição ainda vale | passa com aviso; nunca diz "completo" |
+| vencido | um insumo mudou depois da prova | reprova; rode `tars adopt --prove` |
+| falhou ou sem prova | o passo é possível e não está feito | reprova |
+
+- **`placement` e `own-rules`**: adiáveis só enquanto o repo não tem arquivo de produto. O primeiro arquivo rastreado
+  fora de docs e configuração faz o passo vencer: é a hora em que a família daquele arquivo se decide.
+- **`vault` e `identity`**: adiáveis quando dependem de uma pessoa, com data (até 30 dias) e item do `BACKLOG.md`.
+- **Os outros**: sempre possíveis, até em repo vazio. Adiar é recusado.
+
+```json
+{
+  "adopt/placement": { "defer": { "because": "sem scaffold, as famílias não existem" } },
+  "adopt/identity": { "defer": { "because": "o dono ainda não criou o bot", "until": "2026-12-20", "backlog": "ID-1" } }
+}
+```
+
+## 6. Contribuir e testar candidato
+
+- Falta algo ou há bug numa peça: `.ai/governance/contrib.md` (reproduzir, procurar na origem, validar como consumidor,
+  branch `contrib/<consumidor>/<slug>`, PR).
+- Chegou um candidato (`-rc.M`): `.ai/governance/release.md`, seção "Versão candidata (RC)".
+
+## 7. Como relatar um bug do Tars
 
 Registre no `BACKLOG.md` do Tars: repo, data, versão, comando exato, saída real, esperado e
 obtido, se é regressão e o contorno. Sem reprodução, o item fica "a confirmar".
 
-## 6. Quando algo dá errado
+## 8. Quando algo dá errado
 
 | Sintoma | Causa provável | O que fazer |
 |---|---|---|
@@ -224,4 +254,6 @@ obtido, se é regressão e o contorno. Sem reprodução, o item fica "a confirma
 | `nao achei o binario do Tars` no commit | `tars` fora do PATH do shell | instale o binário no PATH |
 | `check` falha com `core.hooksPath` desligado | hooks fora do ar, nenhum gate roda | `tars sync` |
 | `aviso: TARS_HOME ... outra versao` | checkout antigo na variável | remova a variável |
+| `commit-msg: lesson keys are English` | chave em português no bloco da lição | renomeie como a mensagem diz |
+| `stale proof` | um insumo do passo mudou depois da prova | `tars adopt --prove` e commite o lock |
 | `sync` apagou arquivo de guard | versão anterior à dev.19 com motor ≠ lock | atualize; agora recusa e nunca apaga item citado |

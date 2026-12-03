@@ -496,6 +496,7 @@ function adoptCommand(rest, project) {
     const write = rest.includes('--prove')
     const r = adoptionMod.prove({ root: raiz, run, write })
     if (!r.ok) console.error(`\nadoption NOT proven, nothing written: ${r.missing.join(', ')}`)
+    else if (r.deferred.length) console.log(`\nadoption proven, NOT complete: deferred ${r.deferred.join(', ')}`)
     else console.log(write ? `\nadoption proven: ${adoptionMod.ADOPTION_LOCK}` : '\nadoption verified: every probe passed')
     if (!r.ok) process.exit(1)
     return
@@ -561,8 +562,8 @@ async function acusaDivergencias(project, proof) {
   const achados = syncMod.divergenciasDeAdocao(raiz, await syncMod.readManifest(raiz), lock)
   // The proof is required, not advised: without it the repo is not adopted (owner, 2026-12-03).
   if (proof && !syncMod.isCatalog(raiz)) {
-    const open = adoptionMod.unproven(raiz)
-    achados.push(...open, ...(open.length ? ['AVISO: run `tars adopt --prove` (nothing is written while a step is missing)'] : []))
+    const { open, deferred } = adoptionMod.proofStatus(raiz)
+    achados.push(...open, ...deferred.map((d) => `AVISO: ${d}`), ...(open.length ? ['AVISO: run `tars adopt --prove` (nothing is written while a step is missing)'] : []))
   }
   for (const a of achados) console.error(a.startsWith('AVISO') ? a : `FALHA: ${a}`)
   return achados.filter((a) => !a.startsWith('AVISO')).length

@@ -183,12 +183,15 @@ Regra do dono, sem exceção de projeto (curadoria 14/10; `seg-agentmem-1` #27,
   fechou**. Bug sem reprodução vira "a confirmar" — não vira dívida infinita.
   O caminho do consumidor (validar no próprio repo, branch `contrib/<consumidor>/<slug>` no
   repo dono, PR quando o dono decidir) está em `.ai/governance/contrib.md`.
+- **Versão sai depois de candidato.** Antes do corte, o coord corta `X.Y.Z-dev.N-rc.M` e os consumidores fazem a rodada
+  de adoção em worktree descartável; duas rodadas limpas liberam o PR de corte, que é do dono. Agente de consumidor que
+  receber um candidato segue `.ai/governance/release.md`, seção "Versão candidata (RC)".
 
 ## Ao fechar trabalho
 
 - **Origem antes do sintoma.** Toda falha tem uma origem (a causa da causa raiz), não só um
   sintoma; corrija lá e propague a classe na camada mais automática que a impeça em todos os
-  consumidores. Campos da lição (`origem`, `propagacao`) e a régua em
+  consumidores. Campos da lição (`origin`, `propagation`) e a régua em
   `.ai/governance/incidente-vira-prevencao.md`; a investigação em
   `.ai/skills/root-cause-debugging/`.
 - **Limpeza (SOP).** Antes de fechar: apague morto, duplicata, flag sem uso e arquivo

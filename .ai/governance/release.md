@@ -123,6 +123,44 @@ modelo `templates/AVISO-CONSUMIDORES.tpl.md`.
   dela em toda imagem nova, e já na hora quando a Release trouxer correção de segurança.
 - Depois: `tars sync --upgrade`, `tars upgrade-notes --from <anterior>` e `tars doctor`.
 
+## Versão candidata (RC): a rodada de adoção antes do corte
+
+O candidato existe porque o teste do repo não é a adoção: na dev.30 a suíte passava e a rodada do rc.1 achou 8 bugs em
+consumidores reais. **Toda versão que muda o que o consumidor roda passa por rodada com candidato antes do PR de corte.**
+
+| Pergunta | Resposta |
+|---|---|
+| Quem corta | o coord do repo (o agente). O candidato não espera o dono; o **PR de corte** espera |
+| Nome | `X.Y.Z-dev.N-rc.M`, com M a partir de 1 |
+| O que muda no repo | nada: fonte da versão e CHANGELOG já são os da `dev.N` em preparo |
+| Marca | tag anotada `vX.Y.Z-dev.N-rc.M` sobre um commit do `main`. O workflow de release **ignora** `v*-rc.*`: não cria Release, imagem nem `latest` |
+| Congelamento do dono | vale para o candidato também, quando o dono disser |
+
+**Passo a passo do coord**
+
+1. Lote fechado no `main`, suíte verde, seção da `dev.N` escrita no CHANGELOG.
+2. Corte a tag do candidato e construa o artefato daquele commit. No Tars, num checkout limpo da tag:
+   `node tools/framework/tars-embed-catalog.mjs && bun build --compile tools/framework/tars.mjs --outfile .cache/tars-rc`.
+   Confira que `--version` responde a `dev.N` e anote **tag, commit e sha256**.
+3. O próprio repo adota primeiro; depois escolha **pelo menos dois consumidores diferentes** (stack ou runtime).
+4. Avise os coords com: tag, commit, sha256, caminho do artefato, o que mudou e como voltar.
+5. Cada defeito volta com repo, data, comando, saída e exit code. Corrige-se no `main`, com teste que reprova antes, e
+   sai `rc.M+1`. A correção cobre a **classe**, não só o exemplo relatado.
+6. **Duas rodadas seguidas limpas** liberam o PR de corte. Ele lista os bugs da rodada que a versão fecha.
+7. Depois do corte, as tags `-rc` podem ser apagadas; a da versão, nunca.
+
+**Passo a passo do consumidor**
+
+1. Worktree própria e descartável. Nunca o checkout em uso, nunca produção, e sem trocar o binário do PATH: rode pelo
+   caminho (`<artefato>/tars ...`), depois de conferir o sha256.
+2. Faça a adoção **inteira**: `sync --upgrade`, `upgrade-notes`, `catalog`, `adopt --prove`, `check`, `doctor`, um commit
+   bom e um ruim pelos hooks, e os comandos que o repo usa no dia a dia.
+3. Relate tudo, inclusive "limpo", com a saída. Silêncio não conta como rodada.
+4. Não mergeie o candidato no `main` do consumidor, salvo ordem do dono. Apague a worktree ao fim.
+
+Peça sem tag pública segue o mesmo ciclo com artefato local: o Endurance usa `endurance/base:dev.N-rc.M-local`.
+O Tomo registra o dele no ADR-0004.
+
 ## Quando falha
 
 - **Falhou antes de publicar a Release:** a correção vai num PR novo e o ciclo volta ao passo 2.

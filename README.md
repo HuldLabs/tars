@@ -317,6 +317,7 @@ como dívida nomeada; report sem reprodução vira "a confirmar", nunca dívida 
 ## Como um projeto novo começa
 
 **Manuais:** [instalar, adotar e atualizar](docs/adocao.md) ·
+[contribuir com uma peça](.ai/governance/contrib.md) · [versão candidata (RC) e release](.ai/governance/release.md) ·
 [avaliar o catálogo](docs/avaliar-catalogo.md) · [catálogo](docs/catalogo.md) ·
 [segredos](docs/secrets.md) · [identidade](docs/identity.md) · [curadoria](docs/CURATION.md).
 

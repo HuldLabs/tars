@@ -33,7 +33,7 @@ declara) vive em `.ai/governance/incidente-vira-prevencao.md`. Aqui está o pass
      inteiro a olho: `git bisect run <comando de repro>` aponta o commit culpado em
      `log2(n)` passos, e o diff **desse** commit é a evidência, não a hipótese.
 8. **Registre as hipóteses descartadas** — cada experimento muda **uma** variável; anote
-   cada hipótese com o resultado que a derrubou (campo `hipoteses:` da lição). Hipótese sem
+   cada hipótese com o resultado que a derrubou (campo `hypotheses:` da lição). Hipótese sem
    experimento não foi testada — é palpite, e palpite não entra.
 9. **Valide que a correção ataca a origem** — rode de novo a reprodução exata do passo 3
    contra a correção.
@@ -78,6 +78,6 @@ suíte — e o reflexo é "flaky", que é uma conclusão, não uma observação.
 ## Depois da investigação
 
 Se a origem e a correção são achados reais (e não um erro pontual sem causa estrutural),
-registre na lição nos campos `erro` / `porque` / `causa raiz` / `origem` / `correcao` /
-`propagacao` — o validador de commit exige os campos e reprova o bloco sem `origem`
+registre na lição nos campos `error` / `why` / `root cause` / `origin` / `correction` /
+`propagation` — o validador de commit exige os campos e reprova o bloco sem `origin`
 (`.ai/governance/incidente-vira-prevencao.md` §Os campos da lição).

@@ -6,6 +6,12 @@
 //   check  (`tars check`)          cheap: every required step is locked, passed, and its inputs are unchanged
 //   verify (`tars adopt --verify`) re-runs the probes and writes nothing: the lock is text and can be forged, so this
 //                                  is what CI runs; a forged entry fails here
+// A step that cannot be done yet is DEFERRED, never skipped: `adopt/<step>.defer` in the decisions, with a reason. The
+// excuse is measured here, not believed, and it ends by itself:
+//   empty-repo  valid while no product file is tracked; the first one makes the step required
+//   until       valid until a date (at most 30 days ahead), only for steps that wait for a person, with a BACKLOG item
+// Any step without `defer` in STEPS is always possible, so failing it is always a failure. "Does not apply" is not a
+// deferral: it is what the probe measures (no vault reference in the tree, for example).
 // What it does NOT prove: that the agent understood what it read. Decisions carry a reason, the hash of the card and
 // a file of the repo as evidence, so a reviewer has something concrete to refuse.
 import { spawnSync } from 'node:child_process'
@@ -23,6 +29,8 @@ const TOML = '.ai/tars.toml'
 const LOCK = '.ai/tars.lock'
 const DECISIONS = '.ai/catalogo-decisoes.json'
 const MIN_REASON = 20
+const MAX_DEFER_DAYS = 30
+const DAY = 86_400_000
 
 const pass = (detail) => ({ ok: true, detail })
 const fail = (detail) => ({ ok: false, detail })
@@ -118,29 +126,87 @@ function agentGates(c) {
   return r.status === 2 ? pass('no-add-all blocked `git add -A`') : fail(`no-add-all did not block \`git add -A\` (exit ${r.status})`)
 }
 
+/** Files of the product: tracked and not documentation, Tars, harness or repo configuration. */
+function productFile(root) {
+  const r = spawnSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' })
+  if (r.status !== 0) throw new Error(`git ls-files did not run: ${r.stderr}`)
+  return r.stdout.split('\n').find((f) => f.includes('/') && !/^(\.|docs\/|config\/)/.test(f) && !f.endsWith('.md'))
+}
+
+/** Why the deferral of a step does not hold (null when it holds). */
+function deferralProblem(root, step, defer, now) {
+  if (!step.defer) return 'this step is always possible and cannot be deferred'
+  if (String(defer.because ?? '').trim().length < MIN_REASON) return `defer without \`because\` (${MIN_REASON}+ characters)`
+  if (step.defer === 'empty-repo') {
+    const file = productFile(root)
+    return file ? `the repo has product files now (${file}); the step is due` : null
+  }
+  const until = /^\d{4}-\d{2}-\d{2}$/.test(defer.until ?? '') ? Date.parse(`${defer.until}T23:59:59Z`) : NaN
+  if (Number.isNaN(until)) return 'defer needs `until` (YYYY-MM-DD)'
+  if (until < now) return `deferral ended on ${defer.until}`
+  if (until - now > (MAX_DEFER_DAYS + 1) * DAY) return `deferral longer than ${MAX_DEFER_DAYS} days`
+  const backlog = join(root, 'BACKLOG.md')
+  if (!defer.backlog || !existsSync(backlog) || !readFileSync(backlog, 'utf8').includes(defer.backlog)) return 'defer needs `backlog`: an id that exists in BACKLOG.md'
+  return null
+}
+
+/** Part of the manifest or of the decisions as an input: an unrelated edit of the file does not make the proof stale. */
+const part = (label, value) => ({ label, value: JSON.stringify(value ?? null) })
+const manifestPart = (c, ...path) => part(`${TOML} [${path.join('.')}]`, path.reduce((v, k) => v?.[k], c.manifest))
+const decisionPart = (c, ...ids) => ids.map((id) => part(`${DECISIONS} adopt/${id}`, c.decisions[`adopt/${id}`]))
+const catalogDecisions = (c) => part(`${DECISIONS} (catalog)`, Object.entries(c.decisions).filter(([k]) => !k.startsWith('adopt/')))
+const labelOf = (i) => i.label ?? i
+
 /** Steps of docs/adocao.md §3 and docs/avaliar-catalogo.md, in order. Every one is required. */
 export const STEPS = [
   { id: 'manifest', inputs: () => [TOML], probe: (c) => adoptItems(c, 'manifesto') },
-  { id: 'catalog', inputs: () => [TOML, LOCK, DECISIONS], probe: (c) => mustExitZero(c, 'catalog') },
+  { id: 'catalog', inputs: (c) => [manifestPart(c), LOCK, catalogDecisions(c)], probe: (c) => mustExitZero(c, 'catalog') },
   { id: 'base', inputs: () => [TOML, LOCK], probe: (c) => all(adoptItems(c, 'base'), mustExitZero(c, 'check', '--no-proof')) },
-  { id: 'own-rules', inputs: (c) => [DECISIONS, evidenceOf(c, 'own-rules')], probe: (c) => decided(c, 'own-rules') },
-  { id: 'git-hooks', inputs: () => [TOML, '.githooks'], probe: hooksReject },
+  {
+    id: 'own-rules',
+    defer: 'empty-repo',
+    inputs: (c) => [...decisionPart(c, 'own-rules'), evidenceOf(c, 'own-rules')],
+    probe: (c) => decided(c, 'own-rules'),
+  },
+  { id: 'git-hooks', inputs: (c) => [manifestPart(c, 'gates'), ...decisionPart(c, 'hooks'), '.githooks'], probe: hooksReject },
   {
     id: 'placement',
-    inputs: (c) => [TOML, c.manifest?.gates?.params?.['colocacao-arquivo']?.matriz, evidenceOf(c, 'placement')],
+    defer: 'empty-repo',
+    inputs: (c) => {
+      const params = ['gates', 'params', 'colocacao-arquivo']
+      const matrix = params.reduce((v, k) => v?.[k], c.manifest)?.matriz
+      return [manifestPart(c, ...params), ...decisionPart(c, 'placement'), matrix, evidenceOf(c, 'placement')]
+    },
     probe: placement,
   },
-  { id: 'baseline', inputs: () => [TOML], probe: (c) => adoptItems(c, 'baseline') },
-  { id: 'vault', inputs: () => [TOML, DECISIONS], probe: vault },
-  { id: 'identity', inputs: () => [TOML, DECISIONS], probe: (c) => (c.manifest?.identity ? pass('[identity] declared') : decided(c, 'identity')) },
+  { id: 'baseline', inputs: (c) => [manifestPart(c, 'gates')], probe: (c) => adoptItems(c, 'baseline') },
+  { id: 'vault', defer: 'person', inputs: (c) => [manifestPart(c, 'secrets'), ...decisionPart(c, 'vault', 'secrets')], probe: vault },
+  {
+    id: 'identity',
+    defer: 'person',
+    inputs: (c) => [manifestPart(c, 'identity'), ...decisionPart(c, 'identity'), evidenceOf(c, 'identity')],
+    probe: (c) => (c.manifest?.identity ? pass('[identity] declared') : decided(c, 'identity')),
+  },
   {
     id: 'memory',
-    inputs: () => [TOML],
+    inputs: (c) => [manifestPart(c, 'memory')],
     probe: (c) => all(adoptItems(c, 'memoria', 'backlog'), mustExitZero(c, 'memory', 'audit'), mustExitZero(c, 'handoff', 'check')),
   },
-  { id: 'boot', inputs: () => [TOML, LOCK, '.ai/context-digest.txt'], probe: (c) => adoptItems(c, 'boot', 'runtime', 'cache-fora-do-git') },
-  { id: 'agent-gates', inputs: () => [TOML, '.claude/settings.json'], probe: agentGates },
-  { id: 'doctrines', inputs: () => [TOML, LOCK], probe: (c) => all(adoptItems(c, 'doutrinas', 'gates-locais'), mustExitZero(c, 'doctor')) },
+  {
+    id: 'boot',
+    inputs: (c) => [manifestPart(c, 'runtime'), manifestPart(c, 'tars'), LOCK, '.ai/context-digest.txt'],
+    probe: (c) => adoptItems(c, 'boot', 'runtime', 'cache-fora-do-git'),
+  },
+  {
+    id: 'agent-gates',
+    inputs: (c) => [manifestPart(c, 'tars', 'agent_gates'), ...decisionPart(c, 'agent-gates'), '.claude/settings.json'],
+    probe: agentGates,
+  },
+  {
+    id: 'doctrines',
+    inputs: (c) => [manifestPart(c, 'gates'), ...decisionPart(c, 'doutrinas', 'gates-locais'), LOCK],
+    probe: (c) => all(adoptItems(c, 'doutrinas', 'gates-locais'), mustExitZero(c, 'doctor')),
+  },
 ]
 
 function hashPath(h, root, rel) {
@@ -161,7 +227,10 @@ export const context = (root, run) => ({
 
 export function inputsHash(c, step) {
   const h = createHash('sha256')
-  for (const rel of step.inputs(c).filter(Boolean)) hashPath(h, c.root, rel)
+  for (const input of step.inputs(c).filter(Boolean)) {
+    if (input.label) h.update(`${input.label}\0${input.value}\0`)
+    else hashPath(h, c.root, input)
+  }
   return `sha256-${h.digest('hex').slice(0, 32)}`
 }
 
@@ -170,29 +239,41 @@ function readLock(root) {
   return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null
 }
 
-/** `tars check`: the required steps without a valid proof. Cheap, runs no probe. */
-export function unproven(root) {
+/** `tars check`: what is open (fails) and what is validly deferred (warns). Cheap, runs no probe. */
+export function proofStatus(root, now = Date.now()) {
   let lock
   try {
     lock = readLock(root)
   } catch (e) {
-    return [`${ADOPTION_LOCK} unreadable: ${e.message}`]
+    return { open: [`${ADOPTION_LOCK} unreadable: ${e.message}`], deferred: [] }
   }
   const c = context(root, null)
-  return STEPS.flatMap((s) => {
+  const open = []
+  const deferred = []
+  for (const s of STEPS) {
     const entry = lock?.steps?.[s.id]
-    if (!entry) return [`adoption step ${s.id}: no proof`]
-    if (entry.ok !== true) return [`adoption step ${s.id}: failed proof`]
-    if (entry.inputs !== inputsHash(c, s)) return [`adoption step ${s.id}: stale proof (one of these changed: ${s.inputs(c).filter(Boolean).join(', ')})`]
-    return []
-  })
+    const label = `adoption step ${s.id}`
+    if (!entry) open.push(`${label}: no proof`)
+    else if (entry.deferred) {
+      const defer = c.decisions[`adopt/${s.id}`]?.defer
+      const problem = defer ? deferralProblem(root, s, defer, now) : 'the decision to defer is gone'
+      if (problem) open.push(`${label}: ${problem}`)
+      else deferred.push(`${label}: deferred (${defer.because})`)
+    } else if (entry.ok !== true) open.push(`${label}: failed proof`)
+    else if (entry.inputs !== inputsHash(c, s)) {
+      open.push(`${label}: stale proof, not a failure of the step; inputs: ${s.inputs(c).filter(Boolean).map(labelOf).join(', ')}`)
+    }
+  }
+  return { open, deferred }
 }
 
-/** Runs every probe. Writes the lock only with `write` and only when all pass; same inputs, same file. */
+/** Runs every probe. Writes the lock only with `write` and only when every step passes or is validly deferred. */
 export function prove({ root, run, write = true, log = console.log, now = () => new Date().toISOString() }) {
   const c = context(root, run)
   const previous = readLock(root)?.steps ?? {}
   const steps = {}
+  const missing = []
+  const deferred = []
   for (const s of STEPS) {
     let r
     try {
@@ -200,12 +281,23 @@ export function prove({ root, run, write = true, log = console.log, now = () => 
     } catch (e) {
       r = fail(`the probe crashed: ${e.message}`)
     }
-    log(`${r.ok ? 'OK     ' : 'MISSING'} ${s.id.padEnd(12)} ${r.detail}`)
+    const defer = c.decisions[`adopt/${s.id}`]?.defer
+    const problem = !r.ok && defer ? deferralProblem(root, s, defer, Date.now()) : null
+    const postponed = !r.ok && defer && !problem
+    if (problem) r = fail(`${r.detail} · ${problem}`)
+    const state = r.ok ? 'OK' : postponed ? 'DEFERRED' : 'MISSING'
+    log(`${state.padEnd(8)} ${s.id.padEnd(12)} ${postponed ? defer.because : r.detail}`)
+    if (!r.ok && !postponed) {
+      missing.push(s.id)
+      continue
+    }
     const inputs = inputsHash(c, s)
-    const same = previous[s.id]?.ok && previous[s.id].inputs === inputs
-    steps[s.id] = !r.ok ? { ok: false } : same ? previous[s.id] : { ok: true, inputs, at: now(), evidence: r.detail.slice(0, 300) }
+    const was = previous[s.id]
+    if (postponed) {
+      deferred.push(s.id)
+      steps[s.id] = was?.deferred === defer.because ? was : { deferred: defer.because, at: now() }
+    } else steps[s.id] = was?.ok && was.inputs === inputs ? was : { ok: true, inputs, at: now(), evidence: r.detail.slice(0, 300) }
   }
-  const missing = Object.keys(steps).filter((k) => !steps[k].ok)
   if (write && !missing.length) writeFileSync(join(root, ADOPTION_LOCK), JSON.stringify({ lockfileVersion: 1, steps }, null, 2) + '\n')
-  return { ok: !missing.length, missing, steps }
+  return { ok: !missing.length, missing, deferred, steps }
 }
