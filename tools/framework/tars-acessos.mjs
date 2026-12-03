@@ -1,45 +1,45 @@
 #!/usr/bin/env node
-// `tars acessos daneel` — GERA o inventario de acessos da Daneel (`acessos/daneel.md`).
-// Fase 3 da tarefa "Daneel como agente de verdade" (fonte: /workspace/.cache/daneel-arquitetura.md
-// secao 4). O padrao vem do mercado (Steampipe/nhi-scan `diff` de inventario): o inventario e'
-// GERADO, nunca escrito a mao, e a divergencia entre duas geracoes e' o DRIFT.
+// `tars acessos daneel` — GENERATES Daneel's access inventory (`acessos/daneel.md`).
+// Phase 3 of the "Daneel as a real agent" task (source: /workspace/.cache/daneel-arquitetura.md
+// section 4). The pattern comes from the market (Steampipe/nhi-scan inventory `diff`): the inventory is
+// GENERATED, never hand-written, and the divergence between two generations is the DRIFT.
 //
-// PORQUE EXISTE: a skill `.ai/skills/daneel/SKILL.md` APONTA para o inventario; se o inventario
-// fosse lista mantida a mao, viraria uma segunda fonte de verdade sobre acesso (morre por drift).
+// WHY IT EXISTS: the `.ai/skills/daneel/SKILL.md` skill POINTS to the inventory; if the inventory
+// were a hand-maintained list, it would become a second source of truth about access (dies from drift).
 //
-// GARANTIAS (o que torna o script seguro para rodar contra o cofre):
-//   1. READ-ONLY: so' GET/list/read. Nunca cria, edita ou apaga nada em GitHub/1Password/host.
-//   2. NUNCA imprime VALOR de segredo: GitHub usa a API (nao mostra token); 1Password lista
-//      cofres/itens/campos por NOME (nunca `op read`); a saida passa por `assertSemSegredo`.
-//   3. Falta credencial = seccao vira "(indisponivel: <motivo>)", nunca um inventario mentiroso.
+// GUARANTEES (what makes the script safe to run against the vault):
+//   1. READ-ONLY: only GET/list/read. Never creates, edits or deletes anything in GitHub/1Password/host.
+//   2. NEVER prints a secret VALUE: GitHub uses the API (does not show the token); 1Password lists
+//      vaults/items/fields by NAME (never `op read`); the output goes through `assertSemSegredo`.
+//   3. Missing credential = section becomes "(indisponivel: <motivo>)", never a lying inventory.
 //
-// Uso:
-//   tars acessos daneel [--out <arquivo.md>] [--json]   GERA o inventario
-//   tars acessos check  [--out <arquivo.md>]            testa cada acesso e compara com o
-//                                                       commitado (drift); != 0 quando diverge
+// Usage:
+//   tars acessos daneel [--out <arquivo.md>] [--json]   GENERATES the inventory
+//   tars acessos check  [--out <arquivo.md>]            tests each access and compares with the
+//                                                       committed one (drift); != 0 when it diverges
 //   node tools/framework/tars-acessos.mjs daneel --out /tmp/acessos/daneel.md
 //
-// Testes rodam SEM REDE: os coletores recebem `run`/`gh`/`op` injetados (o default fala com o
-// mundo de verdade). Ver `tars-acessos.test.mjs`.
+// Tests run WITHOUT NETWORK: the collectors receive `run`/`gh`/`op` injected (the default talks to the
+// real world). See `tars-acessos.test.mjs`.
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { findSecrets } from './secrets-patterns.mjs'
 
-/** Orgs que a Daneel atende hoje (fonte: `.cache/gh-daneel-push.sh`). Configuravel pelo caller. */
+/** Orgs that Daneel serves today (source: `.cache/gh-daneel-push.sh`). Configurable by the caller. */
 export const ORGS_PADRAO = ['HuldLabs', 'growthsbr', 'FabberLabs']
 /**
- * Hosts SSH do homelab. O nome resolve por DNS (`nuc.czul.net`) e o IP e' o da LAN
- * (`10.0.0.x`) — os dois entram porque a resolucao muda conforme a rede. Fonte:
+ * Homelab SSH hosts. The name resolves via DNS (`nuc.czul.net`) and the IP is the LAN one
+ * (`10.0.0.x`) — both are included because resolution changes with the network. Source:
  * `daneel-arquitetura.md` (`nuc` 10.0.0.220, `hermes` 10.0.0.200, `pve` 10.0.0.3).
  */
 export const HOSTS_PADRAO = ['nuc.czul.net', '10.0.0.220', '10.0.0.200', '10.0.0.3']
-/** Ferramentas cuja versao entra no inventario. */
+/** Tools whose version goes into the inventory. */
 export const FERRAMENTAS_PADRAO = ['op', 'gh', 'git', 'docker', 'uv']
 
 /**
- * O commando default: roda um processo e devolve `{ ok, out }` trimado (nunca lanca).
- * `env` extra permite injetar `OP_SERVICE_ACCOUNT_TOKEN` sem tocar no ambiente global.
+ * The default command: runs a process and returns `{ ok, out }` trimmed (never throws).
+ * Extra `env` lets `OP_SERVICE_ACCOUNT_TOKEN` be injected without touching the global environment.
  */
 function runnerDefault(cmd, args, { env, input, timeout = 20000 } = {}) {
   const r = spawnSync(cmd, args, {
@@ -53,19 +53,19 @@ function runnerDefault(cmd, args, { env, input, timeout = 20000 } = {}) {
 }
 
 /**
- * Guarda de conteudo: a saida NUNCA pode casar padrao de segredo. Reusa a lista unica do Tars
- * (`secrets-patterns.mjs`, R3) — o mesmo arquivo que o pre-commit usa. Reprova ALTO se casar.
+ * Content guard: the output can NEVER match a secret pattern. Reuses Tars' single list
+ * (`secrets-patterns.mjs`, R3) — the same file the pre-commit uses. Rejects LOUDLY if it matches.
  */
 export function assertSemSegredo(texto) {
   const hits = findSecrets(texto)
   if (hits.length) throw new Error(`inventario contem padrao de SEGREDO (${hits.join(', ')}): recusado antes de gravar`)
 }
 
-/** `gh api <rota>` -> JSON parseado; `null` quando falha (a secao reporta "(indisponivel)"). */
+/** `gh api <rota>` -> parsed JSON; `null` when it fails (the section reports "(indisponivel)"). */
 function ghJson(gh, rota) {
   const r = gh(['api', rota, '--paginate'])
   if (!r.ok) return null
-  // `--paginate` concatena arrays; quando a API devolve um objeto unico, nao ha' o que juntar.
+  // `--paginate` concatenates arrays; when the API returns a single object, there is nothing to join.
   try {
     return JSON.parse(r.out)
   } catch {
@@ -73,7 +73,7 @@ function ghJson(gh, rota) {
   }
 }
 
-/** Contas/orgs/repos visiveis + convites pendentes. Nunca imprime token (a API autentica sozinha). */
+/** Visible accounts/orgs/repos + pending invitations. Never prints the token (the API authenticates itself). */
 export function coletarGitHub({ gh }) {
   const eu = gh(['api', 'user', '--jq', '.login'])
   const login = eu.ok ? eu.out.trim() : null
@@ -93,7 +93,7 @@ export function coletarGitHub({ gh }) {
       })
     }
   }
-  // Repos de usuario (nao-org) entram com o login como "org".
+  // User (non-org) repos come in with the login as "org".
   const meus = ghJson(gh, 'user/repos?per_page=100&affiliation=owner') ?? []
   for (const r of meus) {
     if (repos.some((x) => x.nome === r.full_name)) continue
@@ -106,9 +106,9 @@ export function coletarGitHub({ gh }) {
 }
 
 /**
- * Cofres e NOMES de itens/campos que a SA enxerga (`op vault list`, `op item list`, `op item get
- * --format=json`). NUNCA `op read`/`--reveal`: nenhum valor sai do cofre. Falha em um item nao
- * derruba o resto.
+ * Vaults and item/field NAMES that the SA can see (`op vault list`, `op item list`, `op item get
+ * --format=json`). NEVER `op read`/`--reveal`: no value leaves the vault. A failure on one item does not
+ * take down the rest.
  */
 export function coletar1Password({ op }) {
   const vaults = op(['vault', 'list', '--format=json'])
@@ -146,7 +146,7 @@ export function coletar1Password({ op }) {
   return { ok: true, cofres }
 }
 
-/** Hosts SSH: entra? sudo sem senha? — testado com `true` e `sudo -n true`, nunca com segredo. */
+/** SSH hosts: can it get in? passwordless sudo? — tested with `true` and `sudo -n true`, never with a secret. */
 export function coletarHosts({ ssh, hosts = HOSTS_PADRAO }) {
   const lista = []
   for (const host of hosts) {
@@ -161,7 +161,7 @@ export function coletarHosts({ ssh, hosts = HOSTS_PADRAO }) {
   return { ok: true, hosts: lista }
 }
 
-/** Versoes das ferramentas (uma linha cada). Ferramenta ausente nao derruba a secao. */
+/** Tool versions (one line each). A missing tool does not take down the section. */
 export function coletarFerramentas({ run, ferramentas = FERRAMENTAS_PADRAO }) {
   return {
     ok: true,
@@ -173,8 +173,8 @@ export function coletarFerramentas({ run, ferramentas = FERRAMENTAS_PADRAO }) {
 }
 
 /**
- * Monta o inventario como DADOS (nao markdown) — o markdown e' so' a projecao. Assim o mesmo
- * resultado serve para `--json` e para o `diff` de drift entre duas geracoes.
+ * Assembles the inventory as DATA (not markdown) — the markdown is only the projection. Thus the same
+ * result serves `--json` and the drift `diff` between two generations.
  */
 export function montarInventario({ gh, op, ssh, run, orgs = ORGS_PADRAO, hosts = HOSTS_PADRAO, ferramentas = FERRAMENTAS_PADRAO } = {}) {
   return {
@@ -187,7 +187,7 @@ export function montarInventario({ gh, op, ssh, run, orgs = ORGS_PADRAO, hosts =
   }
 }
 
-/** Projecao do inventario em markdown. Ordena repos para o `diff` de drift ser estavel. */
+/** Projection of the inventory into markdown. Sorts repos so the drift `diff` is stable. */
 export function renderInventario(inv) {
   const L = ['# Acessos da Daneel', '', `Gerado em ${inv.gerado_em} — NAO editar a mao (rode \`tars acessos daneel\`).`, '']
 
@@ -228,8 +228,8 @@ export function renderInventario(inv) {
 }
 
 /**
- * Fluxo completo: coleta -> monta -> RENDERIZA -> GUARDA contra segredo -> grava.
- * A guarda roda no TEXTO FINAL (o artefato), nao na entrada — e' o que de fato vai para o disco.
+ * Full flow: collect -> assemble -> RENDER -> GUARD against secrets -> write.
+ * The guard runs on the FINAL TEXT (the artifact), not on the input — it is what actually goes to disk.
  */
 export function gerarAcessos({ gh, op, ssh, run, hosts, ferramentas, out, log = console.log } = {}) {
   const inv = montarInventario({ gh, op, ssh, run, hosts, ferramentas })
@@ -245,14 +245,14 @@ export function gerarAcessos({ gh, op, ssh, run, hosts, ferramentas, out, log = 
 }
 
 /**
- * As dependencias de verdade (falam com o mundo) — os testes injetam as suas.
- * O PAT do GitHub entra por ENV (`GH_TOKEN`/`GITHUB_TOKEN`), nunca em arquivo de config nem
- * na URL do remote: o `gh` le' a variavel sozinho. O token da SA do 1Password idem. Nenhum
- * valor e' impresso — o `gh`/`op` autenticam por dentro.
- * SSH: o caminho padrao e' o helper `nuc.sh`/`daneel-ssh.sh` da sessao (lê a chave pela SA,
- * `IdentityAgent=none`); `DANEEL_SSH` aponta o helper quando ele nao esta' no cwd do projeto.
- * Sem o helper, cai num `ssh daneel@host` simples — que so' funciona se a chave ja' estiver
- * no ssh-agent, o que NAO e' o POP da Daneel (por isso o helper existe).
+ * The real dependencies (they talk to the world) — the tests inject their own.
+ * The GitHub PAT comes in by ENV (`GH_TOKEN`/`GITHUB_TOKEN`), never in a config file nor
+ * in the remote URL: `gh` reads the variable by itself. Same for the 1Password SA token. No
+ * value is printed — `gh`/`op` authenticate internally.
+ * SSH: the default path is the session's `nuc.sh`/`daneel-ssh.sh` helper (reads the key via the SA,
+ * `IdentityAgent=none`); `DANEEL_SSH` points to the helper when it is not in the project cwd.
+ * Without the helper, it falls back to a plain `ssh daneel@host` — which only works if the key is already
+ * in the ssh-agent, which is NOT Daneel's POP (that is why the helper exists).
  */
 export function depsReais(env = process.env) {
   const opEnv = env.OP_SERVICE_ACCOUNT_TOKEN ? { OP_SERVICE_ACCOUNT_TOKEN: env.OP_SERVICE_ACCOUNT_TOKEN } : undefined
@@ -269,10 +269,10 @@ export function depsReais(env = process.env) {
 }
 
 /**
- * DRIFT: a geracao nova contra a COMMITADA. A DATA de geracao e' ruido (muda toda vez) e sai
- * da comparacao — o que importa e' a lista de acessos. Devolve `null` quando nao ha' o que
- * comparar (arquivo commitado ausente = primeiro commit, nao e' drift), senao a lista de
- * linhas que divergem (com o sinal `+`/`-`), na ordem do arquivo novo.
+ * DRIFT: the new generation against the COMMITTED one. The generation DATE is noise (changes every time) and is left out
+ * of the comparison — what matters is the access list. Returns `null` when there is nothing to
+ * compare (committed file missing = first commit, not drift), otherwise the list of
+ * diverging lines (with the `+`/`-` sign), in the order of the new file.
  */
 export function compararDrift({ commitado, novo }) {
   if (commitado == null) return null
@@ -288,17 +288,17 @@ export function compararDrift({ commitado, novo }) {
   return divergentes
 }
 
-/** Le o inventario commitado no caminho dado (ou `null` quando o arquivo ainda nao existe). */
+/** Reads the committed inventory at the given path (or `null` when the file does not exist yet). */
 export function lerCommitado(arquivo) {
   if (!arquivo || !existsSync(resolve(arquivo))) return null
   return readFileSync(resolve(arquivo), 'utf8')
 }
 
 /**
- * `tars acessos check [--out <arquivo.md>]` — TESTA cada acesso de verdade (mesma coleta do
- * `daneel`) e compara com o inventario COMMITADO. Divergencia = drift: alguem mudou acesso
- * (org/repo/host/cofre) sem regenerar. Saida != 0 quando ha' drift (R4 — falha alta).
- * Sem arquivo commitado, o check nao inventa drift: reporta "nada a comparar".
+ * `tars acessos check [--out <arquivo.md>]` — TESTS each access for real (same collection as
+ * `daneel`) and compares with the COMMITTED inventory. Divergence = drift: someone changed access
+ * (org/repo/host/vault) without regenerating. Output != 0 when there is drift (R4 — loud failure).
+ * Without a committed file, the check does not invent drift: it reports "nada a comparar".
  */
 export function checarDrift({ commitado, novo } = {}) {
   const divergentes = compararDrift({ commitado, novo })
@@ -306,7 +306,7 @@ export function checarDrift({ commitado, novo } = {}) {
   return { ok: divergentes.length === 0, motivo: divergentes.length ? `${divergentes.length} linha(s) divergem do commitado` : 'inventario em dia (nenhum drift)', divergentes }
 }
 
-/** `tars acessos <sub>` — despacho fino; o julgamento mora nas funcoes acima. */
+/** `tars acessos <sub>` — thin dispatch; the judgment lives in the functions above. */
 export function runAcessos({ sub, rest = [], env = process.env, log = console.log } = {}) {
   const i = rest.indexOf('--out')
   const out = i === -1 ? null : rest[i + 1]

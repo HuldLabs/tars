@@ -1,19 +1,19 @@
-// Helper do `tars secrets refresh` (porte do `secrets-inject.mjs` do segtools). NAO e' ponto
-// de entrada: quem o roda e' o `op run --env-file=<template>` do tars-secrets.mjs, que ja'
-// resolveu as referencias do template no AMBIENTE deste processo. Aqui so' materializamos os
-// NOMES do template como JSON — nunca um nome a mais (o cache tem exatamente a lista do
-// template).
+// Helper for `tars secrets refresh` (port of segtools' `secrets-inject.mjs`). NOT an entry
+// point: whoever runs it is the `op run --env-file=<template>` of tars-secrets.mjs, which already
+// resolved the template references in the ENVIRONMENT of this process. Here we only materialize the
+// NAMES of the template as JSON — never one name more (the cache has exactly the template's
+// list).
 //
-// Por que `op run` e nao `op inject`: a chave de assinatura e' MULTILINHA, e nos dois formatos
-// do `op inject` ela quebra — template JSON entra CRU (JSON invalido) e template dotenv trunca
-// no primeiro \n EM SILENCIO. O `op run` entrega o valor INTACTO no ambiente do filho, e o
-// `JSON.stringify` daqui escapa a quebra de linha — o unico jeito de o cache carregar essa
-// chave. Nada e' impresso alem da contagem de nomes.
+// Why `op run` and not `op inject`: the signing key is MULTILINE, and in both formats
+// of `op inject` it breaks — JSON template comes in RAW (invalid JSON) and dotenv template truncates
+// at the first \n SILENTLY. `op run` delivers the value INTACT in the child's environment, and
+// `JSON.stringify` here escapes the line break — the only way for the cache to load this
+// key. Nothing is printed beyond the name count.
 //
-// Uso (so' pelo op run): node tars-secrets-inject.mjs <template> <saida.json>
+// Usage (only via op run): node tars-secrets-inject.mjs <template> <out.json>
 import fs from 'node:fs'
 
-/** No binario compilado roda como `tars __secrets-inject`: la' este arquivo nao existe em disco. */
+/** In the compiled binary it runs as `tars __secrets-inject`: this file does not exist on disk there. */
 export function injetar(tpl, out) {
   if (!tpl || !out) {
     console.error('uso: node tars-secrets-inject.mjs <template> <saida.json>')
@@ -41,8 +41,8 @@ export function injetar(tpl, out) {
     else obj[n] = v
   }
   if (faltando.length) {
-    // Falha RUIDOSA: referencia que nao resolveu (campo inexistente, cofre sem acesso) nao pode
-    // virar chave ausente no cache. So' os NOMES: valor nunca entra em mensagem.
+    // NOISY failure: an unresolved reference (nonexistent field, vault without access) must not
+    // become a missing key in the cache. Only the NAMES: a value never goes into a message.
     console.error(`[secrets] FATAL: referencia nao resolvida para: ${faltando.join(', ')}`)
     process.exit(1)
   }
