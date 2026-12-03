@@ -40,6 +40,9 @@ import { sessionAudit } from './tars-session-audit.mjs'
 import * as upgradeMod from './tars-upgrade.mjs'
 // `tars release-notes` (dev.20): as notas da Release geradas do CHANGELOG + artefatos.
 import * as releaseNotesMod from './tars-release-notes.mjs'
+// `tars release prepare` (dev.31): imprime o corpo do PR final da versao (template + secao do
+// topo do CHANGELOG). So' imprime; o dono mora no modulo proprio (R3).
+import * as releasePrepareMod from './tars-release-prepare.mjs'
 // `tars self-update` (dev.23): baixa a Release, confere o sha256, troca o binario e roda o sync.
 import * as selfUpdateMod from './tars-self-update.mjs'
 // `tars gates baseline` (item B3.3 do eixo de gates): a linha de base da adocao — a divida
@@ -576,7 +579,11 @@ async function catalogCommand(rest, project) {
   const r = catalogMod.avaliar(itens, await syncMod.readManifest(raiz), catalogMod.lerDecisoes(raiz))
   if (rest.includes('--json')) console.log(JSON.stringify(r, null, 2))
   else for (const i of r) console.log(`${i.estado.padEnd(9)} ${i.area}/${i.item}${i.porque ? ` (${i.porque})` : ''}  ${i.resumo}`)
-  if (r.some((i) => i.estado === 'pendente')) process.exit(1)
+  const pending = r.filter((i) => i.estado === 'pendente').map((i) => `${i.area}/${i.item}`)
+  if (pending.length) {
+    console.error(`${pending.length} pending: ${pending.join(', ')}`)
+    process.exit(1)
+  }
 }
 
 /** Imprime o que `divergenciasDeAdocao` acha; devolve quantas. Sem manifesto nao ha o que julgar. */
@@ -626,6 +633,10 @@ const COMMANDS = {
   handoff: handoffCommand,
   'upgrade-notes': upgradeCommand,
   'release-notes': (rest) => releaseNotesMod.cli(rest),
+  release: (rest, project) => {
+    if (rest[0] !== 'prepare') throw new Error('uso: tars release prepare [--project <dir>] [--tars <dir>]')
+    return releasePrepareMod.cli(rest.slice(1), { cwd: project })
+  },
   'self-update': (rest, project) =>
     selfUpdateMod.cli(rest, { atual: syncMod.readVersion(resolve(tarsHome() ?? syncMod.findTars())), project }),
   git: gitCommand,

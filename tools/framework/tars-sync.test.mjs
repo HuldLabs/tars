@@ -13,6 +13,8 @@ import {
   hashSource,
   hookBody,
   hookVivo,
+  hooksPathOf,
+  writeGitHooks,
   init,
   parseToml,
   readManifest,
@@ -1031,7 +1033,14 @@ describe("tars-sync — poda da saida gerada orfa", () => {
   });
 });
 
+const scaffoldBase = scaffold;
 describe("tars-sync — init", () => {
+  const scaffold = (o) => {
+    const r = scaffoldBase(o);
+    fs.mkdirSync(path.join(r.tars, ".ai", "skills", "tars-adoption"), { recursive: true });
+    fs.writeFileSync(path.join(r.tars, ".ai", "skills", "tars-adoption", "SKILL.md"), "---\nname: tars-adoption\n---\n");
+    return r;
+  };
   it("projeto novo ganha manifesto minimo, memoria vazia e ja' sincroniza", async () => {
     const { tars, project, base, lock } = scaffold({ manifest: null });
 
@@ -1040,9 +1049,9 @@ describe("tars-sync — init", () => {
     const toml = fs.readFileSync(path.join(project, ".ai", "tars.toml"), "utf8");
     expect(r.version).toBe("1.2.3");
     expect(toml).toContain("version = \"1.2.3\"");
-    expect(toml).toContain("skills  = []");
+    expect(toml).toContain('skills  = ["tars-adoption"]');
     expect(toml).toContain("# Manifesto do consumidor do Tars");
-    expect(declare(await readManifest(project))).toEqual([]);
+    expect(declare(await readManifest(project))).toEqual([{ area: "skills", item: "tars-adoption" }]);
     expect(fs.existsSync(path.join(project, ".ai", "memory"))).toBe(true);
     expect(fs.existsSync(lock)).toBe(true);
   });
@@ -1258,3 +1267,33 @@ describe('gate data-layout (BUG-18)', () => {
     expect(roda('data/dev/a')).toBe(0)
   })
 })
+
+describe("hooks path from the other side of a mount", () => {
+  const at = (hooksPath) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tars-hp-"));
+    execFileSync("git", ["init", "-q", dir]);
+    fs.mkdirSync(path.join(dir, ".githooks"));
+    fs.writeFileSync(path.join(dir, ".githooks", "pre-commit"), "#!/bin/sh\n", { mode: 0o755 });
+    execFileSync("git", ["-C", dir, "config", "core.hooksPath", hooksPath]);
+    return dir;
+  };
+  const manifest = { gates: { "pre-commit": ["gate-x"] } };
+  it("check accuses the dead path and the sync writes the relative one", async () => {
+    const dir = at("/home/nobody/x/.githooks");
+    expect(divergenciasDeAdocao(dir, manifest, {}).join()).toMatch(/HOOKS MORTOS/);
+    await writeGitHooks(dir, manifest, undefined, ["pre-commit"]);
+    expect(hooksPathOf(dir)).toBe(".githooks");
+    expect(fs.existsSync(path.join(dir, "home"))).toBe(false);
+    expect(divergenciasDeAdocao(dir, manifest, {}).join()).not.toMatch(/HOOKS MORTOS/);
+  });
+  it("an absolute path that exists is kept", () => {
+    const other = at(".githooks");
+    const dir = at(path.join(other, ".githooks"));
+    expect(divergenciasDeAdocao(dir, manifest, {}).join()).not.toMatch(/HOOKS MORTOS/);
+  });
+  it("the digest shouts", () => {
+    const dir = at("/home/nobody/x/.githooks");
+    const out = execFileSync("bash", [path.resolve(import.meta.dirname, "../../.ai/guards/sessionstart-context-digest.sh")], { input: "{}", encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: dir } });
+    expect(out).toMatch(/HOOKS MORTOS/);
+  });
+});

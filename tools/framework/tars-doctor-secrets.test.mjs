@@ -148,6 +148,17 @@ describe('S3 — doctorDoProjeto so age com opt-in', () => {
     expect(doctorDoProjeto(dir)).toBeNull()
   })
 
+  it('[identity] with only the commit author checks no secret; with a bot it does', () => {
+    const at = (toml) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-author-'))
+      fs.mkdirSync(path.join(dir, '.ai'))
+      fs.writeFileSync(path.join(dir, '.ai', 'tars.toml'), toml)
+      return doctorDoProjeto(dir)
+    }
+    expect(at('[identity]\ngit_email = "b@x.com"\n')).toBeNull()
+    expect(at('[identity]\ngit_email = "b@x.com"\nbot = "op://v/i/f"\n')?.ok).toBe(false)
+  })
+
   it('com [secrets] devolve as linhas; config invalida vira FALHA, nao excecao', () => {
     const dir = tmp()
     fs.mkdirSync(path.join(dir, '.ai'), { recursive: true })

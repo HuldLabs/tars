@@ -32,7 +32,7 @@ import { createHash } from 'node:crypto'
 import { chmod, cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import { dirname, join, relative, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 // Caminho de ITEM (chave de lock, drift, poda) e' identificador: sempre `/`, nunca o
 // separador da plataforma — senao o lock do Windows divergiria do Linux (tars-paths.mjs).
@@ -1045,6 +1045,9 @@ export function divergenciasDeAdocao(project, manifest, lock) {
   }
   const cited = missingBootPaths(project)
   if (cited.length) out.push(`AVISO: the boot cites items this repo does not declare: ${cited.join(', ')}`)
+  // What git itself reads, not what the sync would fix.
+  const dead = hooksPathOf(project) && deadHooks(project, manifest ?? {}, hooksPathOf(project))
+  if (dead) out.push(dead)
   if (declaredGitHooks(manifest ?? {}).length && hooksPathOf(project) === null) {
     out.push('gates de hook git declarados, mas core.hooksPath esta desligado: o commit nao roda gate nenhum (rode `tars sync`)')
   }
@@ -1058,7 +1061,11 @@ export function divergenciasDeAdocao(project, manifest, lock) {
 }
 
 export function effectiveHooksPath(project) {
-  return hooksPathOf(project) ?? DEFAULT_HOOKS_PATH
+  const declared = hooksPathOf(project) ?? DEFAULT_HOOKS_PATH
+  // An absolute path from the other side of a mount (host x container) makes git skip every hook in silence (kerr, 27/11
+  // and 03/12): when it does not exist here and the repo has the same folder, the folder of the repo is the one meant.
+  const here = basename(declared)
+  return isAbsolute(declared) && !existsSync(declared) && here.startsWith('.') && existsSync(join(project, here)) ? here : declared
 }
 
 // ---------------------------------------------------------------------------
@@ -1256,7 +1263,7 @@ export async function writeGitHooks(
   adopt = [],
 ) {
   if (!usesGitHooks(project, hooksPathOf(project), manifest)) return []
-  const dir = join(project, hooksPath)
+  const dir = resolve(project, hooksPath)
   const wrote = []
   await mkdir(dir, { recursive: true })
   // Declarar o gate E' pedir o hook: o `core.hooksPath` passa a apontar para ca' sem o
@@ -1338,7 +1345,7 @@ export function deadHooks(project, manifest, hooksPath = effectiveHooksPath(proj
   if (!usesGitHooks(project, hooksPathOf(project), manifest)) return null
   const esperados = declaredGitHooks(manifest)
   if (!esperados.length) return null
-  const dir = join(project, hooksPath)
+  const dir = resolve(project, hooksPath)
   if (!existsSync(dir)) return `HOOKS MORTOS: core.hooksPath=${hooksPath} nao existe — nenhum gate roda (rode \`tars sync\`)`
   const faltando = esperados.filter((h) => !hookVivo(join(dir, h)))
   return faltando.length
@@ -1356,7 +1363,7 @@ export const MANIFEST_TEMPLATE = `# Manifesto do consumidor do Tars (docs/TARS.m
 # usa. O MOTOR vem sempre (ai-memory, ai-layer-check, o sync e os hooks), sem declarar.
 [tars]
 version = "\${version}"
-skills  = []                                        # ex.: ["agent-coordination", "segtools-sdd"]
+skills  = ["tars-adoption"]                         # roteiro de adoção; ex. de outras: "agent-coordination", "segtools-sdd"
 rules   = []                                        # ex.: ["base"]
 memory  = []                                        # fatias da memoria base por tema, ex.: ["git", "db"]
 guards  = []                                        # ex.: ["block-secret-dump", "sessionstart-context-digest"]

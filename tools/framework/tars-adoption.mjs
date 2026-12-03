@@ -40,7 +40,9 @@ const gatesOf = (manifest, hook) => manifest?.gates?.[hook] ?? []
 /** A tars command that must end in 0. */
 function mustExitZero(c, ...cmd) {
   const r = c.run(cmd)
-  const last = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim().split(/\r?\n/).at(-1) ?? ''
+  // On failure, the line that says why, not whatever came last.
+  const lines = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim().split(/\r?\n/)
+  const last = (r.status && lines.findLast((l) => /FALHA|MISSING|DRIFT|pending:/.test(l))) || (lines.at(-1) ?? '')
   const detail = `tars ${cmd.join(' ')}: exit ${r.status} · ${last}`
   return r.status === 0 ? pass(detail) : fail(detail)
 }
@@ -74,6 +76,10 @@ function decided(c, id) {
   return pass(`${d.because} (${d.evidence})`)
 }
 const evidenceOf = (c, id) => c.decisions[`adopt/${id}`]?.evidence
+
+/** The script of the adoption itself must reach the agent of this repo. */
+const hasSkill = (c) =>
+  (c.manifest?.tars?.skills ?? []).includes('tars-adoption') ? pass('skill tars-adoption declared') : fail('declare "tars-adoption" in [tars].skills: it is the script of every adoption and upgrade')
 
 /** The commit-msg hook of this repo must refuse a message outside the standard. */
 function hooksReject(c) {
@@ -159,7 +165,7 @@ const labelOf = (i) => i.label ?? i
 
 /** Steps of docs/adocao.md §3 and docs/avaliar-catalogo.md, in order. Every one is required. */
 export const STEPS = [
-  { id: 'manifest', inputs: () => [TOML], probe: (c) => adoptItems(c, 'manifesto') },
+  { id: 'manifest', inputs: () => [TOML], probe: (c) => all(adoptItems(c, 'manifesto'), hasSkill(c)) },
   { id: 'catalog', inputs: (c) => [manifestPart(c), LOCK, catalogDecisions(c)], probe: (c) => mustExitZero(c, 'catalog') },
   { id: 'base', inputs: () => [TOML, LOCK], probe: (c) => all(adoptItems(c, 'base'), mustExitZero(c, 'check', '--no-proof')) },
   {
