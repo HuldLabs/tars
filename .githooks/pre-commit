@@ -3,6 +3,7 @@
 # Os gates vem de `[gates]` do .ai/tars.toml (catalogo em .ai/base/gates/, locais do projeto).
 set -e
 root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+TARS_PROJECT="$root"
 tars_home="${TARS_HOME:-/projects/tars}"
 if [ -x "$tars_home/dist/tars" ]; then exec "$tars_home/dist/tars" hooks pre-commit "$@"; fi
 if command -v tars >/dev/null 2>&1; then exec tars hooks pre-commit "$@"; fi
