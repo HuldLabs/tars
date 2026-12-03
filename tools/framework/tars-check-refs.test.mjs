@@ -1,6 +1,6 @@
-// `tars check-refs` — o contrato: a decisao citada no prompt tem de estar VISIVEL na arvore.
-// O caso que importa e' o NEGATIVO: sha que nao e' ancestral de HEAD (a regra inalcancavel
-// do incidente do fabber) e caminho ausente tem de reprovar — senao o check e' decorativo.
+// `tars check-refs` — the contract: the decision cited in the prompt must be VISIBLE in the tree.
+// The case that matters is the NEGATIVE one: a sha that is not an ancestor of HEAD (the unreachable rule
+// of the fabber incident) and a missing path must fail — otherwise the check is decorative.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -15,7 +15,7 @@ const raiz = () => {
 }
 afterEach(() => { for (const d of bases.splice(0)) fs.rmSync(d, { recursive: true, force: true }) })
 
-/** `git` falso: `is-ancestor` responde pelo mapa; `rev-parse HEAD` responde `head`. */
+/** Fake `git`: `is-ancestor` answers from the map; `rev-parse HEAD` answers `head`. */
 const gitFalso = (ancestrais, head = 'abcdef1234567890abcdef1234567890abcdef12') => (args) => {
   if (args[0] === 'rev-parse') return head === null ? { status: 128, stdout: '' } : { status: 0, stdout: head }
   if (args[0] === 'merge-base') return { status: ancestrais.includes(args[2]) ? 0 : 1, stdout: '' }

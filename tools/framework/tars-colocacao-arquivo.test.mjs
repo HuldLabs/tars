@@ -1,7 +1,7 @@
-// Testes do gate colocacao-arquivo (B1.1 e B1.2), fatia 2g do plano de release de 14/10.
-// Prova-se pelo EXIT CODE e pela MENSAGEM, com repo e matriz reais — nao pela leitura do
-// codigo. O par obrigatorio em cada regra: positivo (o caminho certo passa) e negativo (o
-// caminho errado REPROVA nomeando arquivo e familia).
+// Tests of the colocacao-arquivo gate (B1.1 and B1.2), slice 2g of the 14/10 release plan.
+// It is proven by the EXIT CODE and by the MESSAGE, with a real repo and matrix — not by reading the
+// code. The mandatory pair in each rule: positive (the right path passes) and negative (the
+// wrong path FAILS naming file and family).
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -20,7 +20,7 @@ const GATE = path.join(
   "gate.mjs",
 );
 
-/** Matriz minima no MESMO subconjunto da do segtools: paths, ext, nameBase, forbidden. */
+/** Minimal matrix in the SAME subset as segtools': paths, ext, nameBase, forbidden. */
 const MATRIZ = `
 # comentario solto no topo
 [[family]]
@@ -56,7 +56,7 @@ allowed = []
 severity = "block"
 `;
 
-/** Projeto minimo com a matriz e os arquivos dados, ja' no staged (o gate julga o STAGED). */
+/** Minimal project with the matrix and the given files, already staged (the gate judges the STAGED set). */
 function projeto(arquivos, matriz = MATRIZ) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tars-ca-"));
   spawnSync("git", ["init", "-q"], { cwd: dir });
@@ -176,8 +176,8 @@ describe("gate colocacao-arquivo — o par, com repo real", () => {
   });
 
   it("NEGATIVO: nao-classificado REPROVA nomeando o arquivo", () => {
-    // Matriz SEM a familia `root-files`: e' o buraco que a B1.1 existe para barrar — arquivo
-    // novo sem familia declarada nao vira permissao.
+    // Matrix WITHOUT the `root-files` family: it is the hole B1.1 exists to block — a new
+    // file without a declared family does not become permission.
     const semRoot = MATRIZ.replace(/\[\[family\]\]\nname = "root-files"[\s\S]*$/, "");
     const dir = projeto({ "solto.weird": "nada\n" }, semRoot);
     const r = rodar(dir, params());
