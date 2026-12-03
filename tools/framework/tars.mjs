@@ -579,7 +579,11 @@ async function catalogCommand(rest, project) {
   const r = catalogMod.avaliar(itens, await syncMod.readManifest(raiz), catalogMod.lerDecisoes(raiz))
   if (rest.includes('--json')) console.log(JSON.stringify(r, null, 2))
   else for (const i of r) console.log(`${i.estado.padEnd(9)} ${i.area}/${i.item}${i.porque ? ` (${i.porque})` : ''}  ${i.resumo}`)
-  if (r.some((i) => i.estado === 'pendente')) process.exit(1)
+  const pending = r.filter((i) => i.estado === 'pendente').map((i) => `${i.area}/${i.item}`)
+  if (pending.length) {
+    console.error(`${pending.length} pending: ${pending.join(', ')}`)
+    process.exit(1)
+  }
 }
 
 /** Imprime o que `divergenciasDeAdocao` acha; devolve quantas. Sem manifesto nao ha o que julgar. */
