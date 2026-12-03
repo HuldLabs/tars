@@ -1,11 +1,11 @@
-// Valida/injeta commit no formato <emoji> <type>(<scope>): <descr> (INV-GIT-2),
-// valida branch (<type>/<slug>) e tag (SemVer) — portado do Fabber
-// (docs/reference/fabber-githooks/conventional_emoji.py), em Node.
-// E valida o registro de licao/incidente (INV-LESSON-1): fix/bug/hotfix exige
-// trailer `Incident:`/`No-Incident: <motivo>`; feat/refactor/perf exige
-// `Lesson:`/`No-Lesson: <motivo>` com motivo >=10 chars. Escape = trailer,
-// nunca --no-verify. Portado de seo-brain §9-10 (ideia, reescrita em Node).
-// Uso:
+// Validates/injects a commit in the format <emoji> <type>(<scope>): <descr> (INV-GIT-2),
+// validates branch (<type>/<slug>) and tag (SemVer) — ported from Fabber
+// (docs/reference/fabber-githooks/conventional_emoji.py), in Node.
+// And validates the lesson/incident record (INV-LESSON-1): fix/bug/hotfix requires
+// trailer `Incident:`/`No-Incident: <reason>`; feat/refactor/perf requires
+// `Lesson:`/`No-Lesson: <reason>` with reason >=10 chars. Escape = trailer,
+// never --no-verify. Ported from seo-brain §9-10 (idea, rewritten in Node).
+// Usage:
 //   node validate-commit.mjs --validate <msgFile>
 //   node validate-commit.mjs --inject <msgFile>
 //   node validate-commit.mjs --validate-branch <branch>
@@ -18,10 +18,10 @@ import { TYPES, EMOJI, SUBJECT_RE, MAX_SUBJECT } from './emoji.mjs';
 
 const [mode, arg] = [process.argv[2], process.argv[3]];
 
-// dev.8, fatia 2: `[gates.params.commit-msg] lesson = "agent"` torna a exigencia de
-// licao/incidente CONDICIONAL ao AUTOR — o agente registra o que aprendeu, o humano que
-// escreve a mao nao inventa licao. Default `always`: cobra de todo mundo (o de sempre).
-// Emoji, tipo e os 72 chars NAO dependem do param — valem sempre.
+// dev.8, slice 2: `[gates.params.commit-msg] lesson = "agent"` makes the lesson/incident
+// requirement CONDITIONAL on the AUTHOR — the agent records what it learned, the human who
+// writes by hand does not invent a lesson. Default `always`: charges everyone (the usual).
+// Emoji, type and the 72 chars do NOT depend on the param — they always apply.
 const PARAMS = JSON.parse(process.env.TARS_GATE_PARAMS || '{}');
 
 const SEMVER_RE = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
@@ -30,29 +30,29 @@ const BUILD_ROOTS = new Set(['build', 'exp', 'sha', 'local', 'hotfix', 'fix']);
 const BRANCH_RE = /^([a-z]+)\/([a-z0-9][a-z0-9._-]{1,})$/;
 const BRANCH_TYPES = new Set(Object.keys(TYPES).filter((t) => t !== 'merge'));
 
-// Gate de registro de licao/incidente (INV-LESSON-1, seo-brain §9-10).
+// Lesson/incident record gate (INV-LESSON-1, seo-brain §9-10).
 const INCIDENT_TYPES = new Set(['fix', 'bug', 'hotfix']);
 const LESSON_TYPES = new Set(['feat', 'refactor', 'perf']);
-const NO_TRAILER_MIN = 10; // "nada novo" so vale se nomear (motivo >=10 chars)
-// TARS-RED-1: `fix:` SEM tocar um arquivo de teste e' a correcao que nao prova nada —
-// o teste que REPROVA antes da correcao e' o que distingue conserto de palpite (R4).
-// Escape honesto: `No-Test: <motivo >=10 chars>` no corpo (ex.: typo, doc, config).
+const NO_TRAILER_MIN = 10; // "nothing new" only counts if it names it (reason >=10 chars)
+// TARS-RED-1: `fix:` WITHOUT touching a test file is the correction that proves nothing —
+// the test that FAILS before the fix is what tells a fix from a guess (R4).
+// Honest escape: `No-Test: <reason >=10 chars>` in the body (e.g. typo, doc, config).
 const TEST_RE = /(^|\/)(test|tests|spec|specs|__tests__|__fixtures__)\//i;
-// Shell conta como teste (Endurance, 14/10: todo teste dele e' .sh/.bats).
+// Shell counts as a test (Endurance, 14/10: all its tests are .sh/.bats).
 const TEST_FILE_RE = /\.(test|spec)\.([cm]?[jt]sx?|sh)$|_test\.sh$|(^|\/)test-[^/]+\.sh$|\.bats$|(^|\/)(test_[^/]+|[^/]+_test)\.py$|(^|\/)tests?\.py$|(^|\/)conftest\.py$/i;
 
-// Licao/incidente em QUATRO CAMPOS (fabber LESSONS-LEARNED.md, item 36 do relatorio).
-// Um checklist sozinho pega o sintoma de novo; os 4 campos forcam a CAUSA. "be more careful"
-// nunca e' causa nem correcao — e o campo `causa raiz` nao pode repetir o `porque`.
+// Lesson/incident in FOUR FIELDS (fabber LESSONS-LEARNED.md, report item 36).
+// A checklist alone catches the symptom again; the 4 fields force the CAUSE. "be more careful"
+// is never a cause nor a correction — and the `root cause` field cannot repeat the `why`.
 const CAMPOS = ['error', 'why', 'root cause', 'origin', 'hypotheses', 'correction'];
-// 5o campo (doutrina "incidente -> prevencao propagada", governance/incidente-vira-prevencao.md):
-// `propagation` nomeia a CAMADA do Tars que impede a classe de voltar + o commit, ou `n/a` com
-// motivo. Obrigatorio em licao NOVA; em licao antiga (sem ele) so' AVISA — nao quebra historico.
+// 5th field (doctrine "incident -> propagated prevention", governance/incidente-vira-prevencao.md):
+// `propagation` names the Tars LAYER that prevents the class from returning + the commit, or `n/a`
+// with a reason. Mandatory in a NEW lesson; in an old lesson (without it) it only WARNS — no history break.
 const CAMPOS_EXTRA = ['propagation'];
-// `hypotheses` e' o campo do MEIO (fatia 2/5): entre `origin` e a correcao, registra o que foi
-// TESTADO E DESCARTADO — uma variavel por experimento. Sem ele a licao guarda so' a hipotese
-// vencedora e a proxima sessao repete os becos sem saida ja' percorridos.
-// Obrigatorio em licao NOVA (bloco); em licao antiga / de 1 linha so' AVISA — nao quebra historico.
+// `hypotheses` is the MIDDLE field (slice 2/5): between `origin` and the correction, it records what was
+// TESTED AND DISCARDED — one variable per experiment. Without it the lesson keeps only the winning
+// hypothesis and the next session repeats the dead ends already walked.
+// Mandatory in a NEW lesson (block); in an old / 1-line lesson it only WARNS — no history break.
 const CAMPOS_MEIO = ['hypotheses'];
 // The commit goes to the history, which is English: a Portuguese key is refused with its English name (owner, 2026-12-03).
 const PORTUGUESE = { erro: 'error', porque: 'why', 'causa raiz': 'root cause', origem: 'origin', hipoteses: 'hypotheses', correcao: 'correction', propagacao: 'propagation' };
@@ -68,7 +68,7 @@ function rejectPortugueseKeys(body) {
 const CAMPO_RE = new RegExp('^\\s*(?:[-*]\\s*)?(' + [...CAMPOS, ...CAMPOS_EXTRA, ...CAMPOS_MEIO].join('|') + ')\\s*:\\s*(.*)$', 'i');
 const VAGO_RE = /^(seja mais cuidadoso|ter mais cuidado|be more careful|prestar aten[cç][aã]o|mais aten[cç][aã]o)\b/i;
 
-/** Coleta os trailers `Lesson:`/`No-Lesson:`/`Incident:`/`No-Incident:` do corpo. */
+/** Collects the `Lesson:`/`No-Lesson:`/`Incident:`/`No-Incident:` trailers from the body. */
 function trailers(msg) {
   const out = {};
   for (const line of msg.split(/\r?\n/)) {
@@ -79,9 +79,9 @@ function trailers(msg) {
 }
 
 /**
- * Le o BLOCO de 4 campos (`erro:` / `porque:` / `causa raiz:` / `correcao:`) do corpo.
- * Devolve o mapa dos que apareceram (min/max de 3-4 campos por secao) — quem exige e' o
- * requireTrailer, que tambem confere `root cause` != `why` (senao nao cavou o nivel).
+ * Reads the 4-field BLOCK (`error:` / `why:` / `root cause:` / `correction:`) from the body.
+ * Returns the map of the ones that appeared (min/max of 3-4 fields per section) — the enforcer is
+ * requireTrailer, which also checks `root cause` != `why` (otherwise it did not dig a level).
  */
 function blocoLicao(msg) {
   const campos = {};
@@ -92,15 +92,15 @@ function blocoLicao(msg) {
   return campos;
 }
 
-/** Normaliza para comparar causa raiz × porque (minúsculas, sem pontuação/acento de borda). */
+/** Normalizes to compare root cause × why (lowercase, without trailing punctuation/accents). */
 const norm = (s) => String(s ?? '').toLowerCase().replace(/[.;:!?\s]+$/g, '').trim();
 
 /**
- * Exige o registro do tipo. O gate aceita DUAS formas:
- *   1. trailer `Lesson:`/`Incident:` em 1 linha, ou `No-<Kind>: <motivo >=10 chars>`;
- *   2. o bloco de 4 campos (`error`/`why`/`root cause`/`correction`) — que o commit de
- *      `fix` OBRIGA (item 36): o trailer de 1 linha resolve o incidente; a causa raiz exige
- *      os quatro. `root cause` == `why` reprova: nao cavou o nivel.
+ * Requires the record of the type. The gate accepts TWO forms:
+ *   1. 1-line `Lesson:`/`Incident:` trailer, or `No-<Kind>: <reason >=10 chars>`;
+ *   2. the 4-field block (`error`/`why`/`root cause`/`correction`) — which the `fix`
+ *      commit REQUIRES (item 36): the 1-line trailer resolves the incident; the root cause requires
+ *      the four. `root cause` == `why` fails: it did not dig a level.
  */
 function requireTrailer(type, tr, blocos, kind) {
   const cap = kind[0].toUpperCase() + kind.slice(1);
@@ -108,8 +108,8 @@ function requireTrailer(type, tr, blocos, kind) {
   const b = blocos[kind] || {};
   const faltando = CAMPOS.filter((c) => !b[c]);
   const temBloco = faltando.length === 0;
-  // 5o campo `propagation`: EXIGIDO no bloco (licao nova). Licao em 1 linha so' AVISA — a
-  // forma curta e' legado e nao pode quebrar o historico (doutrina incidente-vira-prevencao).
+  // 5th field `propagation`: REQUIRED in the block (new lesson). 1-line lesson only WARNS — the
+  // short form is legacy and cannot break history (doctrine incident-vira-prevencao).
   const avisoPropaga = (bloco) => {
     if (!bloco || bloco.propagation) return;
     console.error(`\ncommit-msg: AVISO — falta 'propagation' (5o campo da licao).`);
@@ -117,9 +117,9 @@ function requireTrailer(type, tr, blocos, kind) {
     console.error('  (guard > doctor > env/config do sync > gate de CI > skill — o mais automatico ganha):');
     console.error('    propagation: guard <commit> | doctor <commit> | ... | n/a <motivo>\n');
   };
-  // `hypotheses` fica entre `origin` e a correcao: o que foi testado e descartado, uma variavel
-  // por experimento. Bloco novo sem ela = licao que so' guarda a hipotese vencedora — REPROVA.
-  // Forma curta (1 linha) e' legado: so' AVISA.
+  // `hypotheses` sits between `origin` and the correction: what was tested and discarded, one variable
+  // per experiment. New block without it = lesson that keeps only the winning hypothesis — FAILS.
+  // Short form (1 line) is legacy: only WARNS.
   const faltaHipoteses = (b) => !b.hypotheses;
   const avisoHipoteses = () => {
     console.error(`\ncommit-msg: AVISA — falta 'hypotheses' (o que foi testado e descartado).`);
@@ -134,9 +134,9 @@ function requireTrailer(type, tr, blocos, kind) {
     console.error('               faltava reset por item (confirma a causa)\n');
     process.exit(1);
   };
-  // A PRIMEIRA pergunta e' a ORIGEM (doutrina "origem antes do sintoma"): a causa raiz e o
-  // buraco estrutural; `origin` e o que fez o buraco nascer. Bloco SEM ela = licao nova
-  // incompleta: REPROVA. Licao em 1 linha e' legado — so' AVISA.
+  // The FIRST question is the ORIGIN (doctrine "origin before symptom"): the root cause is the
+  // structural gap; `origin` is what made the gap appear. Block WITHOUT it = new lesson
+  // incomplete: FAILS. 1-line lesson is legacy — only WARNS.
   const faltaOrigem = (b) => !b.origin;
   const avisoOrigem = () => {
     console.error(`\ncommit-msg: AVISA — falta 'origin' (a causa da causa raiz).`);
@@ -150,8 +150,8 @@ function requireTrailer(type, tr, blocos, kind) {
     console.error('    origin: <a decisao/ausencia que criou o buraco>\n');
     process.exit(1);
   };
-  // `root cause` == `why` = nao cavou o nivel. Vale para o Incident E para a licao: a
-  // frase repetida e' o sintoma, nao a causa (fabber LESSONS-LEARNED.md).
+  // `root cause` == `why` = did not dig the level. Applies to the Incident AND to the lesson: the
+  // repeated sentence is the symptom, not the cause (fabber LESSONS-LEARNED.md).
   const mesmas = b['root cause'] && b['why'] && norm(b['root cause']) === norm(b['why']);
   const exigeCausa = () => {
     console.error(`\ncommit-msg: '${cap}' tem 'root cause' igual ao 'why' — cave um nivel.`);
@@ -162,10 +162,10 @@ function requireTrailer(type, tr, blocos, kind) {
   };
 
   if (kind === 'incident') {
-    // `No-Incident: <motivo>` e' o escape documentado no GATE.md (fix sem incidente, ex.: texto).
-    // Sem esta saida a mensagem oferecia o escape e o recusava sempre (bug U13, nutrelu 21/11).
+    // `No-Incident: <reason>` is the escape documented in GATE.md (fix without incident, e.g. text).
+    // Without this exit the message offered the escape and always refused it (bug U13, nutrelu 21/11).
     if (temNo && !Object.keys(b).length) return;
-    // `fix` de verdade: o Incident tem de vir COM os 4 campos (1 linha nao basta).
+    // real `fix`: the Incident has to come WITH the 4 fields (1 line is not enough).
     if (!temBloco) {
       console.error(`\ncommit-msg: '${type}' exige o Incident em 4 campos (INV-LESSON-1).`);
       console.error(`  campos que faltam ou estao vazios: ${faltando.length ? faltando.join(', ') : '—'}`);
@@ -188,17 +188,17 @@ function requireTrailer(type, tr, blocos, kind) {
     return;
   }
 
-  // Licao: trailer de 1 linha OU bloco completo (a escolha e' do autor).
+  // Lesson: 1-line trailer OR complete block (the choice is the author's).
   if (mesmas) exigeCausa();
-  // Trailer de 1 linha: forma LEGADO — so' AVISA (nao pode quebrar o historico), tanto pelo
-  // `origin` quanto pelo `propagation`. O BLOCO e' a forma nova, e ai' a origem e' exigida.
+  // 1-line trailer: LEGACY form — only WARNS (cannot break history), both for the
+  // `origin` and for the `propagation`. The BLOCK is the new form, and there the origin is required.
   if (tr[kind] || temNo) {
     if (faltaOrigem(b)) avisoOrigem();
     if (faltaHipoteses(b)) avisoHipoteses();
     return;
   }
-  // Bloco completo sem `propagation` = licao nova incompleta: AVISA, nao reprova (historico).
-  // Sem `origin` = licao que corrige o sintoma: REPROVA (doutrina "origem antes do sintoma").
+  // Complete block without `propagation` = new lesson incomplete: WARNS, does not fail (history).
+  // Without `origin` = lesson that fixes the symptom: FAILS (doctrine "origin before symptom").
   if (temBloco) {
     if (faltaOrigem(b)) exigeOrigem();
     if (faltaHipoteses(b)) exigeHipoteses(cap);
@@ -222,10 +222,10 @@ function requireTrailer(type, tr, blocos, kind) {
 }
 
 /**
- * TARS-RED-1: `fix:`/`🐛` tem de tocar um ARQUIVO DE TESTE (ou escapar com `No-Test:`).
- * Le os caminhos staged via `git diff --cached --name-only -z` na raiz do projeto.
- * Sem git/repo (fixture isolada): nao julga — gate que inventa caminho reprova tudo, e
- * falso-positivo e' pior que ausencia (o gate roda no hook real, onde o git existe).
+ * TARS-RED-1: `fix:`/`🐛` must touch a TEST FILE (or escape with `No-Test:`).
+ * Reads the staged paths via `git diff --cached --name-only -z` at the project root.
+ * No git/repo (isolated fixture): does not judge — a gate that invents a path fails everything, and
+ * a false positive is worse than absence (the gate runs in the real hook, where git exists).
  */
 function exigeTesteVermelho(msg, tr) {
   const temNoTest = tr['no-test'] && tr['no-test'].length >= NO_TRAILER_MIN;
@@ -234,7 +234,7 @@ function exigeTesteVermelho(msg, tr) {
   const r = spawnSync('git', ['diff', '--cached', '--name-only', '-z'], { cwd, encoding: 'utf8' });
   if (r.status !== 0 || typeof r.stdout !== 'string') return;
   const arquivos = r.stdout.split('\0').filter(Boolean);
-  if (!arquivos.length) return; // merge/rebase sem staged: nao ha' o que julgar
+  if (!arquivos.length) return; // merge/rebase with nothing staged: nothing to judge
   if (arquivos.some((f) => TEST_RE.test(f) || TEST_FILE_RE.test(f))) return;
   // Rust keeps the test in the source file (TARS-BUG-34): it counts when the commit ADDS a test.
   const rust = spawnSync('git', ['diff', '--cached', '-U0', '--no-ext-diff', '--no-color', '--', '*.rs'], { cwd, encoding: 'utf8' });
@@ -248,18 +248,18 @@ function exigeTesteVermelho(msg, tr) {
 }
 
 /**
- * QUEM escreveu o commit — a decisao e' do motor (`TARS_ACTOR`, calculado por
- * `tools/framework/tars-actor.mjs`), que ve' o env E a mensagem. Rodando o validador
- * SOZINHO (teste, uso direto), o modulo do ator e' carregado do catalogo; num consumidor
- * ele nao existe (o sync copia os gates, nao o `tools/framework/`), e por isso o import e'
- * dinamico. Sem modulo nenhum o default e' 'human' — o lado que COBRA a licao: um fallback
- * que afrouxa seria o gate que passa calado.
+ * WHO wrote the commit — the decision is the engine's (`TARS_ACTOR`, computed by
+ * `tools/framework/tars-actor.mjs`), which sees the env AND the message. Running the validator
+ * ALONE (test, direct use), the actor module is loaded from the catalog; in a consumer
+ * it does not exist (sync copies the gates, not `tools/framework/`), so the import is
+ * dynamic. Without any module the default is 'human' — the side that CHARGES the lesson: a fallback
+ * that loosens would be the gate that passes silently.
  *
- * `TARS_ACTOR` so' ATALHA quando diz `agent` — o valor que AFROUXA o gate (o agente paga a
- * licao) e' o unico que se pode acreditar sozinho. Qualquer outro valor (`human`, `0`,
- * vazio) nao prova nada: cai no motor, que le' env E mensagem. Ate' dev.8 o valor do env
- * era devolvido cru, e um `TARS_ACTOR=human` esquecido no ambiente do operador isentava o
- * AGENTE da licao sem que ninguem tivesse declarado nada.
+ * `TARS_ACTOR` only SHORTCUTS when it says `agent` — the value that LOOSENS the gate (the agent pays the
+ * lesson) is the only one that can be trusted alone. Any other value (`human`, `0`,
+ * empty) proves nothing: it falls into the engine, which reads env AND message. Until dev.8 the env value
+ * was returned raw, and a `TARS_ACTOR=human` left in the operator's environment exempted the
+ * AGENT from the lesson without anyone having declared anything.
  */
 async function atorDaMensagem(msg) {
   if (process.env.TARS_ACTOR === 'agent') return 'agent';
@@ -276,7 +276,7 @@ async function atorDaMensagem(msg) {
   return 'human';
 }
 
-// --validate-branch / --validate-tag sao independentes de arquivo.
+// --validate-branch / --validate-tag are independent of any file.
 if (mode === '--validate-branch') {
   const b = (arg || '').trim();
   if (!b) { console.error('branch vazia'); process.exit(1); }
@@ -302,7 +302,7 @@ const msg = fs.readFileSync(arg, 'utf8');
 const lines = msg.split(/\r?\n/);
 const first = lines[0] || '';
 
-// merges/reverts/fixups/squash = sem sujeito a validar
+// merges/reverts/fixups/squash = no subject to validate
 if (/^(Merge |Revert |fixup! |squash! )/.test(first) || first.startsWith('Revert "')) process.exit(0);
 
 if (mode === '--validate') {
@@ -315,7 +315,7 @@ if (mode === '--validate') {
     console.error('  fix the message; the hook is never bypassed.\n');
     process.exit(1);
   }
-  // EMOJI tem de casar com o TIPO (o commit-msg do Fabber usa --require-emoji).
+  // EMOJI has to match the TYPE (Fabber's commit-msg uses --require-emoji).
   const type = first.match(/(?:^\S+\s+)?([a-z]+)(\(|!|:)/)?.[1];
   if (type && TYPES[type]) {
     const got = first.match(/^(\S+)\s+/)?.[1];
@@ -329,21 +329,21 @@ if (mode === '--validate') {
     console.error(`commit-msg: sujeito com ${first.length} chars (max ${MAX_SUBJECT}).`);
     process.exit(1);
   }
-  // INV-LESSON-1: fix/bug/hotfix registra incidente; feat/refactor/perf registra licao.
-  // As linhas acima ja isentaram merge/revert/fixup!/squash!.
+  // INV-LESSON-1: fix/bug/hotfix records an incident; feat/refactor/perf records a lesson.
+  // The lines above already exempted merge/revert/fixup!/squash!.
   const ctype = first.match(/(?:^\S+\s+)?([a-z]+)(\(|!|:)/)?.[1];
   const body = lines.slice(1).join('\n');
   const blocos = { incident: blocoLicao(body), lesson: blocoLicao(body) };
-  // "be more careful" nunca e' causa raiz nem correcao (fabber LESSONS-LEARNED.md).
+  // "be more careful" is never a root cause nor a correction (fabber LESSONS-LEARNED.md).
   for (const [campo, valor] of Object.entries(blocos.lesson)) {
     if ((campo === 'root cause' || campo === 'correction') && VAGO_RE.test(valor)) {
       console.error(`commit-msg: '${campo}' vago ('${valor.slice(0, 40)}') — nomeie o arquivo/gate, nao o cuidado.`);
       process.exit(1);
     }
   }
-  // `lesson = "agent"`: quem escreve a mao (sem trailer, sem CLAUDECODE) nao paga licao —
-  // o registro e' do agente. O TARS-RED-1 (fix sem teste) fica FORA do condicional: a prova
-  // da correcao nao e' licao, e vale para os dois autores.
+  // `lesson = "agent"`: whoever writes by hand (no trailer, no CLAUDECODE) does not pay the lesson —
+  // the record is the agent's. TARS-RED-1 (fix without test) stays OUTSIDE the conditional: the proof
+  // of the correction is not a lesson, and applies to both authors.
   const cobraLicao = PARAMS.lesson !== 'agent' || (await atorDaMensagem(msg)) === 'agent';
   if (INCIDENT_TYPES.has(ctype) || LESSON_TYPES.has(ctype)) rejectPortugueseKeys(body);
   if (INCIDENT_TYPES.has(ctype)) {
@@ -355,7 +355,7 @@ if (mode === '--validate') {
 }
 
 if (mode === '--inject') {
-  // Normaliza o emoji: o TIPO e a fonte da verdade (substitui errado, idempotente).
+  // Normalizes the emoji: the TYPE is the source of truth (replaces wrong ones, idempotent).
   const m2 = first.match(/^(?:(\S+)\s+)?([a-z]+)(\([a-z0-9_/-]+\))?(!)?:\s+(.+)$/);
   if (m2) {
     const type = m2[2];

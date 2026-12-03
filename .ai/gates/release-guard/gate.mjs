@@ -9,6 +9,11 @@
 // Contrato (pre-commit): roda `git diff --cached` no projeto (TARS_PROJECT ou cwd), le a
 // lista de arquivos tocados e compara `.ai/VERSION` com o HEAD. exit != 0 = reprova.
 // Escape: `No-Release: <motivo de 10+ chars>` no corpo da mensagem do commit.
+//
+// LEVEL (dev.31): a commit that takes `.ai/VERSION` out of `-dev.N` (drops `-dev`,
+// bumps patch/minor/major, or skips N) is a LEVEL change — only the OWNER decides it
+// (release.md). It needs `Level-Approved: <date> <where>` from the owner in the message.
+// And `-rc.M` in the version source never ships: the RC is a TAG, the source stays dev.N.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
@@ -41,11 +46,43 @@ const staged = (root) =>
     .map((s) => s.trim())
     .filter(Boolean)
 
+/** `MAJOR.MINOR.PATCH[-pre]` parsed; `null` when it does not match. */
+export function parseVersion(v) {
+  const m = /^(\d+)\.(\d+)\.(\d+)(?:-(.+))?$/.exec((v ?? '').trim())
+  return m ? { major: +m[1], minor: +m[2], patch: +m[3], pre: m[4] ?? null } : null
+}
+
+/** Kinds of LEVEL change from `de` to `para` (empty = same level). `dev.N` -> `dev.N+1` is
+ *  not a level change; dropping `-dev`, bumping a number or skipping N is. */
+export function levelChanges(de, para) {
+  const a = parseVersion(de)
+  const b = parseVersion(para)
+  if (!a || !b || de === para) return []
+  const kinds = []
+  const devA = /^dev\.(\d+)$/.exec(a.pre ?? '')
+  const devB = /^dev\.(\d+)$/.exec(b.pre ?? '')
+  if (devA && !b.pre) kinds.push('dropping -dev')
+  if (a.major !== b.major) kinds.push('major')
+  if (a.minor !== b.minor) kinds.push('minor')
+  if (a.patch !== b.patch) kinds.push('patch')
+  // N restarts when the number changes; the number is what needs the owner then.
+  if (!kinds.length && devA && devB) return +devB[1] === +devA[1] + 1 ? [] : ['skipping N']
+  if (!kinds.length) kinds.push(`pre-release ${a.pre ?? '-'} -> ${b.pre ?? '-'}`)
+  return kinds
+}
+
 /**
  * Julga o commit staged. Devolve `{ok, motivo}` — sem efeito colateral (o CLI traduz).
  * `mensagem` (opcional) e' o texto do commit, para o escape `No-Release:`.
  */
 export function julgar(root, { mensagem = null, arquivos = staged(root), head = versaoNoHead(root), atual = versaoDe(root) } = {}) {
+  // The RC lives in the TAG, never in the version source (release.md, "Versao candidata").
+  if (atual && /-rc\.\d+$/.test(atual)) return { ok: false, motivo: `.ai/VERSION has -rc suffix (${atual}); the RC is a tag, not the source` }
+  const levels = levelChanges(head, atual)
+  if (levels.length) {
+    const approved = /^\s*Level-Approved:\s*\d{4}-\d{2}-\d{2}\s+\S.{2,}/im.test(mensagem ?? '')
+    if (!approved) return { ok: false, motivo: `level change (${levels.join(' + ')}) without \`Level-Approved: <date> <where>\`` }
+  }
   if (!tocaMotor(arquivos)) return { ok: true, motivo: 'nao toca o motor do Tars' }
   if (mensagem && /No-Release:\s*\S[\s\S]{9,}/i.test(mensagem)) return { ok: true, motivo: 'No-Release declarado' }
   const subiuVersao = atual && atual !== head
@@ -94,6 +131,8 @@ if (process.argv[1] && new URL(import.meta.url).pathname === process.argv[1]) {
         'Suba `.ai/VERSION` (e o espelho `package.json`) e acrescente a secao da versao no',
         '`CHANGELOG.md` com as 4 subsecoes (O que mudou / Por que / Arquivos impactados /',
         'O que o consumidor faz). Se for isento, declare `No-Release: <motivo>` no commit.',
+        'Troca de nivel (sair de -dev, patch/minor/major, pular N) e` do DONO: o commit precisa',
+        'de `Level-Approved: <AAAA-MM-DD> <onde>` no corpo. `-rc.M` nunca vai na fonte da versao.',
         '',
       ].join('\n'),
     )

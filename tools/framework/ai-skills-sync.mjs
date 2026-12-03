@@ -1,28 +1,28 @@
 #!/usr/bin/env node
-// Catalogo de skills de terceiros (ADR-019 rev. 2, camada 4 / SEG-846).
+// Third-party skills catalog (ADR-019 rev. 2, layer 4 / SEG-846).
 //
-// Por que um fetcher proprio e nao o `rulesync install` (que declaramos em `rulesync.jsonc`
-// como a FONTE da verdade do catalogo): o decode de conteudo do rulesync 25.0.0 passa tudo
-// por UTF-8 e destroi binarios — cada byte >= 0x80 vira U+FFFD, entao o PNG `89 50 4e 47`
-// chega como `EF BF BD 50 4E 47` em TODO transporte (github e git). O `--mode gh` ainda
-// injeta frontmatter de proveniencia e resolve a ref so' para a release mais recente. A API
-// do GitHub, em contrapartida, devolve o conteudo em base64 fiel (`.content`), que e' o que
-// este script usa. Ver a issue SEG-846.
+// Why a fetcher of its own and not `rulesync install` (which we declare in `rulesync.jsonc`
+// as the catalog's SOURCE of truth): the content decode of rulesync 25.0.0 passes everything
+// through UTF-8 and destroys binaries — every byte >= 0x80 becomes U+FFFD, so the PNG `89 50 4e 47`
+// arrives as `EF BF BD 50 4E 47` on EVERY transport (github and git). `--mode gh` also
+// injects provenance frontmatter and resolves the ref only to the latest release. The GitHub
+// API, by contrast, returns the content as faithful base64 (`.content`), which is what
+// this script uses. See issue SEG-846.
 //
-// O que ele faz:
-//   * le `rulesync.jsonc > sources` como a LISTA do catalogo (fonte unica);
-//   * resolve `owner/repo` -> commit de `ref` (default: branch default) e trava repo/caminho/
-//     commit/hash em `.ai/skills.lock.json`;
-//   * baixa cada skill em `path/<nome>/` pelo base64 da API (arquivo a arquivo, fiel);
-//   * copia para `.ai/skills/<nome>/`, que e' a FONTE neutra que o `ai:generate` le.
+// What it does:
+//   * reads `rulesync.jsonc > sources` as the catalog LIST (single source);
+//   * resolves `owner/repo` -> commit of `ref` (default: default branch) and pins repo/path/
+//     commit/hash in `.ai/skills.lock.json`;
+//   * downloads each skill in `path/<nome>/` via the API's base64 (file by file, faithful);
+//   * copies to `.ai/skills/<nome>/`, which is the neutral SOURCE that `ai:generate` reads.
 //
-// Uso:
-//   node tools/framework/ai-skills-sync.mjs --update   # resolve a ref de novo e atualiza o lock
-//   node tools/framework/ai-skills-sync.mjs            # restaura pelo commit travado (AC-02)
-//   node tools/framework/ai-skills-sync.mjs --check     # so' valida .ai/skills/ contra o lock
+// Usage:
+//   node tools/framework/ai-skills-sync.mjs --update   # resolves the ref again and updates the lock
+//   node tools/framework/ai-skills-sync.mjs            # restores from the pinned commit (AC-02)
+//   node tools/framework/ai-skills-sync.mjs --check     # only validates .ai/skills/ against the lock
 //
-// Token: usa `GITHUB_TOKEN`/`GH_TOKEN` (ou `gh auth token`) se houver — sem ele, a API publica
-// funciona dentro do limite anonimo.
+// Token: uses `GITHUB_TOKEN`/`GH_TOKEN` (or `gh auth token`) if present — without it, the public API
+// works within the anonymous limit.
 
 import { createHash } from 'node:crypto'
 import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
@@ -57,8 +57,8 @@ async function api(path) {
   return res.json()
 }
 
-// Le o array `sources` do rulesync.jsonc. O arquivo tem comentarios; tiramos `//` de linha
-// inteira e de fim de linha (nao ha `//` dentro de string nos nossos valores).
+// Reads the `sources` array from rulesync.jsonc. The file has comments; we strip `//` from
+// whole lines and from end of line (there is no `//` inside a string in our values).
 function readSources(text) {
   const stripped = text
     .split('\n')
@@ -79,7 +79,7 @@ function readSources(text) {
   })
 }
 
-// Lista os arquivos de um diretorio recursivo, caminhos relativos.
+// Lists the files of a directory recursively, relative paths.
 async function listFiles(dir, base = dir) {
   if (!existsSync(dir)) return []
   const out = []
@@ -91,7 +91,7 @@ async function listFiles(dir, base = dir) {
   return out.sort((a, b) => a.localeCompare(b))
 }
 
-// sha256 do CONTEUDO: `caminho\0conteudo\0` de cada arquivo, na ordem. Independente do mtime.
+// sha256 of the CONTENT: `caminho\0conteudo\0` of each file, in order. Independent of mtime.
 async function hashDir(dir) {
   const h = createHash('sha256')
   for (const rel of await listFiles(dir)) {
@@ -103,9 +103,9 @@ async function hashDir(dir) {
   return 'sha256-' + h.digest('hex')
 }
 
-// Baixa `path/<name>/` do commit travado, arquivo a arquivo, pelo base64 da API. O
-// `git/trees` da' a arvore recursiva (inclui subpastas como assets/, rules/, evals/) e o
-// `git/blobs` da' o conteudo fiel — a API REST de `contents` corta em 1MB por arquivo.
+// Downloads `path/<name>/` from the pinned commit, file by file, via the API's base64. The
+// `git/trees` gives the recursive tree (including subfolders like assets/, rules/, evals/) and
+// `git/blobs` gives the faithful content — the `contents` REST API truncates at 1MB per file.
 async function fetchSkill({ owner, repo, path, commit, name, dest }) {
   const tree = await api(`/repos/${owner}/${repo}/git/trees/${commit}?recursive=1`)
   const prefix = `${path}/${name}/`
@@ -126,7 +126,7 @@ async function fetchSkill({ owner, repo, path, commit, name, dest }) {
 async function resolveCommit({ owner, repo, ref }) {
   if (ref && /^[0-9a-f]{40}$/.test(ref)) return ref
   if (ref) return (await api(`/repos/${owner}/${repo}/commits/${ref}`)).sha
-  // Sem `ref`: a branch default. `/commits` (lista) devolve array; o 1o e' o head.
+  // No `ref`: the default branch. `/commits` (list) returns an array; the 1st is the head.
   const list = await api(`/repos/${owner}/${repo}/commits`)
   return (Array.isArray(list) ? list[0] : list).sha
 }

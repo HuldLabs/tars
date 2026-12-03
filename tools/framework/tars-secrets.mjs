@@ -1030,7 +1030,9 @@ export function doctorDoProjeto(root, { env = process.env, fs: fsm = fs, ...rest
   const file = path.join(root, '.ai', 'tars.toml')
   if (!fsm.existsSync(file)) return null
   const tabs = parseToml(fsm.readFileSync(file, 'utf8'))
-  if (!tabs.secrets && !tabs.identity) return null
+  // [identity] with only the author of the commits uses no vault: there is no secret to check.
+  const author = Object.keys(tabs.identity ?? {}).every((k) => ['git_email', 'git_name'].includes(k))
+  if (!tabs.secrets && author) return null
   try {
     const cfg = lerConfig(tabs.secrets ?? {}, { project: root, env, identityBot: tabs.identity?.bot })
     return doctor(cfg, { env, fs: fsm, cwd: root, remoteNome: tabs.identity?.remote ?? 'origin', ...rest })

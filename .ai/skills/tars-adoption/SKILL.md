@@ -19,7 +19,7 @@ O `tars check` reprova enquanto um passo obrigatório estiver sem prova ou com p
 
 | Passo | O que fazer | Como a prova é obtida |
 |---|---|---|
-| `manifest` | `tars init`, declarar o que o repo usa | manifesto legível |
+| `manifest` | `tars init`, declarar o que o repo usa, inclusive esta skill em `[tars].skills` | manifesto legível, com a skill |
 | `catalog` | decidir **cada** item, com a ficha lida **inteira** (e os anexos, se for adotar) | `tars catalog` em 0; a recusa guarda o hash da ficha e volta a pendente se a ficha mudar |
 | `base` | `tars sync` | base igual ao lock |
 | `own-rules` | comparar as regras do repo com o catálogo | decisão com motivo e arquivo de evidência |

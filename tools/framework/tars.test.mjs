@@ -1,24 +1,24 @@
-// `tars.mjs` — o despachante. O contrato desta fatia e' so' ROTEAMENTO (R3): cada
-// subcomando tem que chegar no modulo DONO e na funcao certa, sem logica nova aqui.
-// Por isso o teste asserta o despacho, nao o efeito (o efeito ja' tem teste proprio
-// em `tars-*.test.mjs`).
+// `tars.mjs` — the dispatcher. This slice's contract is only ROUTING (R3): every
+// subcommand must reach the OWNER module and the right function, with no new logic here.
+// That is why the test asserts the dispatch, not the effect (the effect already has its own
+// test in `tars-*.test.mjs`).
 import { describe, expect, it, vi } from 'vitest'
 import { COMMANDS, argValue } from './tars.mjs'
 import { HOOKS } from './tars-sync.mjs'
 
 describe('tars — despacho', () => {
   it('expoe exatamente os subcomandos do desenho', () => {
-    // `upgrade-notes` entrou com o caminho de upgrade (ecc63bd, TARS-VERSAO item 6): o
-    // consumidor le' as notas entre a versao do `.ai/tars.lock` e a atual.
-    // `incident` entrou com TARS-INCIDENTE-AUTO fatia 1 (o ledger deixa de ser escrito a mao).
-    // `secrets` entrou com o dev.9: o cofre do PROJETO, declarado em `[secrets]` do `.ai/tars.toml`.
-    // `acessos` entrou com a skill da Daneel (fase 3): o inventario de acesso GERADO.
-    // `curation` entrou com a fatia 2 da curadoria: a rotina por PONTEIRO (docs/CURATION.md).
-    // `identity` entrou com a release 14/10 (TARS-BUG-5): a identidade de automacao que o
-    // Endurance precisa para a v0.1.0 (docs/decisoes-20260808 §Sequence/§SSH).
-    // `gates` entrou com a curadoria a1 (item B3.3): a LINHA DE BASE da adocao
-    // (`tars gates baseline [--prune]`) — o gate reprova so' o que nao esta' na base.
-    expect(Object.keys(COMMANDS).sort()).toEqual(['acessos', 'adopt', 'catalog', 'check', 'check-refs', 'curation', 'doctor', 'gates', 'git', 'handoff', 'hooks', 'identity', 'incident', 'init', 'memory', 'promote', 'release-notes', 'secrets', 'self-update', 'session', 'sync', 'upgrade-notes', 'verify'])
+    // `upgrade-notes` came with the upgrade path (ecc63bd, TARS-VERSAO item 6): the
+    // consumer reads the notes between the `.ai/tars.lock` version and the current one.
+    // `incident` came with TARS-INCIDENTE-AUTO slice 1 (the ledger is no longer written by hand).
+    // `secrets` came with dev.9: the PROJECT vault, declared in `[secrets]` of `.ai/tars.toml`.
+    // `acessos` came with the Daneel skill (phase 3): the GENERATED access inventory.
+    // `curation` came with curation slice 2: the routine by POINTER (docs/CURATION.md).
+    // `identity` came with the 14/10 release (TARS-BUG-5): the automation identity that
+    // Endurance needs for v0.1.0 (docs/decisoes-20260808 §Sequence/§SSH).
+    // `gates` came with curation a1 (item B3.3): the adoption BASELINE
+    // (`tars gates baseline [--prune]`) — the gate only fails what is not in the baseline.
+    expect(Object.keys(COMMANDS).sort()).toEqual(['acessos', 'adopt', 'catalog', 'check', 'check-refs', 'curation', 'doctor', 'gates', 'git', 'handoff', 'hooks', 'identity', 'incident', 'init', 'memory', 'promote', 'release', 'release-notes', 'secrets', 'self-update', 'session', 'sync', 'upgrade-notes', 'verify'])
   })
 
   it('check e' + ' sync com --check (um despacho, nao duas logicas)', () => {
@@ -27,7 +27,7 @@ describe('tars — despacho', () => {
   })
 
   it('hooks valida o hook contra a fonte unica (HOOKS do tars-sync)', async () => {
-    // Sem hook, o despacho falha RUIDOSO e cita os hooks validos (a lista vem de tars-sync).
+    // Without a hook, the dispatch fails LOUDLY and cites the valid hooks (the list comes from tars-sync).
     await expect(COMMANDS.hooks([], process.cwd())).rejects.toThrow(/pre-commit/)
     expect(HOOKS).toContain('commit-msg')
   })
@@ -37,8 +37,8 @@ describe('tars — despacho', () => {
     await expect(COMMANDS.promote(['--area', 'memory'], process.cwd())).rejects.toThrow(/--item/)
   })
 
-  // `curation` sem `--tars`/TARS_HOME caia no `findTars` do modulo ERRADO (o da curadoria nao o
-  // exporta): "mod.findTars is not a function". O catalogo se acha pelo sync, como nos outros.
+  // `curation` without `--tars`/TARS_HOME fell into the WRONG module's `findTars` (the curation
+  // one does not export it): "mod.findTars is not a function". The catalog is found by sync, like the others.
   it('curation pelo CLI: acha o catalogo sem --tars e imprime o relatorio', async () => {
     const antes = process.env.TARS_HOME
     delete process.env.TARS_HOME
@@ -47,7 +47,7 @@ describe('tars — despacho', () => {
     const linhas = []
     try {
       console.log = (x) => linhas.push(String(x))
-      await COMMANDS.curation([], process.cwd()) // o relatorio em texto (report) e' o caminho do dono
+      await COMMANDS.curation([], process.cwd()) // the text report is the owner's path
       expect(linhas.join('\n')).toMatch(/# curadoria/)
     } finally {
       console.log = log
