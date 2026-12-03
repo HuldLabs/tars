@@ -1,33 +1,33 @@
-// doutrina-operacao — a DOUTRINA DE OPERACAO DE HOST como DADO (B1.1 layout, B1.2 compose).
+// doutrina-operacao — the HOST OPERATION DOCTRINE as DATA (B1.1 layout, B1.2 compose).
 //
-// Duas regras que ate' agora so' existiam na cabeca de quem escreveu o `compose up`:
+// Two rules that until now only existed in the head of whoever wrote the `compose up`:
 //
-//   B1.1 — o dado de um app mora em `/srv/<amb>/<app>/{data,conf}` (amb em `dev|stg|prod`).
-//          Volume NOMEADO do Docker esconde o dado dentro do engine: backup, `du` e a
-//          inspecao do host deixam de ver o arquivo, e ninguem sabe quanto ocupa nem onde
-//          esta'. Por isso o bind mount e' a doutrina e o volume nomeado e' o defeito.
+//   B1.1 — an app's data lives in `/srv/<amb>/<app>/{data,conf}` (amb in `dev|stg|prod`).
+//          A NAMED Docker volume hides the data inside the engine: backup, `du` and
+//          host inspection stop seeing the file, and nobody knows how much it takes nor where
+//          it is. That is why bind mount is the doctrine and the named volume is the defect.
 //
-//   B1.2 — o AMBIENTE e' um PROJETO COMPOSE com `name: <app>-<amb>`; o `profiles:` do
-//          compose NAO serve (profile nao muda topologia de armazenamento nem separa
-//          projeto: `up` sem profile sobe a stack errada em silencio). Todo bind tem
-//          `source:` — mount sem fonte e' volume anonimo, o dado orfao do host.
+//   B1.2 — the ENVIRONMENT is a COMPOSE PROJECT with `name: <app>-<amb>`; compose's
+//          `profiles:` does NOT serve (a profile does not change storage topology nor separate
+//          a project: `up` without a profile raises the wrong stack in silence). Every bind has
+//          `source:` — a mount without a source is an anonymous volume, the host's orphan data.
 //
-// ESTE MODULO E' DADOS: o `esquema` de cada regra e' o que a prova LITERAL do
-// `.ai/doctrines.toml` reproduz (copiar o `exemplo` e ver reprovar). Nada aqui le' arquivo
-// do projeto — quem le' o host e' o consumidor, que declara a doutrina com a propria fonte
-// (`.ai/governance/doutrina-operacao.md`) e a propria prova (`linter --path /srv`).
+// THIS MODULE IS DATA: each rule's `esquema` is what the LITERAL proof of
+// `.ai/doctrines.toml` reproduces (copy the `exemplo` and see it fail). Nothing here reads a project
+// file — whoever reads the host is the consumer, which declares the doctrine with its own source
+// (`.ai/governance/doutrina-operacao.md`) and its own proof (`linter --path /srv`).
 import path from 'node:path'
 import { readFileSync } from 'node:fs'
 
-/** Ambientes validos do layout: o resto (`local`, `homolog`) e' apelido que ninguem resolve. */
+/** Valid environments of the layout: the rest (`local`, `homolog`) is a nickname nobody resolves. */
 export const AMBIENTES = ['dev', 'stg', 'prod']
 
-/** `/srv/<amb>/<app>` exige um app; `/srv/dev`, `/srv/data` e `/srv` sozinho nao dizem de quem. */
+/** `/srv/<amb>/<app>` requires an app; `/srv/dev`, `/srv/data` and `/srv` alone do not say whose. */
 export const APP_RE = /^[a-z][a-z0-9-]*$/
 
 /**
- * B1.1 — o caminho esta' no layout? Julga o caminho do HOST (o `source:` do bind), nunca o
- * de dentro do container (o bind pode montar `/srv/dev/app/data` em `/app/data`).
+ * B1.1 — is the path in the layout? Judges the HOST path (the bind's `source:`), never the
+ * one inside the container (the bind can mount `/srv/dev/app/data` at `/app/data`).
  */
 export function julgaLayout(caminho, { ambientes = AMBIENTES } = {}) {
   const c = String(caminho ?? '').trim()
@@ -42,9 +42,9 @@ export function julgaLayout(caminho, { ambientes = AMBIENTES } = {}) {
 }
 
 /**
- * B1.2 — a face do COMPOSE: nome do projeto e os binds declarados.
- *   nome  — `name: <app>-<amb>` (o ambiente e' o projeto; `profiles:` nao separa projeto)
- *   binds — cada `source:` (ou o volume longo `type: bind`) tem de estar no layout B1.1
+ * B1.2 — the COMPOSE face: project name and the declared binds.
+ *   nome  — `name: <app>-<amb>` (the environment is the project; `profiles:` does not separate a project)
+ *   binds — each `source:` (or the long volume `type: bind`) has to be in the B1.1 layout
  */
 export function julgaCompose({ nome, binds = [], ambientes = AMBIENTES } = {}) {
   if (!nome) return { ok: false, porque: 'o compose nao declara `name: <app>-<amb>` — o projeto e a unidade do ambiente' }
@@ -52,7 +52,7 @@ export function julgaCompose({ nome, binds = [], ambientes = AMBIENTES } = {}) {
   if (!m) return { ok: false, porque: `name '${nome}' fora do padrao <app>-<amb> (ex.: nuc-prod)` }
   if (!ambientes.includes(m[2])) return { ok: false, porque: `ambiente '${m[2]}' desconhecido (use ${ambientes.join('|')})` }
   for (const b of binds) {
-    // Sem `source:` o compose cria volume ANONIMO — o dado sai do layout e vira orfao.
+    // Without `source:` compose creates an ANONYMOUS volume — the data leaves the layout and becomes orphan.
     if (!b || !String(b.source ?? '').trim()) return { ok: false, porque: `servico '${b?.servico ?? '?'}': bind sem 'source:' — volume anonimo, o dado do host fica invisivel` }
     const l = julgaLayout(b.source, { ambientes })
     if (!l.ok) return { ok: false, porque: `${b.servico ?? '?'}: ${l.porque}` }
@@ -60,13 +60,13 @@ export function julgaCompose({ nome, binds = [], ambientes = AMBIENTES } = {}) {
   return { ok: true, app: m[1], amb: m[2], porque: `'${nome}' e' projeto <app>-<amb> com ${binds.length} bind(s) no layout` }
 }
 
-/** Caminho de dado (`/srv/<amb>/<app>` ou `/srv/<amb>/<app>/data`) — filtro do linter offline. */
+/** Data path (`/srv/<amb>/<app>` or `/srv/<amb>/<app>/data`) — offline linter filter. */
 export const CAMINHO_SRV = /\/srv\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+/
 
 /**
- * O guard EXIGE uma FONTE (-path, -source, -name, -h com o nome, ou --compose <arquivo>) —
- * quem audita decide o que auditar. O modo de EXEMPLO entra pelo `esquema`: a prova do
- * `.ai/doctrines.toml` reproduz o exemplo e exige reprovar.
+ * The guard REQUIRES a SOURCE (-path, -source, -name, -h with the name, or --compose <file>) —
+ * whoever audits decides what to audit. The EXAMPLE mode comes in through `esquema`: the proof of
+ * `.ai/doctrines.toml` reproduces the example and requires it to fail.
  */
 export function parseArgs(argv = []) {
   const valor = (nome) => (argv.includes(nome) ? argv[argv.indexOf(nome) + 1] : undefined)
@@ -83,7 +83,7 @@ export function parseArgs(argv = []) {
   }
 }
 
-/** Uso: o linter NAO roda sem fonte — o default e' o erro, nao uma varredura silenciosa. */
+/** Usage: the linter does NOT run without a source — the default is the error, not a silent scan. */
 export const USO =
   'uso: doutrina-operacao.mjs --path <raiz> | --source <dir> | --name <app-amb> | --compose <arquivo> | -g <nome> [-h <arquivo>] | --str <caminho>\n' +
   '  --path <raiz>     : audita o host sob a raiz (ex.: --path /srv no NUC)\n' +
@@ -97,16 +97,16 @@ export const USO =
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
   const a = parseArgs(process.argv.slice(2))
   if (a.nome) {
-    // Face B1.2 pelo nome do projeto: julga `<app>-<amb>` e reprova o apelido que nao diz o
-    // ambiente (`local`, `homolog`). O julgamento completo (binds) exige o compose, que e' do
-    // consumidor.
+    // B1.2 face by project name: judges `<app>-<amb>` and fails the nickname that does not say the
+    // environment (`local`, `homolog`). The full judgment (binds) requires the compose, which is the
+    // consumer's.
     const r = julgaCompose({ nome: a.nome, ambientes: a.ambientes })
     console.error(r.ok ? `OK ${r.porque}` : `FORA DO PADRAO (B1.2): ${r.porque}`)
     process.exit(r.ok ? 0 : 1)
   }
   if (a.json || a.raiz || a.source || a.compose) {
-    // A varredura do host mora no CONSUMIDOR (o Tars nao tem host): aqui so' declaramos que
-    // sem o linter do projeto instalado nao ha o que reprovar — falha alta nomeia o que falta.
+    // The host scan lives in the CONSUMER (Tars has no host): here we only declare that
+    // without the project's linter installed there is nothing to fail — fail loud names what is missing.
     console.error(`doutrina-operacao: ${USO}\nO linter do host mora no consumidor (${a.raiz ?? a.source ?? a.compose}); o Tars traz a regra e a prova.`)
     process.exit(2)
   }
@@ -116,7 +116,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(im
     process.exit(r.ok ? 0 : 1)
   }
   if (a.grep) {
-    // Prova de volume NOMEADO: achou a declaracao no compose => o dado esta' fora do /srv.
+    // NAMED volume proof: found the declaration in the compose => the data is outside /srv.
     const txt = a.raiz ? readFileSync(a.raiz, 'utf8') : ''
     console.error(`volume nomeado '${a.grep}' declarado em ${a.raiz ?? '(fontes)'} — o dado deve estar em bind /srv/<amb>/<app>`)
     process.exit(txt.includes(a.grep) ? 1 : 0)
