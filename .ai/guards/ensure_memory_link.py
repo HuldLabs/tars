@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --no-project --quiet python
 """Garante que a memória nativa do Claude Code seja um symlink para .ai/memory/agent/ (ADR-019 rev. 2).
 
 A fonte é o repo; a pasta da ferramenta é só um ponteiro. Funciona em Linux, macOS e Windows
