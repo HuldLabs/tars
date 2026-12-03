@@ -14,6 +14,7 @@
 //   tars hooks <pre-commit|commit-msg|pre-push|local> [args do hook...]
 //   tars promote --area <memory|skill|gate> --item <nome> [--project <dir>] [--tars <dir>]
 //   tars --help
+import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'

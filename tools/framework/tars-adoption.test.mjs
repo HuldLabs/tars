@@ -1,5 +1,5 @@
 // The adoption lock: required by `tars check`, written only with every probe green, and stale when an input changes.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -114,5 +114,19 @@ describe("adoption lock", () => {
     const dir = adoptedRepo();
     write(dir, ".ai/catalogo-decisoes.json", JSON.stringify({ "adopt/own-rules": { porque: "ok" } }));
     expect(go(dir).missing).toEqual(expect.arrayContaining(["own-rules", "placement", "identity", "vault"]));
+  });
+
+  // The unit tests inject `run`; this one goes through the real CLI (the first pilot crashed only there).
+  it("the CLI proves step by step and `check` requires the lock", () => {
+    const dir = adoptedRepo();
+    const cli = (...a) => spawnSync(process.execPath, [path.join(REPO, "tools/framework/tars.mjs"), ...a], { cwd: dir, encoding: "utf8", env: { ...process.env, TARS_PROJECT: dir } });
+    const r = cli("adopt", "--prove");
+    expect(r.stdout + r.stderr).not.toMatch(/probe crashed/);
+    expect(r.stdout).toMatch(/OK +agent-gates/);
+    expect(r.status).toBe(1);
+    const check = cli("check");
+    expect(check.stderr).toMatch(/adoption step manifest: no proof/);
+    expect(check.status).toBe(1);
+    expect(cli("check", "--no-proof").stderr).not.toMatch(/adoption step/);
   });
 });
