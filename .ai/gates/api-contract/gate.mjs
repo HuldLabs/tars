@@ -11,7 +11,6 @@
 // Fail closed: missing parameters, unreadable generation or snapshot -> loud failure, never a skip.
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 
 const project = process.env.TARS_PROJECT ?? process.cwd()
 const { snapshot, command } = JSON.parse(process.env.TARS_GATE_PARAMS || '{}')
@@ -32,13 +31,10 @@ const parse = (text, source) => {
   }
 }
 
-/** Read the staged snapshot; unreadable is a loud failure, never a silent pass. */
+/** The snapshot as the commit will have it (the index, not the working tree); unreadable is a loud failure. */
 const readSnapshot = () => {
-  try {
-    return readFileSync(join(project, snapshot), 'utf8')
-  } catch (e) {
-    return die(`cannot read the snapshot ${snapshot}: ${e.message}`)
-  }
+  const r = spawnSync('git', ['show', `:./${snapshot}`], { cwd: project, encoding: 'utf8' })
+  return r.status === 0 ? r.stdout : die(`cannot read the staged snapshot ${snapshot}: ${r.stderr}`)
 }
 
 if (!snapshot || !command) die('params `snapshot` and `command` are required (TARS_GATE_PARAMS).')
@@ -54,7 +50,7 @@ if (stable(generatedDoc) !== stable(parse(stagedText, snapshot))) {
   )
 }
 
-const head = spawnSync('git', ['show', `HEAD:${snapshot}`], { cwd: project, encoding: 'utf8' })
+const head = spawnSync('git', ['show', `HEAD:./${snapshot}`], { cwd: project, encoding: 'utf8' })
 if (head.status !== 0) process.exit(0) // first version of the snapshot: only drift was judged
 
 /** `"get /route" -> operation` for every operation of an OpenAPI document. */
@@ -68,22 +64,25 @@ const operations = (doc) =>
   )
 
 /** `{status -> {required field -> type}}` of each JSON-object response body. */
-const requiredByStatus = (op) =>
+const deref = (doc, s) => (s?.$ref ? deref(doc, s.$ref.slice(2).split('/').reduce((v, k) => v?.[k.replaceAll('~1', '/').replaceAll('~0', '~')], doc)) : s)
+const requiredByStatus = (doc, op) =>
   new Map(
     Object.entries(op?.responses ?? {})
-      .map(([status, r]) => [status, r?.content?.['application/json']?.schema])
+      .map(([status, r]) => [status, deref(doc, deref(doc, r)?.content?.['application/json']?.schema)])
       .filter(([, s]) => s?.type === 'object')
-      .map(([status, s]) => [status, new Map((s.required ?? []).map((n) => [n, s.properties?.[n]?.type ?? '*']))]),
+      .map(([status, s]) => [status, new Map((s.required ?? []).map((n) => [n, deref(doc, s.properties?.[n])?.type ?? '*']))]),
   )
 
 // One finding per break: what the new contract no longer guarantees to its consumers.
-const after = operations(parse(stagedText, snapshot))
-const breaks = [...operations(parse(head.stdout, `HEAD:${snapshot}`))].flatMap(([key, oldOp]) => {
+const newDoc = parse(stagedText, snapshot)
+const oldDoc = parse(head.stdout, `HEAD:${snapshot}`)
+const after = operations(newDoc)
+const breaks = [...operations(oldDoc)].flatMap(([key, oldOp]) => {
   const newOp = after.get(key)
   if (!newOp) return [`route/method removed: ${key.toUpperCase()}`]
-  return [...requiredByStatus(oldOp)].flatMap(([status, fields]) =>
+  return [...requiredByStatus(oldDoc, oldOp)].flatMap(([status, fields]) =>
     [...fields].flatMap(([name, type]) => {
-      const then = requiredByStatus(newOp).get(status)?.get(name)
+      const then = requiredByStatus(newDoc, newOp).get(status)?.get(name)
       const where = `${key.toUpperCase()} ${status}.${name}`
       if (then === undefined) return [`required response field removed: ${where}`]
       return then === type ? [] : [`response field type changed: ${where} ${type} -> ${then}`]

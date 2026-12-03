@@ -34,6 +34,8 @@ jobs:
 
       # Baixa o binario da plataforma do runner e o manifesto de digests; confere e instala em ~/.local/bin.
       - name: Baixar e conferir o binario do Tars
+        env:
+          GH_TOKEN: ${{ secrets.TARS_READ_TOKEN }} # o repo do Tars e' privado: token so' de leitura de Release
         run: |
           set -euo pipefail
           case "$(uname -m)" in
@@ -41,10 +43,8 @@ jobs:
             aarch64) asset=tars-linux-arm64 ;;
             *) echo "plataforma sem binario publicado: $(uname -m)" >&2; exit 1 ;;
           esac
-          base="https://github.com/HuldLabs/tars/releases/download/v${TARS_VERSION}"
           mkdir -p "$RUNNER_TEMP/tars-bin" "$HOME/.local/bin"
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/tars-bin/$asset" "$base/$asset"
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/tars-bin/sha256sums" "$base/sha256sums"
+          gh release download "v${TARS_VERSION}" -R HuldLabs/tars -p "$asset" -p sha256sums -D "$RUNNER_TEMP/tars-bin"
           # Só a linha do asset baixado: o manifesto lista os quatro alvos.
           (cd "$RUNNER_TEMP/tars-bin" && grep " $asset\$" sha256sums | sha256sum -c -)
           install -m 0755 "$RUNNER_TEMP/tars-bin/$asset" "$HOME/.local/bin/tars"

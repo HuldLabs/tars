@@ -44,8 +44,8 @@ const run = (dir, params, env = {}) => {
       ...process.env,
       TARS_PROJECT: dir,
       TARS_GATE_PARAMS: JSON.stringify(params),
-      GIT_DIR: path.join(dir, "fake-git-dir"),
-      GIT_INDEX_FILE: path.join(dir, "fake-index"),
+      GIT_DIR: path.join(dir, ".git"),
+      GIT_INDEX_FILE: path.join(dir, ".git", "index"),
       ...env,
     },
   });
@@ -105,5 +105,15 @@ describe("gate affected-tests", () => {
     const r = run(dir, { map: { "src/**": record(dir, "src") } });
     expect(r.status).toBe(0);
     expect(r.runs).toEqual([]);
+  });
+
+  it("judges the temporary index of `git commit <path>`, not the repo's", () => {
+    const dir = repo(["src/a.ts"]);
+    const index = path.join(dir, ".git", "other-index");
+    spawnSync("git", ["read-tree", "HEAD"], { cwd: dir, env: { ...process.env, GIT_INDEX_FILE: index } });
+    fs.writeFileSync(path.join(dir, "only.sql"), "x");
+    spawnSync("git", ["add", "only.sql"], { cwd: dir, env: { ...process.env, GIT_INDEX_FILE: index } });
+    const r = run(dir, { map: { "src/**": record(dir, "src"), "*.sql": record(dir, "sql") } }, { GIT_INDEX_FILE: index });
+    expect(r.runs).toEqual(["sql:none"]);
   });
 });

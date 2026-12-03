@@ -14,18 +14,13 @@
 // variables: git exports GIT_DIR/GIT_INDEX_FILE to hooks, and a child `git` would then read the
 // hook's index instead of the repo's.
 import { spawnSync } from 'node:child_process'
+import { stagedPaths } from '../lib-staged.mjs'
 
 const project = process.env.TARS_PROJECT ?? process.cwd()
 const { map, default: fallback } = JSON.parse(process.env.TARS_GATE_PARAMS || '{}')
 const die = (msg) => (console.error(`gate affected-tests: ${msg}`), process.exit(1))
 const childEnv = () =>
   Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_') && k !== 'TARS_GATE_PARAMS'))
-
-/** The staged paths of the commit (`git diff --cached --name-only`); null without git. */
-const stagedPaths = () => {
-  const r = spawnSync('git', ['diff', '--cached', '--name-only', '-z'], { cwd: project, encoding: 'utf8', env: childEnv() })
-  return r.status === 0 ? r.stdout.split('\0').filter(Boolean) : null
-}
 
 const toRegExp = (glob) => {
   let re = ''
@@ -41,7 +36,8 @@ const toRegExp = (glob) => {
 const matches = (glob, file) => toRegExp(glob).test(file)
 
 if (!map || !Object.keys(map).length) die('param `map` (glob -> command) is required (TARS_GATE_PARAMS).')
-const staged = stagedPaths()
+// The hook's GIT_INDEX_FILE is the commit being made (`git commit <path>` uses a temporary index): read it here.
+const staged = stagedPaths(project)
 if (staged === null) die('no git here - I cannot know what is staged; nothing was run.')
 
 const commands = []

@@ -55,6 +55,7 @@ const run = (dir, params, message) => {
     fs.writeFileSync(f, message);
     argv.push(f);
   }
+  spawnSync("git", ["add", "api.json"], { cwd: dir }); // the gate judges the index
   const r = spawnSync(process.execPath, argv, {
     encoding: "utf8",
     env: { ...process.env, TARS_PROJECT: dir, TARS_GATE_PARAMS: JSON.stringify(params) },
@@ -154,5 +155,29 @@ describe("gate api-contract", () => {
     // Same break, no trailer: still denied. Trailer: passes.
     expect(run(dir, params, "🐛 fix(api): name optional\n").status).toBe(1);
     expect(run(dir, params, "✨ feat(api): name optional\n\nBreaking: the name is unknown for anonymous users\n").status).toBe(0);
+  });
+
+  it("reads the staged snapshot, not the working copy", () => {
+    const dir = repo(DOC());
+    run(dir, params);
+    fs.writeFileSync(path.join(dir, "gen.json"), JSON.stringify(DOC()));
+    const p = { snapshot: "api.json", command: `node -e "process.stdout.write(require('fs').readFileSync('gen.json','utf8'))"` };
+    fs.writeFileSync(path.join(dir, "api.json"), "{}");
+    const r = spawnSync(process.execPath, [GATE], { cwd: dir, encoding: "utf8", env: { ...process.env, TARS_PROJECT: dir, TARS_GATE_PARAMS: JSON.stringify(p) } });
+    expect(r.stderr).toBe("");
+    expect(r.status).toBe(0);
+  });
+
+  it("follows $ref: a required field removed from a component is breaking", () => {
+    const doc = (required) => ({
+      openapi: "3.0.0",
+      paths: { "/u": { get: { responses: { 200: { content: { "application/json": { schema: { $ref: "#/components/schemas/U" } } } } } } } },
+      components: { schemas: { U: { type: "object", required, properties: { id: { type: "integer" }, name: { type: "string" } } } } },
+    });
+    const dir = repo(doc(["id", "name"]));
+    fs.writeFileSync(path.join(dir, "api.json"), JSON.stringify(doc(["id"])));
+    const r = run(dir, params);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/GET \/U 200\.name/);
   });
 });
