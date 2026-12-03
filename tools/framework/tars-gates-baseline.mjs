@@ -90,7 +90,12 @@ export function achadosDoGate(gate, { project, hook = 'pre-commit', spawn = spaw
     env: { ...process.env, ...runtime.env, TARS_PROJECT: project, TARS_GATE: gate.nome },
   })
   if (r.status !== 0 || typeof r.stdout !== 'string') return []
-  return r.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
+  // A finding names a file of the project. A local gate that ignores `--findings` prints its success
+  // line ("deps-audit: ok"), which used to be recorded as debt (seld, 2026-12-03).
+  return r.stdout
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter((s) => s && existsSync(join(project, chaveDe(s).replace(/:\d+$/, ''))))
 }
 
 /** Le a linha `arquivo:linha` do disco para amarrar o HASH do trecho. Erro ou arquivo sumido

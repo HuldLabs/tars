@@ -3,14 +3,20 @@
 // O `adopt` diz se a instalacao esta' de pe; o `sync` so' traz o declarado. Ninguem respondia
 // "o que do catalogo serve a este repo?", e item novo de versao nova passava sem ser visto.
 // Cada item fica declarado, recusado (com o porque, em `.ai/catalogo-decisoes.json`) ou pendente.
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const AREAS = [
+const md = (f) => (f.endsWith('.md') && f !== 'MEMORY.md' ? f.replace(/\.md$/, '') : null)
+/** Every area the sync copies is evaluated here; a test compares the two lists. */
+export const AREAS = [
   { area: 'gates', ficha: (n) => `${n}/GATE.md`, nome: (f) => (/\.(mjs|md)$/.test(f) ? null : f) },
   { area: 'skills', ficha: (n) => `${n}/SKILL.md`, nome: (f) => f },
   { area: 'guards', ficha: () => null, nome: (f) => (/^(test-|lib-)/.test(f) || !f.endsWith('.sh') ? null : f.replace(/\.sh$/, '')) },
   { area: 'governance', ficha: (n) => `${n}.md`, nome: (f) => (f.endsWith('.md') ? f.replace(/\.md$/, '') : null) },
+  { area: 'rules', ficha: (n) => `${n}.md`, nome: md },
+  { area: 'memory', pasta: 'memory/agent', ficha: (n) => `${n}.md`, nome: md },
+  { area: 'contracts', ficha: (n) => `${n}/CONTRATO.md`, nome: (f, dir) => (existsSync(join(dir, f, 'v1')) ? `${f}/v1` : null) },
 ]
 
 /** A linha que descreve o item: `description:` do frontmatter, `O que cobra` ou o 1o texto. */
@@ -21,13 +27,25 @@ export function resumo(txt = '') {
   return (d?.[1] ?? c?.[1] ?? t ?? '').replace(/^["']|["']$/g, '').slice(0, 160)
 }
 
+/** Short hash of the card: a refusal is valid only for the text it was decided on. */
+export const fichaHash = (txt) => createHash('sha256').update(txt.replace(/\r\n/g, '\n')).digest('hex').slice(0, 12)
+
+/** Why a recorded refusal does not count, or null. */
+export function recusaInvalida(item, d) {
+  if (String(d?.porque ?? '').trim().length < 20) return 'motivo com menos de 20 caracteres'
+  if (item.ficha && !d.ficha) return 'recusa sem o hash da ficha lida'
+  if (item.ficha && d.ficha !== item.ficha) return 'a ficha mudou desde a recusa'
+  return null
+}
+
 export function listar(tars) {
-  return AREAS.flatMap(({ area, ficha, nome }) => {
-    const dir = join(tars, '.ai', area)
+  return AREAS.flatMap(({ area, pasta, ficha, nome }) => {
+    const dir = join(tars, '.ai', pasta ?? area)
     if (!existsSync(dir)) return []
-    return readdirSync(dir).map(nome).filter(Boolean).sort().map((item) => {
+    return readdirSync(dir).map((f) => nome(f, dir)).filter(Boolean).sort().map((item) => {
       const f = ficha(item) && join(dir, ficha(item))
-      return { area, item, resumo: f && existsSync(f) ? resumo(readFileSync(f, 'utf8')) : '' }
+      const txt = f && existsSync(f) ? readFileSync(f, 'utf8') : ''
+      return { area, item, resumo: txt ? resumo(txt) : '', ficha: txt ? fichaHash(txt) : null }
     })
   })
 }
@@ -39,8 +57,10 @@ export function avaliar(itens, manifest = {}, decisoes = {}) {
   const declarados = (area) => (area === 'gates' ? gates : (manifest[area] ?? []))
   return itens.map((i) => {
     const d = decisoes[`${i.area}/${i.item}`]
-    const estado = declarados(i.area).some((x) => String(x).replace(/\.sh$/, '') === i.item) ? 'adotado' : d ? 'recusado' : 'pendente'
-    return { ...i, estado, porque: d?.porque ?? null }
+    if (declarados(i.area).some((x) => String(x).replace(/\.sh$/, '') === i.item)) return { ...i, estado: 'adotado', porque: null }
+    const invalida = d ? recusaInvalida(i, d) : null
+    if (d && !invalida) return { ...i, estado: 'recusado', porque: d.porque }
+    return { ...i, estado: 'pendente', porque: invalida }
   })
 }
 
@@ -57,4 +77,15 @@ export function markdown(itens) {
 export function lerDecisoes(project) {
   const f = join(project, '.ai', 'catalogo-decisoes.json')
   return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {}
+}
+
+/** `catalog --refuse <area/item> --because <text>`: records the reason and the hash of the card. */
+export function recusar(project, itens, alvo, porque) {
+  const i = itens.find((x) => `${x.area}/${x.item}` === alvo)
+  if (!i) throw new Error(`item fora do catalogo: ${alvo}`)
+  const d = { porque, ...(i.ficha ? { ficha: i.ficha } : {}) }
+  const invalida = recusaInvalida(i, d)
+  if (invalida) throw new Error(`recusa de ${alvo}: ${invalida}`)
+  const todas = { ...lerDecisoes(project), [alvo]: d }
+  writeFileSync(join(project, '.ai', 'catalogo-decisoes.json'), JSON.stringify(todas, null, 2) + '\n')
 }

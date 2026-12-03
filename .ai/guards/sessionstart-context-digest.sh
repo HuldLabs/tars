@@ -20,6 +20,23 @@ if [ -f "$ROOT/.ai/context-digest.txt" ]; then
 fi
 print_line "regra: nunca --no-verify; verificar PELA SAIDA do comando, nao pela afirmacao."
 
+# Where this repo is operated and whether the Tars adoption is proven (INIT-SKILL, 2026-12-03).
+TOML="$ROOT/.ai/tars.toml"
+if [ -f "$TOML" ]; then
+  RT="$(sed -n '/^\[runtime\]/,/^\[/p' "$TOML" | grep -E '^(container|user|path|push)[[:space:]]*=' | tr -d '"' | tr -s ' ' | paste -sd' ' -)"
+  [ -n "$RT" ] && print_line "onde operar: $RT" || print_line "onde operar: NAO declarado ([runtime] no .ai/tars.toml); descubra antes de rodar qualquer comando."
+  # The state comes from the one who judges it (`tars check`); without the binary, say so instead of guessing.
+  if ! command -v tars >/dev/null 2>&1; then
+    print_line "adocao do Tars: NAO conferida (sem 'tars' no PATH deste shell)."
+  elif [ ! -f "$ROOT/.ai/adoption.lock" ]; then
+    print_line "adocao do Tars: SEM PROVA; nao afirme adocao antes de 'tars adopt --prove' sair 0."
+  else
+    OPEN_STEPS="$(cd "$ROOT" && timeout 8 tars check 2>&1 | grep -c 'adoption step' || true)"
+    [ "$OPEN_STEPS" = 0 ] && print_line "adocao do Tars: PROVADA (.ai/adoption.lock)." \
+      || print_line "adocao do Tars: $OPEN_STEPS passo(s) sem prova valida; rode 'tars adopt --prove'."
+  fi
+fi
+
 BRANCH=""; command -v git >/dev/null 2>&1 && BRANCH="$(git -C "$ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
 [ -z "$BRANCH" ] && BRANCH="(nao-git)"
 print_line "estado: branch $BRANCH | cursor -> HANDOFF.md | fila -> BACKLOG.md | entregue -> DELIVERED.md"

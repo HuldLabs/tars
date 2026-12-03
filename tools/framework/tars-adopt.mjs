@@ -12,7 +12,9 @@
 // O julgamento mora AQUI (R3); o `tars.mjs` so' despacha. As sondas reusam as primitivas do
 // dono (`hooksPathOf`, `effectiveHooksPath`, `declaredGitHooks`, `OWNED`, `GIT_HOOKS`), para
 // que o roteiro e o sync nunca divirjam sobre o que e' um hook do Tars.
+import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, statSync } from 'node:fs'
+import { lerDecisoes } from './tars-catalog.mjs'
 import { join, resolve } from 'node:path'
 import {
   OWNED,
@@ -229,13 +231,31 @@ export function adopt({ project } = {}) {
     ),
   )
 
+  // 9. `.cache/` is the only disposable place: it must be out of git (seld, 2026-12-03).
+  const ignorado = git(root, ['check-ignore', '-q', '.cache/x']) === 0
+  itens.push(item('cache-fora-do-git', '.cache/ ignorado pelo git', ignorado ? 'ok' : 'falta', ignorado ? '.cache/ ignorado' : '.cache/ pode ser commitado', 'pôr `.cache/` no .gitignore'))
+
+  // 10. Boot of the agent: rules on top of the boot files, and where this repo runs.
+  const boot = ['CLAUDE.md', 'AGENTS.md'].filter((f) => !existsSync(join(root, f)) || !readFileSync(join(root, f), 'utf8').includes('tars:boot'))
+  itens.push(item('boot', 'rules no topo de CLAUDE.md e AGENTS.md', boot.length ? 'aviso' : 'ok', boot.length ? `sem as marcas tars:boot: ${boot.join(', ')}` : 'marcas presentes', 'declarar `rules` e rodar `tars sync`'))
+  const rt = manifest?.runtime ?? {}
+  const semRt = ['container', 'user', 'path'].filter((k) => !rt[k])
+  itens.push(item('runtime', '[runtime] (onde o agente opera este repo)', semRt.length ? 'aviso' : 'ok', semRt.length ? `faltam: ${semRt.join(', ')}` : `${rt.user}@${rt.container}:${rt.path}`, 'declarar [runtime] container, user e path no .ai/tars.toml'))
+
+  // A warning is a decision only when its reason is written (`adopt/<id>` in catalogo-decisoes.json).
+  const decisoes = lerDecisoes(root)
+  for (const i of itens) {
+    const porque = String(decisoes[`adopt/${i.id}`]?.porque ?? '').trim()
+    if (i.estado === 'aviso' && porque.length >= 20) Object.assign(i, { decidido: true, detalhe: `${i.detalhe} · decidido: ${porque}` })
+  }
+  const semMotivo = itens.filter((i) => i.estado === 'aviso' && !i.decidido)
   const falta = itens.filter((i) => i.estado === 'falta')
   const aviso = itens.filter((i) => i.estado === 'aviso')
-  return { project: root, itens, falta, aviso, ok: falta.length === 0, hooksAlheios: alheios }
+  return { project: root, itens, falta, aviso, semMotivo, ok: falta.length === 0 && semMotivo.length === 0, hooksAlheios: alheios }
 }
 
 /** Uma linha por item: `ESTADO  id  titulo` + o detalhe e o comando abaixo. */
-export function format({ project, itens, falta, aviso }, log = console.log) {
+export function format({ project, itens, falta, aviso, semMotivo = [] }, log = console.log) {
   log(`tars adopt — roteiro de adocao (SO' LEITURA) · ${project}`)
   const rotulo = { ok: 'OK', falta: 'FALTA', aviso: 'AVISO' }
   for (const i of itens) {
@@ -243,9 +263,12 @@ export function format({ project, itens, falta, aviso }, log = console.log) {
     if (i.detalhe) log(`       ${i.detalhe}`)
     if (i.estado !== 'ok') log(`       -> ${i.comando}`)
   }
+  if (semMotivo.length) log(`\n${semMotivo.length} aviso(s) sem motivo escrito (${semMotivo.map((i) => i.id).join(', ')}): corrija, ou registre "adopt/<id>": { "porque": "..." } em .ai/catalogo-decisoes.json.`)
   log(
     falta.length
       ? `\n${falta.length} item(ns) FALTANDO (${falta.map((i) => i.id).join(', ')}); ${aviso.length} aviso(s). Nada foi alterado — rode os comandos acima.`
       : `\nnenhum item faltando${aviso.length ? ` (${aviso.length} aviso(s))` : ''}. Nada foi alterado.`,
   )
 }
+
+const git = (cwd, args) => spawnSync('git', args, { cwd, stdio: 'ignore' }).status

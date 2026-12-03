@@ -1,0 +1,118 @@
+// The adoption lock: required by `tars check`, written only with every probe green, and stale when an input changes.
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { ADOPTION_LOCK, STEPS, prove, unproven } from "./tars-adoption.mjs";
+
+const REPO = path.resolve(import.meta.dirname, "../..");
+const roots = [];
+afterEach(() => {
+  for (const r of roots.splice(0)) fs.rmSync(r, { recursive: true, force: true });
+});
+
+const write = (dir, rel, text) => {
+  fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+  fs.writeFileSync(path.join(dir, rel), text);
+};
+const reason = "reason written by the test fixture";
+const TOML = `[tars]
+version = "0.0.1-dev.1"
+agent_gates = ["no-add-all"]
+[gates]
+pre-commit = ["gitleaks"]
+commit-msg = ["commit-msg"]
+[runtime]
+container = "c"
+user = "u"
+path = "/p"
+`;
+
+/** A repo that passes every probe, with the real `no-add-all` gate of the catalog. */
+function adoptedRepo() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tars-adoption-"));
+  roots.push(dir);
+  const git = (...a) => execFileSync("git", a, { cwd: dir, stdio: "ignore" });
+  git("init", "-q");
+  git("config", "core.hooksPath", ".githooks");
+  write(dir, ".ai/tars.toml", TOML);
+  write(dir, ".ai/tars.lock", '{"tars":{"version":"0.0.1-dev.1"}}');
+  write(dir, ".ai/gates-baseline.json", "{}");
+  write(dir, ".ai/memory/INDEX.md", "# index");
+  for (const f of ["BACKLOG.md", "HANDOFF.md", "evidence.md"]) write(dir, f, "x");
+  for (const f of ["CLAUDE.md", "AGENTS.md"]) write(dir, f, "<!-- tars:boot -->");
+  write(dir, ".gitignore", ".cache/\n");
+  write(dir, ".claude/settings.json", '{"hooks":"no-add-all"}');
+  for (const h of ["pre-commit", "commit-msg"]) write(dir, `.githooks/${h}`, "# Gerado por `tars sync`\n");
+  fs.cpSync(path.join(REPO, ".ai/gates/no-add-all"), path.join(dir, ".ai/base/gates/no-add-all"), { recursive: true });
+  for (const f of fs.readdirSync(path.join(REPO, ".ai/gates")).filter((n) => n.startsWith("lib-") && n.endsWith(".mjs")))
+    fs.copyFileSync(path.join(REPO, ".ai/gates", f), path.join(dir, ".ai/base/gates", f));
+  const d = { porque: reason, evidencia: "evidence.md" };
+  const decisions = { "adopt/own-rules": d, "adopt/placement": d, "adopt/identity": d };
+  for (const id of ["secrets", "doutrinas", "gates-locais", "hooks"]) decisions[`adopt/${id}`] = { porque: reason };
+  write(dir, ".ai/catalogo-decisoes.json", JSON.stringify(decisions));
+  return dir;
+}
+/** Every tars command succeeds, except the bad commit message, which must be refused. */
+const run = (cmd) => ({ status: cmd[0] === "hooks" ? 1 : 0, stdout: "ok" });
+const go = (root, extra = {}) => prove({ root, run, log: () => {}, ...extra });
+
+describe("adoption lock", () => {
+  it("a repo without the lock has every step unproven", () => {
+    expect(unproven(adoptedRepo())).toHaveLength(STEPS.length);
+  });
+
+  it("proves, writes the lock and leaves nothing open", () => {
+    const dir = adoptedRepo();
+    expect(go(dir).missing).toEqual([]);
+    expect(unproven(dir)).toEqual([]);
+  });
+
+  it("writes nothing when a single step fails", () => {
+    const dir = adoptedRepo();
+    const r = go(dir, { run: (c) => ({ status: c[0] === "doctor" ? 1 : run(c).status }) });
+    expect(r.missing).toEqual(["doctrines"]);
+    expect(fs.existsSync(path.join(dir, ADOPTION_LOCK))).toBe(false);
+  });
+
+  it("a commit-msg hook that accepts a bad message fails the step", () => {
+    expect(go(adoptedRepo(), { run: () => ({ status: 0 }) }).missing).toContain("git-hooks");
+  });
+
+  it("changing the evidence file makes only its steps stale", () => {
+    const dir = adoptedRepo();
+    go(dir);
+    write(dir, "evidence.md", "changed");
+    expect(unproven(dir).map((l) => l.split(":")[0])).toEqual(["adoption step own-rules", "adoption step placement"]);
+  });
+
+  it("is idempotent: same inputs, same bytes", () => {
+    const dir = adoptedRepo();
+    go(dir, { now: () => "t1" });
+    const before = fs.readFileSync(path.join(dir, ADOPTION_LOCK), "utf8");
+    go(dir, { now: () => "t2" });
+    expect(fs.readFileSync(path.join(dir, ADOPTION_LOCK), "utf8")).toBe(before);
+  });
+
+  it("a forged lock passes check but not verify", () => {
+    const dir = adoptedRepo();
+    go(dir);
+    fs.rmSync(path.join(dir, ".ai/base/gates/no-add-all"), { recursive: true });
+    expect(unproven(dir)).toEqual([]);
+    expect(go(dir, { write: false }).missing).toEqual(["agent-gates"]);
+  });
+
+  it("no vault section with a vault reference in the tree fails", () => {
+    const dir = adoptedRepo();
+    write(dir, "app.env", `KEY=${"op:"}//Vault/item/field`);
+    execFileSync("git", ["add", "app.env"], { cwd: dir });
+    expect(go(dir).missing).toEqual(["vault"]);
+  });
+
+  it("a decision without reason or evidence fails", () => {
+    const dir = adoptedRepo();
+    write(dir, ".ai/catalogo-decisoes.json", JSON.stringify({ "adopt/own-rules": { porque: "ok" } }));
+    expect(go(dir).missing).toEqual(expect.arrayContaining(["own-rules", "placement", "identity", "vault"]));
+  });
+});

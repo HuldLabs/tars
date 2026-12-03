@@ -11,6 +11,15 @@ versao: o comando imprime SO' as notas entre a versao do `.ai/tars.lock` e a atu
   arquivo não isentam mais; o motivo é prosa (duas palavras de 3+ letras) depois do marcador.
 - **`no-foreign-runtime`: bloco `tars:nao-copia` fecha na cerca de fechamento.** Uma cerca de fechamento com info
   string (\`\`\`md) não fechava o bloco isento e deixava o resto do arquivo sem julgamento.
+- **`.ai/adoption.lock` e `tars adopt --prove`:** a adoção passa a ter prova por passo (13, todos obrigatórios). O
+  `tars check` **reprova** passo sem prova ou com prova vencida; `tars adopt --verify` refaz as sondas na CI.
+- **`tars adopt`:** aviso sem motivo escrito reprova; itens novos `cache-fora-do-git`, `boot` e `runtime` (`[runtime]`).
+- **`tars catalog`:** avalia as 7 áreas do sync; a recusa guarda o hash da ficha (`--refuse`/`--because`) e volta a pendente.
+- **Lock com o hash do catálogo:** avisa quando o número da versão é o mesmo e o conteúdo não.
+- **Skill `tars-adoption`:** roteiro único de adoção e atualização.
+- **Resumo de sessão:** diz onde operar o repo e o estado da prova.
+- **Boot:** método do git (commit atômico, push na hora, PR). Governanças `api-standards`, `data-standards`, `poc-referencias`.
+- **`gates baseline`** não grava a linha de sucesso de gate local; checkout limpo roda sem gerar o catálogo embutido.
 - **vitest do Tars:** os testes que importavam `tars-embedded.mjs` (gerado no build, fora do git) passam a gerá-lo
   antes (`vitest-embed.mjs`); a suíte não depende de build prévio.
 
@@ -24,7 +33,9 @@ fechamento da cerca achado no caminho (HuldLabs/tars#90).
 - `tools/framework/{tars-embed-catalog.mjs,vitest-embed.mjs,tars-embedded.test.mjs}`, `vitest.config.mjs`
 
 ### O que o consumidor faz
-`tars sync`. Linha com `tars:runtime-ok` sem motivo passa a reprovar: escreva o motivo depois do marcador.
+`tars sync --upgrade` e depois a skill `tars-adoption` até `tars adopt --prove` sair 0; commite `.ai/adoption.lock`.
+Até lá o `tars check` reprova. Recusas antigas sem hash voltam a pendente: releia a ficha e use `tars catalog --refuse`.
+Linha com `tars:runtime-ok` sem motivo passa a reprovar: escreva o motivo depois do marcador.
 
 ## 0.0.1-dev.30
 

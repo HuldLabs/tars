@@ -11,12 +11,21 @@
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { ARQUIVOS, VERSION } from './tars-embedded.mjs'
+
+// The module is generated at build time. A fresh checkout does not have it and does not need it:
+// only the compiled binary materializes the catalog. Any other import failure stays loud.
+let ARQUIVOS = {}
+let VERSION = null
+try {
+  ;({ ARQUIVOS, VERSION } = await import('./tars-embedded.mjs'))
+} catch (e) {
+  if (e?.code !== 'ERR_MODULE_NOT_FOUND') throw e
+}
 
 /** Raiz do cache de catalogos embutidos. `TARS_EMBED_CACHE` permite isolamento em teste. */
 export function raizCache(env = process.env) {
   const base = env.TARS_EMBED_CACHE ?? join(env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'tars', 'catalog')
-  return join(base, VERSION)
+  return join(base, VERSION ?? 'sem-catalogo')
 }
 
 /**

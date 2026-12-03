@@ -62,6 +62,7 @@ import * as identityMod from './tars-identity.mjs'
 // `tars adopt` (dev.19): o ROTEIRO de adocao de repo pre-existente — SO' LEITURA. O
 // julgamento mora no modulo dono (tars-adopt.mjs); aqui so' o despacho fino (R3).
 import * as adoptMod from './tars-adopt.mjs'
+import * as adoptionMod from './tars-adoption.mjs'
 import * as catalogMod from './tars-catalog.mjs'
 // FATIA 2A: o catalogo EMBUTIDO no binario. O import ESTATICO e' o que faz o
 // `bun build --compile` enxerga-lo e embutir (`tars-embedded.mjs` e' GERADO no build por
@@ -131,11 +132,12 @@ const USAGE = [
   '    --adopt <hook>           adota o hook do projeto (guarda o original em <hook>.bak); sem',
   '                             ele, hook sem a marca de autoria do Tars NAO e sobrescrito',
   '  check                      atalho de `sync --check` (o gate)',
-  '  adopt [--json]             roteiro de adocao de repo PRE-EXISTENTE: lista o que falta e',
+  '  adopt [--prove|--verify]          roteiro de adocao de repo PRE-EXISTENTE: lista o que falta e',
   '                             o comando de cada item (hooks, gates, baseline, secrets,',
   '                             memoria, doutrinas) e acusa hook manual fora do Tars.',
   '                             SO` LEITURA: diagnostica, nao altera (exit != 0 se falta algo).',
-  '  catalog [--json|--md]      o catalogo x este repo: adotado, recusado ou pendente (so` le)',
+  '  catalog [--json|--md]      o catalogo x este repo: adotado, recusado ou pendente',
+  '    --refuse <area/item> --because <motivo>  grava a recusa com o hash da ficha lida',
   '  hooks <hook> [args...]     roda os gates do hook (pre-commit|commit-msg|pre-push|local)',
   '  promote --area <> --item   sobe um item comprovado do projeto para o catalogo',
   '  curation [--advance --reviewed <r,..>] [--json]  rotina por PONTEIRO: le so` o delta de conhecimento',
@@ -486,10 +488,21 @@ function identityCommand(rest, project) {
 
 /** `tars adopt` — despacho fino: o roteiro (so' leitura) mora no modulo dono (tars-adopt). */
 function adoptCommand(rest, project) {
-  const r = adoptMod.adopt({ project: resolve(argValue(rest, '--project') ?? project ?? process.cwd()) })
+  const raiz = resolve(argValue(rest, '--project') ?? project ?? process.cwd())
+  if (rest.includes('--prove') || rest.includes('--verify')) {
+    const self = COMPILED ? [] : [process.argv[1]]
+    const run = (step) => spawnSync(process.execPath, [...self, ...step], { cwd: raiz, encoding: 'utf8', env: { ...process.env, TARS_PROJECT: raiz } })
+    const write = rest.includes('--prove')
+    const r = adoptionMod.prove({ root: raiz, run, write })
+    if (!r.ok) console.error(`\nadoption NOT proven, nothing written: ${r.missing.join(', ')}`)
+    else console.log(write ? `\nadoption proven: ${adoptionMod.ADOPTION_LOCK}` : '\nadoption verified: every probe passed')
+    if (!r.ok) process.exit(1)
+    return
+  }
+  const r = adoptMod.adopt({ project: raiz })
   if (rest.includes('--json')) console.log(JSON.stringify(r, null, 2))
   else adoptMod.format(r)
-  if (r.falta.length) process.exit(1)
+  if (!r.ok) process.exit(1)
 }
 
 /** Le o valor de `--nome <v>` da lista de rest (o mesmo `arg` dos scripts originais). */
@@ -530,6 +543,8 @@ async function catalogCommand(rest, project) {
   const itens = catalogMod.listar(tars)
   if (rest.includes('--md')) return console.log(catalogMod.markdown(itens))
   const raiz = resolve(argValue(rest, '--project') ?? project ?? process.cwd())
+  const recusado = argValue(rest, '--refuse')
+  if (recusado) return catalogMod.recusar(raiz, itens, recusado, argValue(rest, '--because') ?? '')
   const r = catalogMod.avaliar(itens, await syncMod.readManifest(raiz), catalogMod.lerDecisoes(raiz))
   if (rest.includes('--json')) console.log(JSON.stringify(r, null, 2))
   else for (const i of r) console.log(`${i.estado.padEnd(9)} ${i.area}/${i.item}${i.porque ? ` (${i.porque})` : ''}  ${i.resumo}`)
@@ -537,12 +552,17 @@ async function catalogCommand(rest, project) {
 }
 
 /** Imprime o que `divergenciasDeAdocao` acha; devolve quantas. Sem manifesto nao ha o que julgar. */
-async function acusaDivergencias(project) {
+async function acusaDivergencias(project, proof) {
   const raiz = resolve(project ?? process.cwd())
   if (!existsSync(join(raiz, '.ai', 'tars.toml'))) return 0
   const lockFile = join(raiz, '.ai', 'tars.lock')
   const lock = existsSync(lockFile) ? JSON.parse(readFileSync(lockFile, 'utf8')) : null
   const achados = syncMod.divergenciasDeAdocao(raiz, await syncMod.readManifest(raiz), lock)
+  // The proof is required, not advised: without it the repo is not adopted (owner, 2026-12-03).
+  if (proof && !syncMod.isCatalog(raiz)) {
+    const open = adoptionMod.unproven(raiz)
+    achados.push(...open, ...(open.length ? ['AVISO: run `tars adopt --prove` (nothing is written while a step is missing)'] : []))
+  }
   for (const a of achados) console.error(a.startsWith('AVISO') ? a : `FALHA: ${a}`)
   return achados.filter((a) => !a.startsWith('AVISO')).length
 }
@@ -552,7 +572,7 @@ const COMMANDS = {
   init: (rest, project) => sync('init', rest, project),
   sync: (rest, project) => sync('sync', rest, project),
   check: async (rest, project) => {
-    const n = await acusaDivergencias(project)
+    const n = await acusaDivergencias(project, !rest.includes('--no-proof'))
     await sync('sync', [...rest, '--check'], project)
     if (n) process.exit(1)
   },

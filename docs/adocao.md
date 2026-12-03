@@ -168,8 +168,8 @@ Passo a passo, na ordem:
    de sessão vão em `.ai/context-digest.txt`.
 8. **Gates de agente.** Declare `agent_gates = ["prod-guard", "no-add-all", "daneel-acoes"]` em
    `[tars]`: o `sync` copia e liga a ponta `PreToolUse`.
-9. Rode `tars adopt` de novo até sobrar só o que você decidiu deixar como aviso, e depois
-   `tars doctor`.
+9. Rode `tars adopt` até não sobrar aviso sem motivo, e depois `tars adopt --prove`, que roda a sonda de cada passo e
+   grava `.ai/adoption.lock`. Sem ele o `tars check` reprova. O roteiro com a prova de cada passo é a skill `tars-adoption`.
 
 ## 4. Atualizar para uma versão nova
 
