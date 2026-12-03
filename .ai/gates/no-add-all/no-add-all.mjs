@@ -1,24 +1,24 @@
-// no-add-all — RECUSA `git add` amplo (e `git commit -a`) no Bash do agente, via PreToolUse.
+// no-add-all — REFUSES broad `git add` (and `git commit -a`) in the agent's Bash, via PreToolUse.
 //
-// PORQUE (R1): o checkout e' COMPARTILHADO — varios workers commitam na mesma arvore. Um
-// `git add -A`/`git add .`/`git commit -a` leva o arquivo de OUTRA frente (01/10: o README de
-// um worker entrou no commit de outro). O POP exige pathspec explicito; esta guarda e' a
-// versao EM CODIGO daquela regra. O `git add -f` entra na mesma lista: ele atravessa o
-// .gitignore, e foi assim que `.cache/` foi parar na main 3x em 02/10 (INV-CACHE).
+// WHY (R1): the checkout is SHARED — several workers commit in the same tree. A
+// `git add -A`/`git add .`/`git commit -a` carries the file of ANOTHER front (01/10: the README of
+// one worker went into another's commit). The POP requires an explicit pathspec; this guard is the
+// version IN CODE of that rule. `git add -f` goes into the same list: it goes through the
+// .gitignore, and that is how `.cache/` ended up in main 3x on 02/10 (INV-CACHE).
 //
-// Contrato do hook (igual aos guards de `.ai/guards/`): stdin = JSON do harness
-// {hook_event_name, tool_name, tool_input:{command}}; exit 2 = block (stderr = motivo);
-// FALHA ABERTA em payload ruim (guarda-corpo, nao barreira).
+// Hook contract (same as the `.ai/guards/` guards): stdin = harness JSON
+// {hook_event_name, tool_name, tool_input:{command}}; exit 2 = block (stderr = reason);
+// FAILS OPEN on a bad payload (a safety belt, not a barrier).
 //
-// Portado do segtools `tools/method/worker/worker-destructive-guard.mjs` — SO' a familia
-// add/commit amplo. As regras que dependem da topologia do segtools (docker volumes,
-// DROP/TRUNCATE, lane gate, caminho de .cache/) ficaram de fora de proposito: aquilo e' do
-// projeto, nao do catalogo.
+// Ported from segtools' `tools/method/worker/worker-destructive-guard.mjs` — ONLY the broad
+// add/commit family. The rules that depend on segtools' topology (docker volumes,
+// DROP/TRUNCATE, lane gate, .cache/ path) were left out on purpose: that belongs to the
+// project, not to the catalog.
 import { soComando } from '../lib-comando.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 
-/** [regex, nome, o que fazer no lugar]. */
+/** [regex, name, what to do instead]. */
 export const REGRAS = [
   [/\bgit\s+add\b[^;&|\n]*\s(-A|--all|-u|--update|\.(?=\s|$|;)|:\/(?=\s|$))/, 'git add amplo', 'adicione os SEUS arquivos pelo nome: `git add -- <arquivo>...`'],
   [/\bgit\s+add\s*(\.|-A|--all)?\s*$/, 'git add amplo', 'adicione os SEUS arquivos pelo nome: `git add -- <arquivo>...`'],
@@ -26,7 +26,7 @@ export const REGRAS = [
   [/\bgit\s+commit\b[^;&|\n]*\s(-[a-zA-Z]*a[a-zA-Z]*|--all)(?=\s|$)/, 'git commit -a', 'commit com pathspec: `git commit -F <msg> -- <arquivo>...`'],
 ]
 
-/** Primeira regra violada: {nome, dica, trecho} ou null. */
+/** First violated rule: {nome, dica, trecho} or null. */
 export function achar(comando) {
   if (typeof comando !== 'string' || !comando.trim()) return null
   comando = soComando(comando)
@@ -54,7 +54,7 @@ const lerPayload = () => {
   }
 }
 
-// So' roda como hook; o teste importa `achar` sem disparar a leitura do stdin.
+// Only runs as a hook; the test imports `achar` without triggering the stdin read.
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
   const payload = lerPayload()
   const cmd = payload?.tool_input?.command

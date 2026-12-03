@@ -1,46 +1,46 @@
-// O que o COMMIT julga: so' o que esta' no indice, so' o que o git rastreia.
+// What the COMMIT judges: only what is in the index, only what git tracks.
 //
-// Porte da IDEIA da SEG-236/SEG-245 do segtools (tools/framework/git-index.mjs): o pre-commit
-// julga o INDICE (o que o commit leva), nunca a arvore de trabalho. Num checkout compartilhado
-// por varios workers, o arquivo rastreado e sujo de OUTRO worker entrava na conta de quem nunca
-// o tocou e derrubava o commit alheio. As duas funcoes que fecham isso moram aqui pelo mesmo
-// motivo: "o que o commit leva" e' uma pergunta sobre o indice, nao sobre cada gate.
+// Port of the IDEA of SEG-236/SEG-245 from segtools (tools/framework/git-index.mjs): pre-commit
+// judges the INDEX (what the commit carries), never the working tree. In a checkout shared
+// by several workers, a tracked file dirtied by ANOTHER worker entered the count of whoever never
+// touched it and brought down someone else's commit. The two functions that close this live here for the same
+// reason: "what the commit carries" is a question about the index, not about each gate.
 //
-// As duas regras do dono (14/10):
-//  1. o gate julga `git diff --cached --name-only` (o staged), nunca a arvore;
-//  2. e so' o que o git RASTREIA (`git ls-files`) — arquivo em `.cache/` ou gitignored nao e'
-//     superfcie de gate nenhum, mesmo que apareca no disco.
+// The owner's two rules (14/10):
+//  1. the gate judges `git diff --cached --name-only` (the staged), never the tree;
+//  2. and only what git TRACKS (`git ls-files`) — a file in `.cache/` or gitignored is not a
+//     surface of any gate, even if it shows up on disk.
 //
-// ERRA PARA O LADO QUE RODA (R4, falha alta): sem git, `stagedPaths` devolve `null` e quem
-// chama decide — em `touchesStaged` isso significa RODAR, nunca pular. Um gate pulado por nao
-// saber o que o commit leva seria o green falso.
+// ERRS TOWARD RUNNING (R4, fail loud): without git, `stagedPaths` returns `null` and the
+// caller decides — in `touchesStaged` that means RUN, never skip. A gate skipped for not
+// knowing what the commit carries would be the false green.
 //
-// Pura na leitura: nunca escreve no repo.
+// Pure on read: never writes to the repo.
 import { spawnSync } from 'node:child_process'
 
-/** Os caminhos que o COMMIT leva, relativos a raiz do projeto (`git diff --cached --name-only`).
+/** The paths the COMMIT carries, relative to the project root (`git diff --cached --name-only`).
  *
- *  SEM `--diff-filter`: aqui o DELETADO conta. A pergunta e' "o commit toca esta familia?", e
- *  APAGAR a fonte de um artefato gerado sem regerar o artefato e' justamente o drift a barrar.
- *  Gates que precisam LER o blob usam `--diff-filter=ACM` por conta propria — la' o deletado
- *  nao tem conteudo. Sao perguntas diferentes; nao unificar.
+ *  WITHOUT `--diff-filter`: here the DELETED one counts. The question is "does the commit touch this family?", and
+ *  DELETING the source of a generated artifact without regenerating the artifact is exactly the drift to bar.
+ *  Gates that need to READ the blob use `--diff-filter=ACM` on their own — there the deleted one
+ *  has no content. They are different questions; do not unify.
  *
- *  `null` = nao e' repo git (ou git ausente). Pura na leitura. */
+ *  `null` = not a git repo (or git absent). Pure on read. */
 export function stagedPaths(cwd) {
   const r = spawnSync('git', ['diff', '--cached', '--name-only', '-z'], { cwd, encoding: 'utf8' })
   if (r.status !== 0 || typeof r.stdout !== 'string') return null
   return r.stdout.split('\0').filter(Boolean)
 }
 
-/** O commit toca alguma das FAMILIAS do gate? E' o portao de RELEVANCIA (SEG-245).
+/** Does the commit touch any of the gate's FAMILIES? It is the RELEVANCE gate (SEG-245).
  *
- *  `patterns` aceita tres formas, porque cada gate descreve a familia com a regua que ja' tem:
- *   - string: PREFIXO de diretorio/arquivo (`"tools/framework/"`);
- *   - RegExp: casamento no caminho relativo;
- *   - funcao `(rel) => boolean`: a propria regua da varredura (o gate passa a mesma funcao que
- *     decide o conjunto que ele varre — duas reguas divergiriam com o tempo).
+ *  `patterns` accepts three forms, because each gate describes the family with the ruler it already has:
+ *   - string: directory/file PREFIX (`"tools/framework/"`);
+ *   - RegExp: match on the relative path;
+ *   - function `(rel) => boolean`: the scan's own ruler (the gate passes the same function that
+ *     decides the set it scans — two rulers would diverge over time).
  *
- *  Sem isso, o rascunho de OUTRO worker na arvore derrubava o commit de quem nunca o tocou. */
+ *  Without this, ANOTHER worker's draft in the tree brought down the commit of whoever never touched it. */
 export function touchesStaged(staged, patterns) {
   if (staged === null) return true
   const list = Array.isArray(patterns) ? patterns : [patterns]
@@ -49,19 +49,19 @@ export function touchesStaged(staged, patterns) {
   )
 }
 
-/** O que o git RASTREIA, por caminho relativo (`git ls-files`). `null` = sem git.
+/** What git TRACKS, by relative path (`git ls-files`). `null` = no git.
  *
- *  Superfcie de gate nenhum inclui o que o git nao rastreia: `.cache/`, `node_modules/` e
- *  qualquer gitignored existem no disco do worker e nao entram em commit — julga-los seria
- *  reprovar por algo que o repo nunca vai ver (e ainda pagaria a leitura). */
+ *  No gate's surface includes what git does not track: `.cache/`, `node_modules/` and
+ *  any gitignored file exist on the worker's disk and do not go into a commit — judging them would be
+ *  failing for something the repo will never see (and would still pay the read). */
 export function trackedPaths(cwd) {
   const r = spawnSync('git', ['ls-files', '-z'], { cwd, encoding: 'utf8' })
   if (r.status !== 0 || typeof r.stdout !== 'string') return null
   return new Set(r.stdout.split('\0').filter(Boolean))
 }
 
-/** O caminho `rel` esta' rastreado? Sem git (`null`), devolve `true`: nao julgar o que nao se
- *  pode saber — o mesmo lado seguro do `touchesStaged`. */
+/** Is path `rel` tracked? Without git (`null`), returns `true`: do not judge what cannot
+ *  be known — the same safe side as `touchesStaged`. */
 export function isTracked(tracked, rel) {
   return tracked === null || tracked.has(rel)
 }
