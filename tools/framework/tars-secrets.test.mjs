@@ -1,10 +1,10 @@
-// `tars secrets` — o contrato do age_key_ref: o schema GRITA em cada violacao, o refresh e' o unico
-// que abre o cofre e NUNCA deixa material em stdout, o exec nao passa por shell nem herda a
-// fonte, e o check julga sem abrir o cofre.
+// `tars secrets` — the age_key_ref contract: the schema SHOUTS on every violation, `refresh` is the only
+// one that opens the vault and NEVER leaves material on stdout, `exec` does not go through a shell nor inherit the
+// source, and `check` judges without opening the vault.
 //
-// O `op` e' SEMPRE stub (nunca o de verdade: ele abriria o cofre de igual); `sops` e `age`
-// sao REAIS quando existem no PATH — sem eles os casos de ponta a ponta sao `skip` explicito,
-// nunca um verde falso.
+// `op` is ALWAYS a stub (never the real one: it would open the vault just the same); `sops` and `age`
+// are REAL when they exist on PATH — without them the end-to-end cases are an explicit `skip`,
+// never a false green.
 import { comandoInject } from './tars-secrets.mjs'
 import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -56,22 +56,22 @@ const tmp = (p = 'tars-secrets-') => {
 }
 afterEach(() => {
   for (const d of bases.splice(0)) fs.rmSync(d, { recursive: true, force: true })
-  // O seam volta ao que era: um stub nao pode sobreviver ao teste dele.
+  // The seam goes back to what it was: a stub cannot survive its own test.
   if (process.env.TARS_SECRETS_OP) delete process.env.TARS_SECRETS_OP
 })
 
-/** Uma ferramenta existe no PATH? Sem ela o caso vira `skip` (nunca um verde falso). */
+/** Does a tool exist on PATH? Without it the case becomes `skip` (never a false green). */
 const tem = (bin) => spawnSync(bin, ['--version'], { encoding: 'utf8' }).error === undefined
 
 const TEM_SOPS = tem('sops')
 const TEM_AGE = tem('age-keygen')
 
 /**
- * O stub do `op` no PATH. Um script Node (o `.cmd` do Windows so' o chama) que registra o
- * argv num log — e' o log que PROVA que foi o stub que rodou, nao o `op` de verdade.
- * `read --out-file <f> <ref>` copia uma chave age real; `run --env-file=<tpl> -- <cmd...>`
- * emula o `op run`: resolve os NOMES do template a partir de `TARS_STUB_VALORES` e executa o
- * filho com eles no ambiente (e' assim que o helper ve o valor — intacto, multilinha incluso).
+ * The `op` stub on PATH. A Node script (the Windows `.cmd` only calls it) that logs the
+ * argv — it is the log that PROVES the stub is what ran, not the real `op`.
+ * `read --out-file <f> <ref>` copies a real age key; `run --env-file=<tpl> -- <cmd...>`
+ * emulates `op run`: resolves the template NAMES from `TARS_STUB_VALORES` and runs the
+ * child with them in the environment (that is how the helper sees the value — intact, multiline included).
  */
 function stubOp({ keySrc, valores, item, editIgnora, whoami, doc }) {
   const dir = tmp('tars-op-')
@@ -85,12 +85,12 @@ function stubOp({ keySrc, valores, item, editIgnora, whoami, doc }) {
       "import { spawnSync } from 'node:child_process'",
       'const argv = process.argv.slice(2)',
       "fs.appendFileSync(process.env.TARS_STUB_LOG, JSON.stringify(argv) + '\\n')",
-      // O valor (nao so' o nome) da variavel de biometria: prova que ela chega ao SPAWN do `op`.
+      // The value (not just the name) of the biometric variable: proves it reaches the SPAWN of `op`.
       "fs.appendFileSync(process.env.TARS_STUB_ENV, String(process.env.OP_BIOMETRIC_UNLOCK_ENABLED) + '\\n')",
       "if (process.env.TARS_STUB_MORTO) process.exit(1)",
       "const i = (n) => argv.indexOf(n)",
-      // `read` devolve o CAMPO do item quando ha' item: e' assim que o cofre real reflete o que
-      // o `item edit` gravou — a prova de que a rotacao fechou o ciclo pelo cofre.
+      // `read` returns the item FIELD when there is an item: that is how the real vault reflects what
+      // `item edit` wrote — the proof that the rotation closed the cycle through the vault.
       "if (argv[0] === 'read' && i('--out-file') !== -1) {",
       "  const out = argv[i('--out-file') + 1]",
       "  if (process.env.TARS_STUB_ITEM && fs.existsSync(process.env.TARS_STUB_ITEM)) {",
@@ -138,8 +138,8 @@ function stubOp({ keySrc, valores, item, editIgnora, whoami, doc }) {
   if (item) env.TARS_STUB_ITEM = item
   if (editIgnora) env.TARS_STUB_EDIT_IGNORA = '1'
   if (whoami !== undefined) env.TARS_STUB_WHOAMI = String(whoami)
-  // O seam: trocar o PATH nao basta no Windows — o libuv acha o `op.exe` de verdade antes
-  // de qualquer `.cmd` do stub, e o teste abriria o COFRE REAL. O caminho explicito nao.
+  // The seam: changing PATH is not enough on Windows — libuv finds the real `op.exe` before
+  // any stub `.cmd`, and the test would open the REAL VAULT. The explicit path does not.
   const launcher = path.join(dir, process.platform === 'win32' ? 'op.cmd' : 'op')
   if (process.platform === 'win32') {
     fs.writeFileSync(launcher, `@echo off\r\n"${process.execPath}" "${js}" %*\r\n`)
@@ -150,7 +150,7 @@ function stubOp({ keySrc, valores, item, editIgnora, whoami, doc }) {
   return { env, log, envLog, tplLog, docLog, launcher, antes }
 }
 
-/** Uma chave age REAL (o `sops` so' cifra para um recipient de verdade). */
+/** A REAL age key (`sops` only encrypts to a real recipient). */
 function chaveReal() {
   const f = path.join(tmp('tars-key-'), 'age.key')
   const r = spawnSync('age-keygen', ['-o', f], { encoding: 'utf8' })
@@ -159,7 +159,7 @@ function chaveReal() {
   return f
 }
 
-/** Config resolvida no tmpfs do teste — nada toca `~/.config` de verdade. */
+/** Config resolved on the test tmpfs — nothing touches the real `~/.config`. */
 const cfgDe = (secrets, dir) => lerConfig(secrets, { project: dir, env: { ...process.env, TARS_SECRETS_DIR: path.dirname(dir) } })
 
 describe('schema [secrets]', () => {
@@ -193,12 +193,12 @@ describe('schema [secrets]', () => {
     expect(c.age_key_file.startsWith(c.dir)).toBe(true)
     expect(path.basename(c.dir)).toBe(path.basename(dir))
     expect(path.basename(configDir({ project: dir, env: { TARS_SECRETS_DIR: dir } }))).toBe(path.basename(dir))
-    // O tmpdir do runner JA' carrega o nome de usuario da maquina, entao procurar o nome no
-    // caminho acusaria o ambiente, nao o codigo. O que se proibe e' o nome pessoal como
-    // CONSTANTE — e isso se checa na fonte do modulo.
+    // The runner's tmpdir ALREADY carries the machine's username, so looking for the name in the
+    // path would flag the environment, not the code. What is forbidden is the personal name as a
+    // CONSTANT — and that is checked in the module source.
     const fonte = fs.readFileSync(new URL('./tars-secrets.mjs', import.meta.url), 'utf8')
-    // Sem os comentarios: o cabecalho NOMEIA o que se proibe ("nada de pablo nem dotfiles"),
-    // entao a proibicao e' sobre o CODIGO — um path default, uma constante, um fallback.
+    // Without the comments: the header NAMES what is forbidden ("nada de pablo nem dotfiles"),
+    // so the prohibition is about the CODE — a default path, a constant, a fallback.
     const codigo = fonte.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n')
     expect(codigo).not.toMatch(/pablo|dotfiles/i)
   })
@@ -207,7 +207,7 @@ describe('schema [secrets]', () => {
 describe('referencia `op://` e redacao', () => {
   it('ref fora do formato `op://` falha SEM ecoar o valor', () => {
     expect(() => validaRef('https://vault/item')).toThrow(/op:\/\/` invalida/)
-    // O que seria o material secreto no lugar errado nao aparece na mensagem de erro.
+    // What would be the secret material in the wrong place does not appear in the error message.
     let msg = ''
     try {
       validaRef('vault-senha-do-dono')
@@ -225,7 +225,7 @@ describe('referencia `op://` e redacao', () => {
 })
 
 describe('formato do template: `op://` só como valor inteiro de `KEY=`', () => {
-  /** Um cfg minimo: `confereTemplate` só lê `template` e `age_key_ref`. */
+  /** A minimal cfg: `confereTemplate` only reads `template` and `age_key_ref`. */
   const tplCfg = (txt, extra = {}) => {
     const p = path.join(tmp(), 'secrets.tpl')
     fs.writeFileSync(p, txt)
@@ -283,7 +283,7 @@ describe('formato do template: `op://` só como valor inteiro de `KEY=`', () => 
 })
 
 describe('`tars secrets init` — monta o `[secrets]` a partir do arquivo de refs', () => {
-  /** Um projeto minimo: `.ai/tars.toml` (opcional) + `config/secrets.refs.yaml`. */
+  /** A minimal project: `.ai/tars.toml` (optional) + `config/secrets.refs.yaml`. */
   const projeto = ({ refs, manifest } = {}) => {
     const raiz = tmp('tars-init-')
     fs.mkdirSync(path.join(raiz, '.ai'), { recursive: true })
@@ -296,9 +296,9 @@ describe('`tars secrets init` — monta o `[secrets]` a partir do arquivo de ref
   }
   const manifestoDe = (raiz) => fs.readFileSync(path.join(raiz, '.ai', 'tars.toml'), 'utf8')
   /**
-   * O `init` REAL nunca recebe cfg pronta: o `tars.mjs` le' a tabela do `.ai/tars.toml` e
-   * chama o `lerConfig` — e e' so' por esse caminho que a PROCEDENCIA (`gerado`) chega. O
-   * stub faz o mesmo, senao o que se testa aqui nao e' o comando que roda.
+   * The REAL `init` never receives a ready cfg: `tars.mjs` reads the `.ai/tars.toml` table and
+   * calls `lerConfig` — and only through that path does the PROVENANCE (`gerado`) arrive. The
+   * stub does the same, otherwise what is tested here is not the command that runs.
    */
   const init = (raiz, rest = []) => {
     const f = path.join(raiz, '.ai', 'tars.toml')
@@ -324,7 +324,7 @@ describe('`tars secrets init` — monta o `[secrets]` a partir do arquivo de ref
     expect(txt).toContain('source = "automation"')
     expect(txt).toContain('age_key_ref = "op://tars/age/key"')
     expect(txt).toMatch(/^\[secrets\]$/m)
-    // O bloco tem de ser um manifesto que o PROPRIO `lerConfig` aceita — senao nasce torto.
+    // The block must be a manifest that `lerConfig` ITSELF accepts — otherwise it is born crooked.
     const c = lerConfig(parseToml(txt).secrets, { project: raiz, env: { ...process.env, TARS_SECRETS_DIR: path.dirname(raiz) } })
     expect(c.source).toBe('automation')
     expect(c.age_key_ref).toBe('op://tars/age/key')
@@ -358,7 +358,7 @@ describe('`tars secrets init` — monta o `[secrets]` a partir do arquivo de ref
     })
     const r = init(raiz)
     const txt = manifestoDe(raiz)
-    // O que o dono ja' declarou fica: a ref DELE sobrevive e a do arquivo de refs nao entra.
+    // What the owner already declared stays: HIS ref survives and the refs file's does not enter.
     expect(txt).toContain('op://meu/cofre/token')
     expect(txt).not.toContain('op://secrets/gh/token')
     expect(r.saida).toMatch(/preservado o que ja' existia \(GITHUB_PAT\)/)
@@ -373,19 +373,19 @@ describe('`tars secrets init` — monta o `[secrets]` a partir do arquivo de ref
     expect(txt).toContain('TOKEN = "op://v/i/t"')
     expect(txt).not.toContain('SUPABASE_KEY')
     expect(txt).not.toContain('valor-em-claro-que-nao-e-ref')
-    expect(r.saida).not.toContain('valor-em-claro-que-nao-e-ref') // nem na saida: valor nao se ecoa
+    expect(r.saida).not.toContain('valor-em-claro-que-nao-e-ref') // not even in the output: a value is not echoed
   })
 
   it('ref fora do formato `op://` GRITA sem ecoar o valor', () => {
     const raiz = projetoCom(cfgBase, { refs: 'TOKEN: op://v/i/t\nQUEBRADA: op://\n' })
     expect(() => init(raiz)).toThrow(/ref invalida/)
-    expect(manifestoDe(raiz)).not.toContain('QUEBRADA') // nada meio-escrito
+    expect(manifestoDe(raiz)).not.toContain('QUEBRADA') // nothing half-written
   })
 
   it('sem `source` nao escreve (manifesto que o `lerConfig` reprovaria nasce torto)', () => {
-    // `initManifest` e' chamado DIRETO aqui: o caminho do CLI barraria antes, no `lerConfig`,
-    // mas o modulo dono tem de recusar sozinho — quem o chama nao herda a validacao de quem o
-    // chamou (R4: falha no ponto da causa, nao tres camadas acima).
+    // `initManifest` is called DIRECTLY here: the CLI path would block earlier, in `lerConfig`,
+    // but the owner module must refuse on its own — whoever calls it does not inherit the validation of whoever
+    // called it (R4: failure at the point of cause, not three layers above).
     const raiz = projeto({ refs: 'TOKEN: op://v/i/t\n' })
     expect(() => initManifest({ source: undefined, tabela: { key_scope: 'project' } }, { project: raiz })).toThrow(/precisa de `source`/)
     expect(fs.existsSync(path.join(raiz, '.ai', 'tars.toml'))).toBe(false)
@@ -471,8 +471,8 @@ describe('quem abre o cofre', () => {
 
   it('owner sem TTY falha alto', () => {
     const c = cfgDe({ source: 'owner', age_key_ref: 'op://tars/age-key/ref' }, tmp())
-    // Sem marcador de ator: aqui se testa o TTY, nao o ator — os dois marcadores do runner
-    // (CLAUDECODE e TARS_ACTOR, que o harness exporta) batem ANTES e cobririam o TTY.
+    // Without an actor marker: here the TTY is tested, not the actor — the runner's two markers
+    // (CLAUDECODE and TARS_ACTOR, which the harness exports) fire BEFORE and would cover the TTY.
     const env = { ...process.env, CLAUDECODE: '0', TARS_ACTOR: '' }
     expect(() => refresh(c, { env, tty: false })).toThrow(/source=owner sem TTY/)
   })
@@ -495,15 +495,15 @@ describe.skipIf(!TEM_AGE || !TEM_SOPS)('refresh', () => {
     const r = refresh(c, { env: stub.env, tty: false })
     expect(r.chaves).toBe(1)
     expect(fs.existsSync(c.cache_file)).toBe(true)
-    // A chave veio por ARQUIVO: o argv prova o `--out-file` (stdout seria o vazamento) — e o
-    // destino e' um TEMPORARIO ao lado da chave, so' promovido a chave por rename.
+    // The key came via a FILE: the argv proves the `--out-file` (stdout would be the leak) — and the
+    // destination is a TEMP file next to the key, only promoted to the key by rename.
     const chamadas = fs.readFileSync(stub.log, 'utf8').trim().split('\n').map((l) => JSON.parse(l))
     expect(chamadas[0].slice(0, 2)).toEqual(['read', '--out-file'])
     expect(chamadas[0][2]).toBe(`${c.age_key_file}.novo`)
-    // O template so' e' resolvido pelo `op run`, nunca por `inject`.
+    // The template is only resolved by `op run`, never by `inject`.
     expect(chamadas.some((a) => a[0] === 'inject')).toBe(false)
     expect(chamadas.some((a) => a[0] === 'run' && a[1] === `--env-file=${c.template}`)).toBe(true)
-    // A saida do refresh (o que o operador ve) nunca contem o valor do segredo.
+    // The refresh output (what the operator sees) never contains the secret value.
     expect(JSON.stringify(r)).not.toContain('segredo-de-teste')
     if (process.platform !== 'win32') expect(fs.statSync(c.age_key_file).mode & 0o777).toBe(0o600)
   })
@@ -515,8 +515,8 @@ describe.skipIf(!TEM_AGE || !TEM_SOPS)('refresh', () => {
     const c = cfgDe({ source: 'automation', age_key_ref: 'op://tars/age-key/ref', token_file: path.join(dir, 'op-token') }, dir)
     fs.writeFileSync(c.token_file, 'token-falso', { mode: 0o600 })
     refresh(c, { env: { ...stub.env, OP_BIOMETRIC_UNLOCK_ENABLED: 'true' }, tty: false })
-    // O stub registra o VALOR da variavel a cada spawn: todas as chamadas (`read` e `run`)
-    // tem de ver `false` — o dono não a pode reativar por engano no ambiente de automation.
+    // The stub logs the variable's VALUE on every spawn: all calls (`read` and `run`)
+    // must see `false` — the owner cannot re-enable it by mistake in the automation environment.
     const vistas = fs.readFileSync(stub.envLog, 'utf8').trim().split('\n')
     expect(vistas.length).toBeGreaterThan(0)
     expect(vistas.every((v) => v === 'false')).toBe(true)
@@ -531,8 +531,8 @@ describe.skipIf(!TEM_AGE || !TEM_SOPS)('refresh', () => {
     fs.writeFileSync(c.token_file, 'token-falso', { mode: 0o600 })
     refresh(c, { env: stub.env, tty: false })
     const antes = recipientDoCache(c)
-    // O cofre "troca" a chave: o proximo refresh TEM de perceber — um existsSync antecipado
-    // manteria o cache cifrado para um recipient que nao existe mais.
+    // The vault "swaps" the key: the next refresh MUST notice — an early existsSync
+    // would keep the cache encrypted for a recipient that no longer exists.
     const rotacionada = { ...stub.env, TARS_STUB_KEY_SRC: chaveReal() }
     refresh(c, { env: rotacionada, tty: false })
     const depois = recipientDoCache(c)
@@ -556,12 +556,12 @@ describe.skipIf(!TEM_AGE || !TEM_SOPS)('refresh', () => {
     fs.writeFileSync(path.join(dir, 'secrets.tpl'), 'TOKEN=x\n')
     const stub = stubOp({ valores: { TOKEN: 'x' } })
     const c = cfgDe({ key_scope: 'machine', source: 'automation', token_file: path.join(dir, 'op-token') }, dir)
-    // O escopo machine gera a CHAVE aqui, mas os segredos ainda vem do template: o token da SA continua necessario.
+    // The machine scope generates the KEY here, but the secrets still come from the template: the SA token is still needed.
     fs.writeFileSync(c.token_file, 'token-falso', { mode: 0o600 })
     const r = refresh(c, { env: stub.env, tty: false })
     expect(r.chaves).toBe(1)
     const chamadas = fs.readFileSync(stub.log, 'utf8').trim().split('\n').map((l) => JSON.parse(l))
-    // Nenhum `read`: a chave da maquina nao vem do cofre (seria a segunda fonte de verdade).
+    // No `read`: the machine key does not come from the vault (that would be the second source of truth).
     expect(chamadas.some((a) => a[0] === 'read')).toBe(false)
   })
 
@@ -572,7 +572,7 @@ describe.skipIf(!TEM_AGE || !TEM_SOPS)('refresh', () => {
     const c = cfgDe({ source: 'automation', age_key_ref: 'op://tars/age-key/ref', token_file: path.join(dir, 'op-token') }, dir)
     fs.writeFileSync(c.token_file, 'token-falso', { mode: 0o600 })
     expect(() => refresh(c, { env: stub.env, tty: false })).toThrow(/template reprovado/)
-    // Nenhuma chamada ao `op`: reprovou antes.
+    // No call to `op`: it rejected before.
     expect(fs.existsSync(stub.log)).toBe(false)
   })
 
@@ -583,20 +583,20 @@ describe.skipIf(!TEM_AGE || !TEM_SOPS)('refresh', () => {
     const stub = stubOp({ keySrc, valores: { TOKEN: 'x' } })
     const c = cfgDe({ source: 'automation', age_key_ref: 'op://tars/age-key/ref', token_file: path.join(dir, 'op-token') }, dir)
     fs.writeFileSync(c.token_file, 'token-falso', { mode: 0o600 })
-    refresh(c, { env: stub.env, tty: false }) // cache bom
+    refresh(c, { env: stub.env, tty: false }) // good cache
     const antes = fs.readFileSync(c.cache_file, 'utf8')
 
     const morto = { ...stub.env, TARS_STUB_MORTO: '1' }
-    // Com key_scope=project a chave e' RELIDA a cada refresh, entao um `op` fora do ar morre ja'
-    // na leitura da chave — antes de tocar o cache. Mais cedo que a mensagem do template, e
-    // igualmente sem sobrescrever nada.
+    // With key_scope=project the key is RE-READ on every refresh, so an `op` that is down dies already
+    // reading the key — before touching the cache. Earlier than the template message, and
+    // equally without overwriting anything.
     expect(() => refresh(c, { env: morto, tty: false })).toThrow(/1Password nao (respondeu|entregou)/)
     expect(fs.readFileSync(c.cache_file, 'utf8')).toBe(antes)
   })
 })
 
 describe.skipIf(!TEM_AGE || !TEM_SOPS)('residuo em tmp (refresh morto no meio)', () => {
-  /** PID de um processo que JA' EXISTIU e terminou — o dono de um dir que ficou orfao. */
+  /** PID of a process that ALREADY EXISTED and ended — the owner of a dir left orphaned. */
   const pidMorto = async () => {
     const filho = spawn(process.execPath, ['-e', ''])
     const pid = filho.pid
@@ -621,14 +621,14 @@ describe.skipIf(!TEM_AGE || !TEM_SOPS)('residuo em tmp (refresh morto no meio)',
       refresh(c, { env: stub.env, tty: false })
       expect(fs.existsSync(morto), 'residuo de refresh morto sobreviveu ao refresh seguinte').toBe(false)
     } finally {
-      fs.rmSync(morto, { recursive: true, force: true }) // nao deixar residuo do PROPRIO teste
+      fs.rmSync(morto, { recursive: true, force: true }) // do not leave residue from the TEST itself
     }
   })
 
   it('NAO apaga o dir de um processo VIVO (refresh concorrente truncaria no meio)', () => {
     const { c, stub } = cfgFresca()
-    // O PID do proprio processo de teste esta' vivo por definicao — e' o caso do dir de um
-    // refresh que roda AGORA. Apaga-lo seria pior que o residuo: corta o material no meio.
+    // The test process's own PID is alive by definition — it is the case of the dir of a
+    // refresh running NOW. Deleting it would be worse than the residue: it cuts the material midway.
     const vivo = fs.mkdtempSync(path.join(os.tmpdir(), `tars-secrets-${process.pid}-`))
     try {
       refresh(c, { env: stub.env, tty: false })
@@ -716,7 +716,7 @@ describe.skipIf(!TEM_AGE || !TEM_SOPS)('check', () => {
     expect(sem.linhas.find((l) => l.nome === 'token').ok).toBe(false)
     expect(format(sem)).toContain('ausente')
 
-    fs.writeFileSync(c.token_file, '   \n', { mode: 0o600 }) // so' espaco = vazio
+    fs.writeFileSync(c.token_file, '   \n', { mode: 0o600 }) // only space = empty
     expect(check(c, { env: { PATH: process.env.PATH } }).linhas.find((l) => l.nome === 'token').ok).toBe(false)
 
     fs.writeFileSync(c.token_file, 'token-falso', { mode: 0o600 })
@@ -727,7 +727,7 @@ describe.skipIf(!TEM_AGE || !TEM_SOPS)('check', () => {
       const frouxo = check(c, { env: { PATH: process.env.PATH } })
       expect(frouxo.linhas.find((l) => l.nome === 'token').ok).toBe(false)
       expect(frouxo.linhas.find((l) => l.nome === 'token').detalhe).toMatch(/esperado 400 ou 600/)
-      // O detalhe NUNCA carrega o valor do token, so' o modo.
+      // The detail NEVER carries the token value, only the mode.
       expect(format(frouxo)).not.toContain('token-falso')
       fs.chmodSync(c.token_file, 0o400)
       expect(check(c, { env: { PATH: process.env.PATH } }).linhas.find((l) => l.nome === 'token').ok).toBe(true)
@@ -758,7 +758,7 @@ describe.skipIf(!TEM_AGE || !TEM_SOPS)('check', () => {
 
   it('recipient desatualizado (chave trocada) reprova', () => {
     const c = pronto()
-    fs.copyFileSync(chaveReal(), c.age_key_file) // outra chave, mesmo cache
+    fs.copyFileSync(chaveReal(), c.age_key_file) // another key, same cache
     const r = check(c, { env: { PATH: process.env.PATH } })
     expect(r.ok).toBe(false)
     expect(r.linhas.find((l) => l.nome === 'cache').ok).toBe(false)
@@ -782,7 +782,7 @@ describe.skipIf(!TEM_AGE || !TEM_SOPS)('check', () => {
 
   it('template que cita a ref da CHAVE age reprova (a chave vem so do manifesto)', () => {
     const c = pronto()
-    // Formato VALIDO (`KEY=op://...`): reprova pela REF, nao pelo formato.
+    // VALID format (`KEY=op://...`): rejects by the REF, not by the format.
     fs.writeFileSync(c.template, `TOKEN=op://v/i/f\nAGE_KEY=${c.age_key_ref}\n`)
     expect(confereTemplate(c).ok).toBe(false)
     expect(confereTemplate(c).detalhe).toMatch(/ref da CHAVE age/)
@@ -799,8 +799,8 @@ describe('quem desbloqueia o `op` no spawn (biometria)', () => {
     const dir = tmp()
     const c = cfgDe({ source: 'automation', age_key_ref: 'op://tars/age-key/ref', token_file: path.join(dir, 'op-token') }, dir)
     fs.writeFileSync(c.token_file, 'token-falso', { mode: 0o600 })
-    // Mesmo com o ambiente de quem chama LIGADO, automation DESLIGA: nao ha' dedo na frente do
-    // leitor nesse caminho, e deixa-lo ligado faria o `op` pedir a mao humana longe da causa.
+    // Even with the caller's environment ON, automation turns it OFF: there is no finger in front of the
+    // reader on this path, and leaving it on would make `op` ask for a human hand far from the cause.
     const env = envDoCofre(c, { ...process.env, OP_BIOMETRIC_UNLOCK_ENABLED: 'true' })
     expect(env.OP_BIOMETRIC_UNLOCK_ENABLED).toBe('false')
   })
@@ -813,7 +813,7 @@ describe('quem desbloqueia o `op` no spawn (biometria)', () => {
 })
 
 describe('camadas de config: embutido | perfil | projeto', () => {
-  /** Base fora do repo + projeto dentro dela (o perfil NAO e' por projeto). */
+  /** Base outside the repo + project inside it (the profile is NOT per project). */
   const cenario = () => {
     const base = tmp('tars-base-')
     const projDir = path.join(base, 'meu-projeto')
@@ -832,13 +832,13 @@ describe('camadas de config: embutido | perfil | projeto', () => {
     const c = cenario()
     const deRef = Object.entries(CAMPOS).filter(([, d]) => d.ref)
     expect(deRef.map(([n]) => n)).toEqual(['age_key_ref', 'bot', 'allowed_signers'])
-    // Nenhum campo de ref tem padrao embutido (ref e' IDENTIDADE: nao viaja no catalogo).
+    // No ref field has a built-in default (a ref is IDENTITY: it does not travel in the catalog).
     expect(deRef.every(([, d]) => d.padrao === undefined)).toBe(true)
     const cfg = c.cfg({ key_scope: 'machine', source: 'automation' })
     expect(cfg.age_key_ref).toBeUndefined()
     expect(cfg._origem.age_key_file).toBe('embutido')
     expect(cfg.age_key_file.startsWith(c.projDir)).toBe(true)
-    // A prova na FONTE: nenhum default do modulo carrega uma ref.
+    // The proof in the SOURCE: no module default carries a ref.
     const fonte = fs.readFileSync(new URL('./tars-secrets.mjs', import.meta.url), 'utf8')
     expect(fonte).not.toMatch(/=\s*['"]op:\/\//)
   })
@@ -887,7 +887,7 @@ describe('camadas de config: embutido | perfil | projeto', () => {
   it('o perfil mora FORA de repo: `profile.toml` na base de config do usuario', () => {
     const c = cenario()
     expect(perfilFile({ env: c.env })).toBe(path.join(c.base, 'profile.toml'))
-    // A plataforma e' injetada: o caso Windows se prova em qualquer host (antes so' passava no Windows).
+    // The platform is injected: the Windows case is proven on any host (before it only passed on Windows).
     expect(perfilFile({ platform: 'win32', env: { APPDATA: path.join('C:', 'Users', 'x', 'AppData', 'Roaming') } })).toBe(
       path.join('C:', 'Users', 'x', 'AppData', 'Roaming', 'tars', 'profile.toml'),
     )
@@ -913,7 +913,7 @@ describe('camadas de config: embutido | perfil | projeto', () => {
     expect(a.age_key_ref).toBe('op://secrets/projeto-a/age/age.key')
     expect(b.age_key_ref).toBe('op://secrets/projeto-b/age/age.key')
     expect(a.age_key_ref).not.toBe(b.age_key_ref)
-    // A origem e' o PADRAO do perfil, nao uma ref pronta.
+    // The origin is the profile's PATTERN, not a ready ref.
     expect(a._origem.age_key_ref).toBe('perfil(padrao)')
     expect(b._origem.age_key_ref).toBe('perfil(padrao)')
   })
@@ -937,7 +937,7 @@ describe('camadas de config: embutido | perfil | projeto', () => {
     c.perfil('[secrets]\nage_key_ref_pattern = "op://secrets/{projeto}/age/age.key"\n')
     const cfg = c.cfg({ key_scope: 'machine', source: 'automation' })
     expect(cfg.age_key_ref).toBeUndefined()
-    // A origem nao e' uma camada: em machine nao ha' ref — a chave e' gerada aqui.
+    // The origin is not a layer: in machine there is no ref — the key is generated here.
     expect(cfg._origem.age_key_ref).toBe('n/a (machine)')
     const linha = check(cfg, { env: { PATH: process.env.PATH } }).linhas.find((l) => l.nome === 'refs')
     expect(linha.detalhe).toContain('age_key_ref=n/a (machine)')
@@ -964,11 +964,11 @@ describe('camadas de config: embutido | perfil | projeto', () => {
   })
 })
 
-// --- `rotate` e `token set` (dev.9) ----------------------------------------------------
-// O `op` continua stub, mas o `sops` e o `age-keygen` sao REAIS: e' o unico jeito de provar
-// que a recifra fecha (o cache e os versionados decifram com a chave NOVA, nunca com a velha).
+// --- `rotate` and `token set` (dev.9) ----------------------------------------------------
+// `op` remains a stub, but `sops` and `age-keygen` are REAL: it is the only way to prove
+// that the re-encryption closes (the cache and the versioned files decrypt with the NEW key, never with the old one).
 
-/** O ambiente do DONO no terminal dele: sem marcador de ator e sem nada que aponte a fonte. */
+/** The OWNER environment in his terminal: without an actor marker and without anything pointing to the source. */
 const envDono = (stub) => {
   const env = { ...stub.env, CLAUDECODE: '0', TARS_ACTOR: '' }
   for (const k of Object.keys(env)) {
@@ -979,11 +979,11 @@ const envDono = (stub) => {
   return env
 }
 
-/** O JSON do item como o `op item get --format json` devolve (campos com id/label/value). */
+/** The item JSON as `op item get --format json` returns it (fields with id/label/value). */
 const itemJson = (identidade) =>
   JSON.stringify({ id: 'agekey', title: 'agekey', fields: [{ id: 'age.key', label: 'age.key', type: 'concealed', value: identidade }] })
 
-/** Um versionado de verdade: yaml cifrado com sops para `rec`. */
+/** A real versioned file: yaml encrypted with sops to `rec`. */
 function versionado(dir, rec, nome) {
   const plain = path.join(dir, `${nome}.plain`)
   const alvo = path.join(dir, nome)
@@ -997,7 +997,7 @@ function versionado(dir, rec, nome) {
 }
 
 describe.skipIf(!TEM_AGE || !TEM_SOPS)('rotate', () => {
-  /** Um projeto pronto para rotacionar: chave velha em disco, item no stub, versionado cifrado. */
+  /** A project ready to rotate: old key on disk, item in the stub, encrypted versioned file. */
   const cenario = ({ editIgnora, extra = [], secrets = {} } = {}) => {
     const dir = tmp('tars-rot-')
     fs.writeFileSync(path.join(dir, 'secrets.tpl'), 'TOKEN=x\n')
@@ -1052,22 +1052,22 @@ describe.skipIf(!TEM_AGE || !TEM_SOPS)('rotate', () => {
     const recNovo = recipient(c.age_key_file)
     expect(recNovo).not.toBe(recVelho)
 
-    // O cofre recebeu a identidade NOVA, e ela foi por ARQUIVO: o argv do `op` nunca a carrega.
+    // The vault received the NEW identity, and it went via a FILE: `op`'s argv never carries it.
     expect(JSON.parse(fs.readFileSync(item, 'utf8')).fields[0].value).toBe(identidade)
     const chamadas = fs.readFileSync(stub.log, 'utf8').trim().split('\n').map((l) => JSON.parse(l))
     expect(JSON.stringify(chamadas)).not.toContain('AGE-SECRET-KEY')
     expect(chamadas.some((a) => a[0] === 'item' && a[1] === 'edit' && a.some((x) => x.startsWith('--template=')))).toBe(true)
-    // ...e o template que o stub recebeu CARREGA a identidade (prova de que foi pelo arquivo).
-    // O template e' o JSON do item, entao a quebra de linha vem escapada (`\n`): o que se cobra
-    // aqui e' o MATERIAL da chave, nao a formatacao.
+    // ...and the template the stub received CARRIES the identity (proof that it went via the file).
+    // The template is the item JSON, so the line break comes escaped (`\n`): what is checked
+    // here is the key MATERIAL, not the formatting.
     expect(fs.readFileSync(stub.tplLog, 'utf8')).toContain(identidade.split('\n').pop())
 
-    // O manifesto e o versionado so citam o recipient NOVO.
+    // The manifest and the versioned file only cite the NEW recipient.
     expect(fs.readFileSync(sops_config, 'utf8')).toContain(recNovo)
     expect(fs.readFileSync(sops_config, 'utf8')).not.toContain(recVelho)
     expect(fs.readFileSync(path.join(dir, 'segredos.yaml'), 'utf8')).not.toContain(recVelho)
 
-    // E o versionado decifra SO com a chave nova.
+    // And the versioned file decrypts ONLY with the new key.
     const d = spawnSync('sops', ['--decrypt', '--input-type', 'yaml', '--output-type', 'json', path.join(dir, 'segredos.yaml')], {
       encoding: 'utf8',
       env: { ...process.env, SOPS_AGE_KEY_FILE: c.age_key_file },
@@ -1075,7 +1075,7 @@ describe.skipIf(!TEM_AGE || !TEM_SOPS)('rotate', () => {
     expect(d.status).toBe(0)
     expect(d.stdout).toContain('valor-de-teste')
 
-    // Nenhum segredo (identidade ou valor) na saida do comando, e o estado saiu no fim.
+    // No secret (identity or value) in the command output, and the state left at the end.
     expect(r.saida).not.toContain('AGE-SECRET-KEY')
     expect(r.saida).not.toContain('valor-de-teste')
     expect(fs.existsSync(estadoRotate(c))).toBe(false)
@@ -1087,13 +1087,13 @@ describe.skipIf(!TEM_AGE || !TEM_SOPS)('rotate', () => {
     const antesManifesto = fs.readFileSync(sops_config, 'utf8')
 
     expect(() => rotate(c, { env: envDono(stub), tty: true, confirma: () => true })).toThrow(/recipient DIFERENTE/)
-    // Nada local mudou — nem a chave, nem o manifesto, nem o cache.
+    // Nothing local changed — neither the key, nor the manifest, nor the cache.
     expect(fs.readFileSync(keyAlvo, 'utf8')).toBe(antesChave)
     expect(fs.readFileSync(sops_config, 'utf8')).toBe(antesManifesto)
     expect(fs.existsSync(c.cache_file)).toBe(false)
     expect(JSON.parse(fs.readFileSync(estadoRotate(c), 'utf8')).passo).toBe(4)
 
-    // Retoma: o cofre passa a aceitar a edicao e a rotacao fecha do passo 4 em diante.
+    // Resume: the vault starts accepting the edit and the rotation closes from step 4 on.
     const stub2 = stubOp({ item: path.join(c.dir, 'item.json') })
     const r = rotate(c, { env: envDono(stub2), tty: true, confirma: () => true })
     expect(r.status).toBe(0)
@@ -1114,12 +1114,12 @@ describe.skipIf(!TEM_AGE || !TEM_SOPS)('rotate', () => {
     const antes = fs.readFileSync(keyAlvo, 'utf8')
 
     expect(() => rotate(c, { env: envDono(stub), tty: true, confirma: () => true })).toThrow(/sops updatekeys` falhou/)
-    // A chave LOCAL continua a velha: o passo 6 (a troca) so roda com os versionados prontos.
+    // The LOCAL key stays the old one: step 6 (the swap) only runs with the versioned files ready.
     expect(fs.readFileSync(keyAlvo, 'utf8')).toBe(antes)
     expect(recipient(keyAlvo)).toBe(recVelho)
     expect(JSON.parse(fs.readFileSync(estadoRotate(c), 'utf8')).passo).toBe(5)
 
-    // O defeito do arquivo e corrigido e a retomada completa a recifra e a troca.
+    // The file's defect is fixed and the resume completes the re-encryption and the swap.
     versionado(dir, recVelho, 'quebrado.yaml')
     const stub2 = stubOp({ item: path.join(c.dir, 'item.json') })
     const r = rotate(c, { env: envDono(stub2), tty: true, confirma: () => true })
@@ -1153,9 +1153,9 @@ describe.skipIf(!TEM_AGE || !TEM_SOPS)('rotate', () => {
   })
 
   /**
-   * O estado FINAL da rotacao, sem a identidade (que e' aleatoria a cada geracao): e' o que
-   * PRECISA bater entre o caminho feliz e cada retomada. Um campo diferente aqui e' a prova de
-   * que a retomada nao chegou onde a rotacao de uma vez so' chega.
+   * The FINAL state of the rotation, without the identity (which is random on each generation): it is what
+   * MUST match between the happy path and each resume. A different field here is the proof
+   * that the resume did not reach where the one-shot rotation reaches.
    */
   const estadoFinal = (c, { dir, item, recVelho }) => {
     const versionadoFinal = path.join(dir, 'segredos.yaml')
@@ -1186,11 +1186,11 @@ describe.skipIf(!TEM_AGE || !TEM_SOPS)('rotate', () => {
         if (m === n) throw new Error(`morto apos o passo ${m}`)
       }
       expect(() => rotate(c, { env: envDono(stub), tty: true, confirma: () => true, hooks: { aposPasso: morre } })).toThrow(`morto apos o passo ${n}`)
-      // O estado ficou em disco: a rotacao esta' no meio e a retomada tem de saber de onde seguir.
+      // The state stayed on disk: the rotation is midway and the resume must know where to continue.
       expect(fs.existsSync(estadoRotate(c))).toBe(true)
       if (n === 6) {
-        // O caso que TRAVAVA a retomada: morreu entre o rename e o fim do refresh — o `.rotate`
-        // ja' sumiu e a chave local JA' e' a nova. Renomear de novo daria ENOENT.
+        // The case that BLOCKED the resume: died between the rename and the end of the refresh — the `.rotate`
+        // is already gone and the local key ALREADY is the new one. Renaming again would give ENOENT.
         expect(fs.existsSync(`${c.age_key_file}.rotate`)).toBe(false)
         expect(recipient(c.age_key_file)).toBe(JSON.parse(fs.readFileSync(estadoRotate(c), 'utf8')).recipient_novo)
       }
@@ -1208,7 +1208,7 @@ describe.skipIf(!TEM_AGE || !TEM_SOPS)('rotate', () => {
 
     const identidade = fs.readFileSync(c.age_key_file, 'utf8').trim()
     expect(JSON.parse(fs.readFileSync(item, 'utf8')).fields[0].value).toBe(identidade)
-    // O template que o `op` recebeu tem SO' o campo — o resto do item nao sai do cofre.
+    // The template `op` received has ONLY the field — the rest of the item does not leave the vault.
     expect(JSON.parse(fs.readFileSync(stub.tplLog, 'utf8').trim())).toEqual({ fields: [{ id: 'age.key', value: identidade }] })
     expect(recipient(c.age_key_file)).not.toBe(recVelho)
   })
@@ -1225,7 +1225,7 @@ describe.skipIf(!TEM_AGE || !TEM_SOPS)('rotate', () => {
     expect(fs.readFileSync(doc, 'utf8').trim()).toBe(identidade)
     const argv = JSON.parse(fs.readFileSync(stub.docLog, 'utf8').trim())
     expect(argv.slice(0, 2)).toEqual(['document', 'edit'])
-    // A ref do DOCUMENTO (sem o campo) e o CAMINHO do arquivo — e o arquivo nao sobrevive.
+    // The DOCUMENT ref (without the field) and the file PATH — and the file does not survive.
     expect(argv[2]).toBe('op://tars/agedoc')
     expect(fs.existsSync(argv[3])).toBe(false)
     expect(JSON.stringify(argv)).not.toContain('AGE-SECRET-KEY')
@@ -1255,12 +1255,12 @@ describe('token set', () => {
     expect(r.status).toBe(0)
     expect(r.saida).toMatch(/token novo em uso nesta maquina.*revogue o antigo/s)
     expect(fs.readFileSync(c.token_file, 'utf8').trim()).toBe('token-novo-do-dono')
-    // A prova: o argv de TODAS as chamadas ao `op` (inclusive o `whoami`) nao carrega o token.
+    // The proof: the argv of ALL calls to `op` (including `whoami`) does not carry the token.
     const chamadas = fs.readFileSync(stub.log, 'utf8').trim().split('\n').map((l) => JSON.parse(l))
     expect(chamadas.some((a) => a[0] === 'whoami')).toBe(true)
     expect(JSON.stringify(chamadas)).not.toContain('token-novo-do-dono')
     expect(JSON.stringify(chamadas)).not.toContain('token-antigo')
-    // E o `.novo` nao sobra: o rename e o que o promove.
+    // And the `.novo` does not linger: the rename is what promotes it.
     expect(fs.existsSync(`${c.token_file}.novo`)).toBe(false)
   })
 
@@ -1286,7 +1286,7 @@ describe('expiracao do token (`token_expires`)', () => {
     fs.writeFileSync(c.token_file, 'token-falso', { mode: 0o600 })
     return c
   }
-  /** Uma data a `n` dias de hoje, no formato do campo. */
+  /** A date `n` days from today, in the field's format. */
   const emDias = (n) => {
     const d = new Date()
     d.setDate(d.getDate() + n)
