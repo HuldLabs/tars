@@ -109,6 +109,18 @@ describe("gate api-contract", () => {
     expect(run(dir, params, "✨ feat(api): drop users\n\nBreaking: users move to /v2/users\n").status).toBe(0);
   });
 
+  it("without a message file (wired in pre-commit) a break fails naming the wiring, not the trailer", () => {
+    const dir = repo(DOC());
+    fs.writeFileSync(path.join(dir, "api.json"), JSON.stringify({ openapi: "3.0.0", paths: {} }));
+    const noMessage = run(dir, params);
+    expect(noMessage.status).toBe(1);
+    expect(noMessage.stderr).toMatch(/no commit message to read `Breaking:` from/);
+    expect(noMessage.stderr).toMatch(/commit-msg hook/);
+    const noTrailer = run(dir, params, "✨ feat(api): drop users\n");
+    expect(noTrailer.status).toBe(1);
+    expect(noTrailer.stderr).toMatch(/without the `Breaking: <reason>` trailer/);
+  });
+
   it("removed method of a kept route fails", () => {
     const dir = repo(DOC());
     const doc = DOC();
