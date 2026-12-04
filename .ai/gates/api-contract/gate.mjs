@@ -120,6 +120,14 @@ const breaks = [...operations(oldDoc)].flatMap(([key, oldOp]) => {
   )
 })
 
+// The trailer lives in the commit message, which exists only from the commit-msg hook on. Without the message file
+// (wired in pre-commit), a break can never be declared: fail naming the wiring, never ask for a trailer it cannot read.
+if (breaks.length && !process.argv[2]) {
+  console.error('gate api-contract: breaking change found, but the gate got no commit message to read `Breaking:` from:')
+  for (const b of breaks) console.error(`  ${b}`)
+  console.error('  Wire api-contract in the commit-msg hook (`commit-msg = [..., "api-contract"]` in .ai/tars.toml).')
+  process.exit(1)
+}
 const message = process.argv[2] ? readFileSync(process.argv[2], 'utf8') : ''
 if (breaks.length && !/^Breaking:\s*\S+/m.test(message)) {
   console.error('gate api-contract: breaking change without the `Breaking: <reason>` trailer:')

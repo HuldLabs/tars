@@ -40,6 +40,13 @@ Regra do dono (11/10, `.ai/rules/principles.md`): bug do Tars reportado por um c
   fontes)` (linha 63) e não o cursor do topo (`## ▶️ CURSOR 02/12 noite`, linha 7, com "Próximo passo"), e reprova o
   passo `memory` da adoção. Reprodução: `tars handoff check` na `main` do Kerr. Correção proposta: o cursor é a primeira
   seção que nomeia estado **ou** `CURSOR`, a que vier antes (`topoDoHandoff`, `tools/framework/tars-handoff.mjs`).
+- **API-CONTRACT-UNION (seld, 04/12/2026) — corrigido no #132, sem versão.** O gate comparava `type` com `===`; no
+  OpenAPI 3.1 o tipo anulável é lista (`["array","null"]`) e todo commit do SELD reprovava com "array,null -> array,null".
+  Reprodução: qualquer commit no SELD com a dev.31. Entra na lista da dev.32.
+- **API-CONTRACT-STAGE (seld, 04/12/2026) — corrigido neste PR, sem versão.** O `GATE.md` mandava ligar o gate no
+  `pre-commit`, mas o trailer `Breaking:` mora na mensagem, que só existe no `commit-msg`: nenhuma quebra intencional
+  passava. Reprodução: renomear uma rota no SELD com `Breaking:` na mensagem e o gate no `pre-commit`. Correção: o gate
+  vai no `commit-msg`; sem mensagem e com quebra, falha nomeando a ligação errada. Entra na lista da dev.32.
 - **SYNC-TEST-LEFTOVER (seld, 04/12/2026).** Depois do #126, quem já tinha um gate com `*.test.mjs` copiado guarda o
   arquivo: o hash do catálogo não muda e o `sync` não recopia. Só atinge quem adotou `docs-adr` antes do #126 (as
   worktrees da rodada). Correção proposta: o `sync` apaga de `.ai/base/` o `*.test.mjs` que o catálogo não copia.

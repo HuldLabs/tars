@@ -14,7 +14,9 @@ ordem:
    (`/sign-in`, `/two-factor/enable`) ou método próprio (`:ação`) fora do último segmento. Recurso +
    método HTTP, ou `POST /recurso/{id}:acao` (Google AIP-136).
 
-**Em que hook** — `pre-commit`.
+**Em que hook** — `commit-msg` (`commit-msg = ["commit-msg", "api-contract"]`). É o único hook que entrega a mensagem
+(`$1`) com o índice ainda preparado; ligado no `pre-commit`, uma quebra nunca pode ser declarada e o gate falha
+nomeando a ligação errada (bug achado no SELD em 04/12).
 
 **Stacks** — `any` (precisa de `node`; o `command` é do consumidor).
 
