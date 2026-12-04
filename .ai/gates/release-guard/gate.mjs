@@ -14,6 +14,13 @@
 // bumps patch/minor/major, or skips N) is a LEVEL change — only the OWNER decides it
 // (release.md). It needs `Level-Approved: <date> <where>` from the owner in the message.
 // And `-rc.M` in the version source never ships: the RC is a TAG, the source stays dev.N.
+//
+// OPEN VERSION (owner, 04/12): a version exists only when the owner cuts it (tag `v<version>` published). While the
+// HEAD version has no tag, a commit that touches the engine JOINS it: the note goes into that version's CHANGELOG
+// section, without a bump; opening the next version then is a cut, and only the owner decides it (`Level-Approved`).
+// Measured case: Tars #120 bumped to dev.32 with dev.31 untagged (the gate asked for a bump), undone by #121; #118 had
+// joined dev.31 through the `No-Release` escape, the only way the old gate allowed. Tag state unknown (no remote, no
+// network) keeps the old rule (bump + CHANGELOG) and says so.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
@@ -38,6 +45,17 @@ function versaoNoHead(root) {
   } catch {
     return null
   }
+}
+
+/** `cut` (tag `v<version>` exists), `open` (the remote answered without it) or `unknown` (no remote, no network). */
+export function estadoDaVersao(root, versao) {
+  if (!versao) return 'unknown'
+  const tag = `refs/tags/v${versao}`
+  const local = spawnSync('git', ['-C', root, 'rev-parse', '-q', '--verify', tag], { encoding: 'utf8' })
+  if (local.status === 0) return 'cut'
+  const remote = spawnSync('git', ['-C', root, 'ls-remote', '--tags', 'origin', tag], { encoding: 'utf8', timeout: 5000 })
+  if (remote.status !== 0 || remote.error) return 'unknown'
+  return remote.stdout.trim() ? 'cut' : 'open'
 }
 
 const staged = (root) =>
@@ -75,7 +93,7 @@ export function levelChanges(de, para) {
  * Julga o commit staged. Devolve `{ok, motivo}` — sem efeito colateral (o CLI traduz).
  * `mensagem` (opcional) e' o texto do commit, para o escape `No-Release:`.
  */
-export function julgar(root, { mensagem = null, arquivos = staged(root), head = versaoNoHead(root), atual = versaoDe(root) } = {}) {
+export function julgar(root, { mensagem = null, arquivos = staged(root), head = versaoNoHead(root), atual = versaoDe(root), estado = null } = {}) {
   // The RC lives in the TAG, never in the version source (release.md, "Versao candidata").
   if (atual && /-rc\.\d+$/.test(atual)) return { ok: false, motivo: `.ai/VERSION has -rc suffix (${atual}); the RC is a tag, not the source` }
   const levels = levelChanges(head, atual)
@@ -87,9 +105,18 @@ export function julgar(root, { mensagem = null, arquivos = staged(root), head = 
   if (mensagem && /No-Release:\s*\S[\s\S]{9,}/i.test(mensagem)) return { ok: true, motivo: 'No-Release declarado' }
   const subiuVersao = atual && atual !== head
   const changelog = arquivos.some((a) => a === 'CHANGELOG.md')
+  const situacao = estado ?? estadoDaVersao(root, head)
+  if (situacao === 'open') {
+    const approved = /^\s*Level-Approved:\s*\d{4}-\d{2}-\d{2}\s+\S.{2,}/im.test(mensagem ?? '')
+    if (subiuVersao && !approved) {
+      return { ok: false, aberta: true, motivo: `${head} is still open (no tag v${head}): add the note to its CHANGELOG section; opening ${atual} is a cut, the owner's (\`Level-Approved\`)` }
+    }
+    if (!subiuVersao && changelog) return { ok: true, motivo: `note joins the open ${head}` }
+    if (!subiuVersao) return { ok: false, aberta: true, motivo: `${head} is open (no tag): CHANGELOG.md has no note in its section` }
+  }
   if (subiuVersao && changelog) return { ok: true, motivo: `versao ${head} -> ${atual} + CHANGELOG` }
   const faltando = []
-  if (!subiuVersao) faltando.push('.ai/VERSION nao subiu')
+  if (!subiuVersao) faltando.push(situacao === 'unknown' ? '.ai/VERSION nao subiu (tag state unknown: no remote or no network)' : '.ai/VERSION nao subiu')
   if (!changelog) faltando.push('CHANGELOG.md sem entrada')
   return { ok: false, motivo: faltando.join(' + ') }
 }
@@ -126,11 +153,13 @@ if (process.argv[1] && new URL(import.meta.url).pathname === process.argv[1]) {
   if (!r.ok) {
     process.stderr.write(
       [
-        `RELEASE GUARD: commit toca o motor do Tars sem subir a versao/CHANGELOG (${r.motivo}).`,
+        `RELEASE GUARD: commit toca o motor do Tars (${r.motivo}).`,
         '',
-        'Suba `.ai/VERSION` (e o espelho `package.json`) e acrescente a secao da versao no',
-        '`CHANGELOG.md` com as 4 subsecoes (O que mudou / Por que / Arquivos impactados /',
-        'O que o consumidor faz). Se for isento, declare `No-Release: <motivo>` no commit.',
+        r.aberta
+          ? 'A versao do HEAD ainda nao foi cortada (sem tag): acrescente a nota na secao dela no `CHANGELOG.md`, sem subir a versao.'
+          : 'Versao ja cortada (ou sem como conferir a tag): suba `.ai/VERSION` (e o espelho `package.json`) e abra a secao nova no',
+        r.aberta ? '' : '`CHANGELOG.md` com as 4 subsecoes (O que mudou / Por que / Arquivos impactados / O que o consumidor faz).',
+        'Se for isento de nota, declare `No-Release: <motivo>` no commit.',
         'Troca de nivel (sair de -dev, patch/minor/major, pular N) e` do DONO: o commit precisa',
         'de `Level-Approved: <AAAA-MM-DD> <onde>` no corpo. `-rc.M` nunca vai na fonte da versao.',
         '',

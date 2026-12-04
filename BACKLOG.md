@@ -42,5 +42,4 @@ Regra do dono (11/10, `.ai/rules/principles.md`): bug do Tars reportado por um c
 
 | # | repo | data | reprodução | estado |
 |---|---|---|---|---|
-
-Nenhum aberto em 03/12/2026.
+| RG-OPEN-1 | tars (sessão SELD) | 2026-12-04 | commit que toca `.ai/gates/` com `.ai/VERSION` = `0.0.1-dev.31` sem tag: `release-guard` diz "`.ai/VERSION nao subiu`" e manda subir; o agente subiu para dev.32 (Tars #120), desfeito no #121 com `Level-Approved`. O #118 só passou pelo escape `No-Release` | fechado nesta branch: versão sem tag aceita a nota na seção dela; abrir a próxima exige `Level-Approved` (`levels.test.mjs`, 3 casos vermelhos no gate antigo) |
