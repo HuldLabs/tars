@@ -33,6 +33,12 @@ versao: o comando imprime SO' as notas entre a versao do `.ai/tars.lock` e a atu
   `tars memory migrate` renomeia. `tars incident add` usa `--title --what --cause --fix --source --date`.
 - **Decisões do catálogo em inglês:** `.ai/catalog-decisions.json` (`because`, `evidence`, `card`); `tars catalog --migrate`.
 - **Commit de agente só como o bot declarado:** com `[identity].git_email`, o hook `commit-msg` recusa outro autor.
+- **`api-standards` R1/R2/R4/R7/R8/R9 (dono 04/12):** um prefixo `/api/v1`; recurso + método HTTP, ação como
+  `:metodo` no último segmento (AIP-136), verbo no caminho proibido; rota por público (`/me`, `/orgs/{orgId}`), não
+  pela página (revoga o "espelhar a página" da skill `fabber-api-contract-conventions`); peça de terceiro atrás de
+  proxy, nunca da função interna; protocolo OAuth/OIDC fora da tradução; um contrato por peça composto pelos módulos.
+- **`api-contract`: estilo da rota.** Verbo como segmento ou `:ação` fora do último segmento avisa
+  (`route_style = "warn"`, padrão) ou reprova (`"block"`); `route_exempt` isenta o protocolo.
 - **Gates novos (opcionais):** `docs-adr`, `api-contract`, `affected-tests`, `push-after-commit` (hook `post-commit`),
   `read-router` (ponta de agente: nega a edição sem a leitura da área). Guard novo: `foreground-long-command`.
 - **`release-guard`:** mudar o nível da versão exige `Level-Approved: <data> <onde>`; `-rc.M` na fonte reprova.

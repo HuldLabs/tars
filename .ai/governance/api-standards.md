@@ -36,11 +36,14 @@
 
 | # | Regra | Norma | Estado |
 |---|---|---|---|
-| R1 | **Versão na URL** (`/v1/...`); mudança compatível não sobe versão | — | adotado |
-| R2 | Recurso no plural, substantivo; ação fora do CRUD como sub-recurso (`POST /v1/requests/{id}/approve`) | — | adotar agora |
+| R1 | **Um prefixo e versão maior na URL** (`/api/v1/...`; só a maior, nunca `v1.1`); dentro da v1 só mudança que acrescenta (AIP-180); a v2 convive com a v1 a partir do primeiro consumidor em produção; sem versão por data no cabeçalho | Google AIP-185/180 | adotado (dono 04/12/2026) |
+| R2 | **Recurso no caminho, ação no método HTTP** (`POST /api/v1/me/sessions` entra, `DELETE /api/v1/me/sessions/current` sai); recurso no plural, substantivo. Ação que não é criar/ler/alterar/apagar é **método próprio no último segmento** (`POST /api/v1/requests/{id}:approve`); verbo como segmento (`/sign-in`, `/enable`) é proibido. Como Jira (`/rest/auth/1/session`), Google e GitHub; o RPC da AWS é a exceção que não seguimos | Google AIP-121/136 | adotado (dono 04/12/2026) |
 | R3 | **Id externo opaco** (`uuid` v7); o `bigint` interno nunca sai na API; slug nunca é identidade | — | adotado (`engineering-standards.md` §2) |
-| R4 | Rota de API **espelha a rota da página** que ela serve (`/login` ↔ `/api/login`) quando há página | — | adotado (skill `fabber-api-contract-conventions`) |
+| R4 | **Rota separada por público**, nunca pela página: `/me/...` (a própria pessoa), `/orgs/{orgId}/...` (administração), recursos do produto. A página não dá nome à rota (revoga o "espelhar a página" de 16/09/2026: a mesma API serve tela, CLI, MCP e agente) | — | adotado (dono 04/12/2026) |
 | R5 | Rota e campo em inglês; texto para o usuário sai pelo i18n, nunca no payload como frase fixa | — | adotado |
+| R7 | **Peça de terceiro atrás da nossa rota por proxy:** a rota nossa reescreve o caminho e repassa o pedido HTTP inteiro ao roteador da peça (ex.: `auth.handler(Request)` do Better Auth), nunca a função interna (`auth.api.*`), que pula limite de tentativas e checagem de origem sem erro (medido no SELD 04/12/2026, `docs/research/camada-api-better-auth-2026-12-04.md`). A tabela de mapeamento mora no código, com teste, e cada rota entra no OpenAPI da peça | — | adotado (dono 04/12/2026) |
+| R8 | **Protocolo padrão fica fora da tradução e da versão:** OAuth/OIDC (`authorize`, `token`, `.well-known`, JWKS) com os nomes da norma, descoberto pelo `.well-known`; isento no gate (`route_exempt`) | RFC 6749, 8414, OIDC Discovery | adotado (dono 04/12/2026) |
+| R9 | **Um contrato por peça, composto pelos módulos:** cada módulo declara as suas rotas (Kerr `module_registry` tipo `api`; SELD `module.toml` `routes` + `checkRoutes`); rota que nenhum módulo declara não sobe | — | adotado |
 | R6 | **Descontinuação anunciada:** rota ou campo que vai sair ganha `Deprecation` e `Sunset` com data, e entra nas notas de upgrade | RFC 9745, RFC 8594 | adotar agora |
 
 ## 3. Escrita segura
@@ -101,8 +104,7 @@ O resto entra quando o estado diz.
 
 ## Lacunas de enforcement (abertas)
 
-Gates que faltam para estas regras não serem só intenção: snapshot do OpenAPI (C1), Spectral (C2), `oasdiff` (C3),
-Schemathesis (C6). Proposta: um gate `api-contract` no Tars que roda os quatro quando o repo tem `openapi.json`.
+O gate `api-contract` já cobra: snapshot do OpenAPI (C1), mudança que quebra sem `Breaking:` (C3, parcial: rota, método e campo obrigatório) e o **estilo da rota** (R2/R4: verbo no caminho, `:ação` fora do último segmento; `route_style` `warn` → `block`, `route_exempt` para R8). Faltam: Spectral (C2), `oasdiff` completo (C3), Schemathesis (C6).
 
 ## 9. De onde cada regra vem (filosofias, standards e normas)
 
