@@ -8,7 +8,8 @@
 // IDEMPOTENT (mantra): the folder carries the version in its name; if the sentinel exists, it does not rewrite.
 // The cache belongs to the USER (`~/.cache/tars/...`), never to the repo — the binary cannot write
 // next to itself (`FROM scratch` image is read-only).
-import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
@@ -22,10 +23,30 @@ try {
   if (e?.code !== 'ERR_MODULE_NOT_FOUND') throw e
 }
 
-/** Root of the embedded catalogs cache. `TARS_EMBED_CACHE` allows isolation in tests. */
+/** Content hash of the embedded catalog (12 hex): two builds of the same version with different files differ. */
+export function catalogHash(files = ARQUIVOS) {
+  const h = createHash('sha256')
+  for (const rel of Object.keys(files).sort()) h.update(rel).update('\0').update(files[rel]).update('\0')
+  return h.digest('hex').slice(0, 12)
+}
+
+/**
+ * Root of the embedded catalogs cache. `TARS_EMBED_CACHE` allows isolation in tests.
+ * Keyed by version AND content: keyed by version alone, a candidate rebuilt at the same version reused the
+ * catalog of an older build in silence (dev.31-rc.2, 04/12: the round tested the 03/12 catalog).
+ */
 export function raizCache(env = process.env) {
   const base = env.TARS_EMBED_CACHE ?? join(env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'tars', 'catalog')
-  return join(base, VERSION ?? 'sem-catalogo')
+  return join(base, VERSION ? `${VERSION}-${catalogHash()}` : 'sem-catalogo')
+}
+
+/** First embedded file whose copy under `dir` is missing or different; `null` when `dir` holds the same catalog. */
+export function firstDifference(dir, files = ARQUIVOS) {
+  for (const [rel, conteudo] of Object.entries(files)) {
+    const p = join(dir, rel)
+    if (!existsSync(p) || !readFileSync(p).equals(Buffer.from(conteudo))) return rel
+  }
+  return null
 }
 
 /**

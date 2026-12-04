@@ -147,7 +147,8 @@ consumidores reais. **Toda versão que muda o que o consumidor roda passa por ro
 
 1. Lote fechado no `main`, suíte verde, seção da `dev.N` escrita no CHANGELOG.
 2. Corte a tag do candidato e construa o artefato daquele commit. No Tars, num checkout limpo da tag:
-   `node tools/framework/tars-embed-catalog.mjs && bun build --compile tools/framework/tars.mjs --outfile .cache/tars-rc`.
+   `node tools/framework/tars-embed-catalog.mjs && bun build --compile tools/framework/tars.mjs --outfile /tmp/tars-rc-<M>/tars`
+   (**fora de qualquer checkout**: dentro de um, o binário compara o catálogo do checkout com o seu e avisa se diferem).
    Confira que `--version` responde a `dev.N` e anote **tag, commit e sha256**.
 3. O próprio repo adota primeiro; depois escolha **pelo menos dois consumidores diferentes** (stack ou runtime).
 4. Avise os coords com: tag, commit, sha256, caminho do artefato, o que mudou e como voltar.
