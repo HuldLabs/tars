@@ -152,7 +152,7 @@ jobs:
           versao="${GITHUB_REF_NAME#v}"
           # o CLI importa o catalogo embutido (gerado, fora do git): gera antes, como o job binario.
           node tools/framework/tars-embed-catalog.mjs --tars . --out tools/framework/tars-embedded.mjs
-          prev="$(git describe --tags --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)"
+          prev="$(git describe --tags --abbrev=0 --exclude "*-rc.*" "${GITHUB_REF_NAME}^" 2>/dev/null || true)"
           node tools/framework/tars.mjs release-notes --version "${versao}" --dist dist \
             --image "${IMAGE}@${{ needs.imagem.outputs.digest }}" --repo "${GITHUB_REPOSITORY}" \
             --run "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
@@ -198,7 +198,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          prev="$(git describe --tags --abbrev=0 "${GITHUB_REF_NAME}^")"
+          prev="$(git describe --tags --abbrev=0 --exclude "*-rc.*" "${GITHUB_REF_NAME}^")"
           echo "anterior: ${prev}"
           mkdir velho
           gh release download "${prev}" -R "${GITHUB_REPOSITORY}" -p tars-linux-amd64 -D velho
