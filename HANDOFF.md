@@ -5,7 +5,14 @@
 
 ## Estado
 
-- **Próximo passo:** o dono autoriza (ou não) o corte da dev.31. Branch `main`, lote fechado em 03/12/2026.
+- **Próximo passo:** rodada do candidato `v0.0.1-dev.31-rc.5` quando o Kerr tiver o cofre (dono, 1Password) e o bug
+  HANDOFF-CURSOR (BACKLOG) estiver corrigido; duas rodadas limpas liberam o PR de corte, que é do dono (04/12/2026).
+- **Rodadas da dev.31 (04/12):** rc.1–rc.4. rc.1/rc.2 inválidas (binário dentro do checkout usou o catálogo de 03/12;
+  corrigido em #125). rc.3 achou o teste de gate copiado ao consumidor (#126). rc.4: **SELD limpo** (seld#119, rascunho);
+  **Kerr parcial** (kerr#47, rascunho): falta o cofre e o `handoff check`. Artefato do candidato sempre em
+  `/tmp/tars-rc-<M>/dist/tars`, fora de qualquer checkout (`release.md`).
+- **Entrou hoje:** #123 padrão de rota (`api-standards` R1/R2/R4/R7/R8/R9) e estilo no `api-contract`; #124 lições de
+  coordenação vindas do Kerr; #125 e #126 bugs da rodada; #127 dois achados no BACKLOG.
 - **Publicada:** dev.30 (01/11/2026).
 - **Lote da dev.31:** no `main`, sem tag; o conteúdo e os bugs fechados estão no topo do `CHANGELOG.md`.
 - **Aguardam o dono:** a seção "Só do dono" do `BACKLOG.md`.
