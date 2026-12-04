@@ -80,6 +80,7 @@ Bugs reportados que esta versão fecha (repo, data):
 - kerr-crawler: `secrets exec` fora da raiz (TARS-BUG-31, 07/11). seo-brain: erro do self-update sem causa (TARS-BUG-6).
 - ai-asset-studio: hook `post-commit` citado e inexistente (02/12). seld: as falhas da adoção (03/12), menos o boot longo (BACKLOG, BOOT-CURTO).
 - coord Tars: suíte intermitente (TEST-FLAKY-1), vitest sem embutido, cerca de fechamento, gitleaks na lição.
+- rodadas do candidato (seld e kerr, 04/12): catálogo embutido identificado só pela versão e checkout de mesma versão adotado (rc.1/rc.2 testaram o catálogo de 03/12); `sync` copiava `*.test.mjs` do catálogo, e o `docs-adr` julgava o próprio teste.
 Fechados sem mudança, com a razão medida: TARS-BUG-1 (o doctor dá OK), B2 (`git.md:16` é a regra da tag), `.venv` do kerr
 (já usa `UV_NO_SYNC`), CHANGELOG com data (o `release-notes` falha alto), ADOPT-GHCR (a imagem é pública), IMG-TRIXIE (a
 imagem só carrega o binário; a base mais antiga prova a glibc mínima).
