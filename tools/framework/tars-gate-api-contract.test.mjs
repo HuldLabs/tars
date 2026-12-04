@@ -140,6 +140,19 @@ describe("gate api-contract", () => {
     expect(r.stderr).toMatch(/type changed: GET \/USERS 200\.id integer -> string/);
   });
 
+  it("an unchanged OpenAPI 3.1 union type is not breaking (compared by value, order-free)", () => {
+    const doc = (type) => {
+      const d = DOC();
+      d.paths["/users"].get.responses[200].content["application/json"].schema.properties.name = { type };
+      return d;
+    };
+    expect(run(repo(doc(["string", "null"])), params).status).toBe(0);
+    expect(run(repo(doc(["string", "null"]), doc(["null", "string"])), params).status).toBe(0);
+    const r = run(repo(doc(["string", "null"]), doc(["integer", "null"])), params);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/type changed: GET \/USERS 200\.name null,string -> integer,null/);
+  });
+
   it("adding an optional field or a new route is not breaking", () => {
     const doc = DOC();
     doc.paths["/users"].get.responses[200].content["application/json"].schema.properties.age = { type: "integer" };

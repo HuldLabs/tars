@@ -91,6 +91,8 @@ const operations = (doc) =>
     ),
   )
 
+// OpenAPI 3.1 allows `type` as a list (["array","null"]): compare a sorted key, never the array by reference.
+const typeKey = (t) => (Array.isArray(t) ? [...t].sort().join(",") : t)
 /** `{status -> {required field -> type}}` of each JSON-object response body. */
 const deref = (doc, s) => (s?.$ref ? deref(doc, s.$ref.slice(2).split('/').reduce((v, k) => v?.[k.replaceAll('~1', '/').replaceAll('~0', '~')], doc)) : s)
 const requiredByStatus = (doc, op) =>
@@ -98,7 +100,7 @@ const requiredByStatus = (doc, op) =>
     Object.entries(op?.responses ?? {})
       .map(([status, r]) => [status, deref(doc, deref(doc, r)?.content?.['application/json']?.schema)])
       .filter(([, s]) => s?.type === 'object')
-      .map(([status, s]) => [status, new Map((s.required ?? []).map((n) => [n, deref(doc, s.properties?.[n])?.type ?? '*']))]),
+      .map(([status, s]) => [status, new Map((s.required ?? []).map((n) => [n, typeKey(deref(doc, s.properties?.[n])?.type ?? '*')]))]),
   )
 
 // One finding per break: what the new contract no longer guarantees to its consumers.
