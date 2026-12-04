@@ -41,6 +41,8 @@ versao: o comando imprime SO' as notas entre a versao do `.ai/tars.lock` e a atu
   `~/.cache/tars/catalog/<versão>-<hash>`, e um checkout acima do binário só é adotado com os mesmos arquivos (senão
   avisa e usa o embutido). Antes, um candidato reconstruído na mesma versão usava o catálogo de um build antigo, calado
   (achado da rodada dev.31-rc.2, 04/12: a rodada testou o catálogo de 03/12). O `release.md` monta o candidato fora do repo.
+- **`sync` não copia o teste de um gate** (`*.test.mjs`) para o consumidor, como o hash do catálogo já não contava:
+  copiado, o `docs-adr` julgava o próprio teste e reprovava o commit (rodada dev.31-rc.3 no SELD, 04/12).
 - **`api-contract`: estilo da rota.** Verbo como segmento ou `:ação` fora do último segmento avisa
   (`route_style = "warn"`, padrão) ou reprova (`"block"`); `route_exempt` isenta o protocolo.
 - **Gates novos (opcionais):** `docs-adr`, `api-contract`, `affected-tests`, `push-after-commit` (hook `post-commit`),
