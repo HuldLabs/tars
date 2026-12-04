@@ -12,7 +12,7 @@
 | # | item | estado | detalhe |
 |---|---|---|---|
 | CODE-EN-MSG | **Mensagens técnicas de log e erro em inglês** | ready | os comentários saíram na dev.31; as strings do motor, gates e guards ainda misturam os idiomas. Muda saída que teste e consumidor leem: fatia própria |
-| BOOT-CURTO | **Boot menor** | ready | `principles.md` tem 14,5 KB em toda sessão; o `read-router` já exige a leitura por caminho. Falta o dono dizer que regras saem do boot e viram leitura por área |
+| BOOT-CURTO | **Boot menor, com leitura garantida por área** | nao-refinado | adiado pelo dono em 03/12 (foco no SELD). Desenho, lacunas e ordem: `docs/PESQUISA-LEITURA-POR-AREA.md` |
 | API-GATE-EXT | **`api-contract` com Spectral, oasdiff e Schemathesis** | nao-refinado | a dev.31 traz snapshot, quebra de rota, método e campo obrigatório (com `$ref`); não julga requisição, enum nem corpo aninhado |
 | FABBER-INV | **Invariantes do fabber-ecommerce que o Tars não tem** (levantamento 03/12, `fabber-ecommerce/docs/dev/architecture/architectural-premises.md` e specs; conferido por busca nas `rules/` e `governance/`) | nao-refinado | **Código:** dependência num sentido só (`apps/`→`modules/`→`core/`, INV-ARQ-1); adaptador sem estado (ARQ-4); escrita atômica de arquivo pelo núcleo (ARQ-6); um ponto de entrada por fluxo crítico (ARQ-7); "regra que não é teste é sugestão" (§2); script de automação em Python, shell só para orquestração de SO (INV-LANG-1); calibração "não trazer generalização para variação fora do horizonte" (§7). **Infra:** passo de IaC que afirma estado precisa de teste negativo onde deve falhar (INV-IAC-1, sem gate nem lá); estado ambiente da sessão (ssh-agent, credencial do shell) não é dependência (§2.2); deploy é imagem versionada + troca, nunca `git pull` na VM (INV-ENV-3); host só Docker + uv + op (INV-HOST-1); `op` só no provisionamento, nunca no caminho de execução (INV-SEC-2); `.env` nunca versionado, `ref.env` com `op://` (INV-SEC-3); segredo separado por ambiente (INV-ENV-1); dev/staging `noindex` (INV-ENV-2); remover recurso dinâmico do Pulumi em dois applies (§2.3). **Git/CI:** branch `<tipo>/<slug>` (INV-GIT-3); gate de CI de segurança bloqueante (INV-CI-1); artefato de produção sem fonte, segredo nem source map (INV-CI-2). **Resiliência:** reconciliar operação `RUNNING` órfã ao subir; retry por classe de erro; healthcheck que valida o conteúdo, não só a porta (§6). **Segurança web:** identificador vindo do cliente nunca é autorização sozinho (INV-SEG-9); função `SECURITY DEFINER` confere autorização primeiro (SEG-10); DTO na fronteira servidor→cliente (SEG-3); acesso a dado só por módulo `server-only` (SEG-4/5); Server Action reconfere autenticação (SEG-6); `NEXT_PUBLIC_*` só valor público (SEG-2); preço e total calculados no servidor (SEG-8); flag avaliada no servidor (INV-FLAG-1). Já existem no Tars: zero legado/alias (AP-008), `.cache/` descartável, push direto em `main` bloqueado, SemVer, `git add` explícito. Decidir com o dono o que vira regra e gate |
 | MAPAS | **Mapas de produto do SELD e do Trantt** | ready | a skill `mapa-produto` está no catálogo; o mapa é de cada repo |
@@ -21,12 +21,11 @@
 
 | # | item | o que falta |
 |---|---|---|
-| AUTOR-T | **Commits da dev.31 com autor `t <a@b>` na `main`** (9 do lote; assinados pela chave do Daneel) | um worker trocou o `user.email` da config comum (03/12). Corrigir reescreve a `main` publicada (push forçado); manter custa só a autoria. Prevenção entregue: `[identity].git_email` |
-| E8-STACK-DEVCONTAINER | `tars doctor` confere marcadores de stack contra as features do devcontainer (Endurance, Kerr, SEO Brain, Homelab; 02/11) | aprovar a implementação |
-| H1-SSH-AGENT | `tars identity ssh-agent` com a chave de `[identity].key_cache` (Homelab, 02/11) | aprovar a implementação |
-| PROCEDENCIA | Procedência do código portado: manifesto por repo e checagem dos avisos da origem (kerr, 08/11; SELD ADR-0002 §7.4) | aprovar |
-| AVISO-TESTE | Aviso de segurança vira teste gerado por LLM, rodado pelo segtools (kerr, 08/11; SELD ADR-0002 §7.4) | aprovar |
-| WT-ANTIGAS | Worktrees `wt-pend` (alteração staged no `no-foreign-runtime`) e `wt-sec` (saída gerada): sem commit fora da `main` | dizer se apaga |
+| AUTOR-T | Commits da dev.31 com autor `t <a@b>` na `main` (9 do lote e 5 merges) | decidido em 03/12: manter, sem reescrever a `main` |
+| E8-STACK-DEVCONTAINER | `tars doctor` confere marcadores de stack contra as features do devcontainer (Endurance, Kerr, SEO Brain, Homelab; 02/11) | aprovado pelo dono em 03/12; em execução |
+| H1-SSH-AGENT | `tars identity ssh-agent` com a chave de `[identity].key_cache` (Homelab, 02/11) | adiado pelo dono em 03/12; reabre quando um segundo projeto pedir |
+| PROCEDENCIA | Procedência do código portado (kerr, 08/11; SELD ADR-0002 §7.4) | recusada pelo dono em 03/12: o ecossistema ainda não tem peças maduras e consolidadas para isso |
+| AVISO-TESTE | Aviso de segurança vira teste gerado por LLM, rodado pelo segtools (kerr, 08/11; SELD ADR-0002 §7.4) | PoC aprovada em 03/12: 5 falhas conhecidas; o teste falha na versão vulnerável e passa na corrigida |
 
 ## Bugs reportados por consumidores
 
