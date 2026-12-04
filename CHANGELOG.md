@@ -52,6 +52,10 @@ versao: o comando imprime SO' as notas entre a versao do `.ai/tars.lock` e a atu
 - **Regra nova em `principles.md`:** o código guarda em uma linha, com o caminho do estudo, a opção oficial ou de
   terceiro que poderia substituir ou melhorar a função, a alternativa descartada e o teste que prova a escolha.
 
+- **`release-guard`: versão aberta.** Enquanto a versão do HEAD não tem tag `v<versão>` (o dono não cortou), mudança
+  no motor entra nela com a nota na seção dela no CHANGELOG, sem subir a versão; abrir a próxima é corte e exige
+  `Level-Approved`. Sem como conferir a tag (sem remoto, sem rede), vale a regra antiga e a mensagem diz.
+
 ### Por que
 Bugs reportados que esta versão fecha (repo, data):
 - kerr: commits no container sem gate nenhum, por `core.hooksPath` absoluto do host (27/11 e 03/12); `tars:runtime-ok` sem motivo (03/12); `lint-swallow` julga o `TARS_PROJECT`, não a worktree (08/11); guarda de
@@ -87,6 +91,7 @@ Na ordem, numa worktree própria:
 7. Opcional: `[identity].git_email` para travar a autoria dos commits de agente; os gates novos da lista.
 8. `tars doctor` passa a listar os ponteiros quebrados do `source-doc` na árvore: corrija o caminho ou adote como
    dívida com `tars gates baseline`; caminho de outro repo citado sem o nome dele vai para `pointers_skip` ou `foreign`.
+9. Mudança no motor com a versão ainda sem tag: a nota vai na seção dessa versão; não suba a versão (o corte é do dono).
 
 ## 0.0.1-dev.30
 
