@@ -4,28 +4,6 @@ Toda versao `0.0.1-dev.N` traz as 4 subsecoes abaixo (formato parseavel por `tar
 upgrade-notes`). O consumidor roda `tars upgrade-notes` depois de um `tars sync` que subiu a
 versao: o comando imprime SO' as notas entre a versao do `.ai/tars.lock` e a atual.
 
-## 0.0.1-dev.32
-
-### O que mudou
-- **`source-doc`: ponteiro quebrado reprova.** Comentário ou docstring que cita `docs/...` ou `.ai/...` inexistente no
-  repo reprova (`dead pointer`). Fica de fora o caminho logo depois do nome de outro projeto (proveniência) e as pastas
-  de ferramenta sincronizadas (as que começam com `.`); parâmetros `pointers_skip` e `foreign`.
-- **Regra nova em `principles.md`:** o código guarda em uma linha, com o caminho do estudo, a opção oficial ou de
-  terceiro que poderia substituir ou melhorar a função, a alternativa descartada e o teste que prova a escolha.
-
-### Por que
-Dono, 04/12: alternativas, estudos e decisões de PoC se perdiam em documento que ninguém lê. Caso medido (SELD, 04/12):
-um `Proxy` do `oauth.mjs` foi removido sem se saber por que existia, e um estudo mantinha como aberto um defeito já
-corrigido (trava atômica, PR #69).
-
-### Arquivos impactados
-- `.ai/gates/source-doc/gate.mjs`, `.ai/rules/principles.md`, `tools/framework/tars-gate-source-doc.test.mjs`, `.ai/tars.toml`
-
-### O que o consumidor faz
-1. `tars self-update` e `tars sync --upgrade`.
-2. `tars doctor` passa a listar os ponteiros quebrados da árvore: corrija o caminho ou adote como dívida com
-   `tars gates baseline`; caminho de outro repo citado sem o nome dele vai para `pointers_skip` ou `foreign`.
-
 ## 0.0.1-dev.31
 
 ### O que mudou
@@ -68,6 +46,11 @@ corrigido (trava atômica, PR #69).
 - **Comentários do motor, gates e guards em inglês.** Teste que confere todo comando `tars` citado nos docs.
 - **Gate local em Python:** `[gates].local` aceita arquivo `.py`, executado por `uv run --no-project python`
   (nunca o `python3` do host). Antes, o `tars hooks` recusava com "nao sei executar" (reportado pelo SELD, 03/12).
+- **`source-doc`: ponteiro quebrado reprova.** Comentário ou docstring que cita `docs/...` ou `.ai/...` inexistente no
+  repo reprova (`dead pointer`). Fica de fora o caminho logo depois do nome de outro projeto (proveniência) e as pastas
+  de ferramenta sincronizadas (as que começam com `.`); parâmetros `pointers_skip` e `foreign`.
+- **Regra nova em `principles.md`:** o código guarda em uma linha, com o caminho do estudo, a opção oficial ou de
+  terceiro que poderia substituir ou melhorar a função, a alternativa descartada e o teste que prova a escolha.
 
 ### Por que
 Bugs reportados que esta versão fecha (repo, data):
@@ -84,10 +67,12 @@ Bugs reportados que esta versão fecha (repo, data):
 Fechados sem mudança, com a razão medida: TARS-BUG-1 (o doctor dá OK), B2 (`git.md:16` é a regra da tag), `.venv` do kerr
 (já usa `UV_NO_SYNC`), CHANGELOG com data (o `release-notes` falha alto), ADOPT-GHCR (a imagem é pública), IMG-TRIXIE (a
 imagem só carrega o binário; a base mais antiga prova a glibc mínima).
+- Ponteiro no código (dono 04/12): alternativas, estudos e decisões de PoC se perdiam em documento que ninguém lê. Caso medido (SELD, 04/12): um `Proxy` do `oauth.mjs` foi removido sem se saber por que existia, e um estudo mantinha como aberto um defeito já corrigido (trava atômica, PR #69).
 
 ### Arquivos impactados
 - `.ai/gates/**`, `.ai/guards/**`, `.ai/governance/**`, `.ai/skills/tars-adoption/`, `.ai/memory/`, `templates/**`
 - `tools/framework/**`, `.githooks/**` (regerados pelo `tars sync`), `vitest.config.mjs`, `docs/**`
+- `.ai/gates/source-doc/gate.mjs`, `.ai/rules/principles.md`, `tools/framework/tars-gate-source-doc.test.mjs`, `.ai/tars.toml`
 
 ### O que o consumidor faz
 Na ordem, numa worktree própria:
@@ -100,6 +85,8 @@ Na ordem, numa worktree própria:
    script que chame `tars incident add` ou leia o ledger.
 6. Linha com `tars:runtime-ok` sem motivo reprova: escreva o motivo. Gate com `/` listado em hook agora roda: confira.
 7. Opcional: `[identity].git_email` para travar a autoria dos commits de agente; os gates novos da lista.
+8. `tars doctor` passa a listar os ponteiros quebrados do `source-doc` na árvore: corrija o caminho ou adote como
+   dívida com `tars gates baseline`; caminho de outro repo citado sem o nome dele vai para `pointers_skip` ou `foreign`.
 
 ## 0.0.1-dev.30
 
