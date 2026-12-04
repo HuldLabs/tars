@@ -75,4 +75,30 @@ describe("gate source-doc: code as documentation", () => {
     const repoDir = createRepoWithStagedFiles({ "migrations/versions/0001.py": "x = 1\n" });
     expect(runSourceDocGate(repoDir, JSON.stringify({ allow: ["migrations/versions/"] })).status).toBe(0);
   });
+
+  it("fails a comment that points to a repo document that does not exist (dead pointer)", () => {
+    const repo = createRepoWithStagedFiles({
+      "src/auth.mjs": "// Options mapped in docs/research/plugins.md (not enabled yet).\nexport const auth = 1\n",
+    });
+    const result = runSourceDocGate(repo);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/src\/auth\.mjs:1: dead pointer `docs\/research\/plugins\.md`/);
+  });
+
+  it("accepts a pointer that resolves and ignores a path in plain code", () => {
+    const repo = createRepoWithStagedFiles({
+      "docs/research/plugins.md": "# Plugins\n",
+      "src/auth.mjs": "// Options mapped in docs/research/plugins.md.\nconst written = 'docs/generated/report.md'\n",
+    });
+    expect(runSourceDocGate(repo).status).toBe(0);
+  });
+
+  it("checks pointers inside a Python docstring too", () => {
+    const repo = createRepoWithStagedFiles({
+      "core/rules.py": '"""Rules.\n\nDecision by PoC: see docs/research/poc/RESULTADO.md.\n"""\n',
+    });
+    const result = runSourceDocGate(repo);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/core\/rules\.py:3: dead pointer/);
+  });
 });

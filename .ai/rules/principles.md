@@ -142,6 +142,12 @@ como atende cada uma**:
   medidos (resumidos, com LAB/LIVE e a máquina) e o **link** para a PoC completa (relatório,
   branch, commit). O RESULTADO/ADR segue como fonte completa; a docstring é o resumo que aponta
   para ela e que todo agente lê ao mexer — documento solto em pasta antiga ninguém lê.
+- **Ponteiro no código para toda alternativa conhecida (dono 04/12).** Além da decisão por PoC, o comentário ou a
+  docstring da função cita em uma linha, com o **caminho** do estudo: a opção oficial ou de terceiro que poderia
+  substituí-la ou melhorá-la (plugin, opção de configuração, biblioteca), a alternativa descartada e o motivo, e o
+  teste que prova a escolha. O detalhe fica no documento (fonte única); o código guarda o resumo e o ponteiro, para
+  quem ler ou mexer saber que a alternativa existe. O gate `source-doc` reprova ponteiro quebrado (`docs/...` ou
+  `.ai/...` citado em comentário que não existe no repo).
 
 ## Idioma: identificador em inglês, texto em português
 
