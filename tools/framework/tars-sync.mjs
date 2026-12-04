@@ -325,12 +325,15 @@ export async function listFiles(dir, base = dir) {
   return out.sort((a, b) => a.localeCompare(b))
 }
 
+/** A catalog file that only tests the catalog: never copied to a consumer, never part of the catalog hash. */
+export const isCatalogTest = (f) => /\.test\.mjs$/.test(f)
+
 /** Content hash of what the catalog offers (the areas the sync copies). */
 export async function catalogHash(tars) {
   const h = createHash('sha256')
   for (const area of AREAS) {
     const dir = join(tars, '.ai', area === 'memory' ? 'memory/agent' : area)
-    for (const rel of (await listFiles(dir)).filter((f) => !/\.test\.mjs$/.test(f))) {
+    for (const rel of (await listFiles(dir)).filter((f) => !isCatalogTest(f))) {
       h.update(`${area}/${rel}\0`)
       h.update(await readFile(join(dir, rel)))
     }
@@ -550,7 +553,9 @@ async function copyItem(tars, project, entry) {
   const dest = join(project, '.ai', 'base', destOf(entry))
   await mkdir(dirname(dest), { recursive: true })
   await rm(dest, { recursive: true, force: true })
-  await cp(src, dest, { recursive: true })
+  // A gate's own tests stay in Tars (catalogHash already leaves them out): copied, they were judged by the
+  // consumer's gates and failed its commit (docs-adr on its own fixture, SELD dev.31-rc.3, 04/12).
+  await cp(src, dest, { recursive: true, filter: (f) => !isCatalogTest(f) })
   if (entry.area === 'memory') await stampSource(dest)
   return hashSource(dest)
 }

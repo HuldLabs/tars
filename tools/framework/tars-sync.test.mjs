@@ -114,6 +114,14 @@ describe("tars-sync — so' o declarado e' copiado", () => {
     );
   });
 
+  it("a gate's own tests stay in Tars: never copied to the consumer base (SELD dev.31-rc.3)", async () => {
+    const { tars, project, base } = scaffold();
+    fs.writeFileSync(path.join(tars, ".ai", "gates", "commit-msg", "gate.test.mjs"), "// imports docs/engineering/spikes/x\n");
+    await sync({ tars, project, log: () => {} });
+    expect(fs.existsSync(path.join(base, "gates", "commit-msg", "gate.mjs"))).toBe(true);
+    expect(fs.existsSync(path.join(base, "gates", "commit-msg", "gate.test.mjs"))).toBe(false);
+  });
+
   it("`[gates].local` e' do PROJETO: nao e' copiado nem entra no lock", async () => {
     const { tars, project, base, lock } = scaffold({
       manifest: MANIFEST.replace("pre-commit = [\"commit-msg\"]", "pre-commit = [\"commit-msg\"]\nlocal      = [\"tools/gates/meu.sh\"]"),
