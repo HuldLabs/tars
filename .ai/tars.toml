@@ -49,6 +49,10 @@ commit-msg = ["commit-msg", "release-guard"]
 # reprova por desenho (fail-closed). O par doutrina->gate->prova vive no `.ai/doctrines.toml`
 # (`colocacao/matriz-de-familias`), com prova por `--arquivos`.
 
+[gates.params.source-doc]
+# the engine (tools/framework) cites the CONSUMER's files (docs/TARS.md, .ai/gates-baseline.json): not ours to resolve
+pointers_skip = ["tools/framework/"]
+
 [identity]
 # Who authors an agent commit here (the commit-msg hook refuses any other).
 git_email = "daneel-bot@pabloaugusto.com"

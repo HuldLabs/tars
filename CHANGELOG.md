@@ -4,6 +4,28 @@ Toda versao `0.0.1-dev.N` traz as 4 subsecoes abaixo (formato parseavel por `tar
 upgrade-notes`). O consumidor roda `tars upgrade-notes` depois de um `tars sync` que subiu a
 versao: o comando imprime SO' as notas entre a versao do `.ai/tars.lock` e a atual.
 
+## 0.0.1-dev.32
+
+### O que mudou
+- **`source-doc`: ponteiro quebrado reprova.** Comentário ou docstring que cita `docs/...` ou `.ai/...` inexistente no
+  repo reprova (`dead pointer`). Fica de fora o caminho logo depois do nome de outro projeto (proveniência) e as pastas
+  de ferramenta sincronizadas (as que começam com `.`); parâmetros `pointers_skip` e `foreign`.
+- **Regra nova em `principles.md`:** o código guarda em uma linha, com o caminho do estudo, a opção oficial ou de
+  terceiro que poderia substituir ou melhorar a função, a alternativa descartada e o teste que prova a escolha.
+
+### Por que
+Dono, 04/12: alternativas, estudos e decisões de PoC se perdiam em documento que ninguém lê. Caso medido (SELD, 04/12):
+um `Proxy` do `oauth.mjs` foi removido sem se saber por que existia, e um estudo mantinha como aberto um defeito já
+corrigido (trava atômica, PR #69).
+
+### Arquivos impactados
+- `.ai/gates/source-doc/gate.mjs`, `.ai/rules/principles.md`, `tools/framework/tars-gate-source-doc.test.mjs`, `.ai/tars.toml`
+
+### O que o consumidor faz
+1. `tars self-update` e `tars sync --upgrade`.
+2. `tars doctor` passa a listar os ponteiros quebrados da árvore: corrija o caminho ou adote como dívida com
+   `tars gates baseline`; caminho de outro repo citado sem o nome dele vai para `pointers_skip` ou `foreign`.
+
 ## 0.0.1-dev.31
 
 ### O que mudou
