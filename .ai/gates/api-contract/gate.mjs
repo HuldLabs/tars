@@ -50,6 +50,34 @@ if (stable(generatedDoc) !== stable(parse(stagedText, snapshot))) {
   )
 }
 
+// 3. ROUTE STYLE (api-standards R2/R4): the path names resources; the HTTP method is the action. An action
+// that is not create/read/update/delete is a custom method on the LAST segment (`/orders/{id}:cancel`,
+// Google AIP-136); a verb as a path segment (`/sign-in`, `/two-factor/enable`) is the RPC style the
+// ecosystem left. `route_style`: "warn" (default, prints and passes) or "block"; `route_exempt`: path
+// prefixes outside the rule (protocol endpoints such as `/.well-known`, `/oauth2`).
+const ACTION_WORDS = new Set(('login logout signin signout signup register enable disable approve reject cancel ' +
+  'create delete remove update edit get list fetch set reset change send verify revoke check unlock lock confirm ' +
+  'activate deactivate invite accept refresh sync run start stop').split(' '))
+const { route_style: routeStyle = 'warn', route_exempt: exempt = [] } = JSON.parse(process.env.TARS_GATE_PARAMS || '{}')
+if (!['warn', 'block'].includes(routeStyle)) die(`route_style must be "warn" or "block", got ${JSON.stringify(routeStyle)}`)
+const styleFindings = Object.keys(generatedDoc?.paths ?? {})
+  .filter((route) => !exempt.some((prefix) => route.startsWith(prefix)))
+  .flatMap((route) =>
+    route.split('/').filter(Boolean).flatMap((segment, i, all) => {
+      if (segment.startsWith('{')) return []
+      const [name, custom] = segment.split(':')
+      if (custom !== undefined && i !== all.length - 1) return [`${route}: custom method \`:${custom}\` only on the last segment`]
+      const parts = name.toLowerCase().split(/[-_]/) // `sign-in` -> signin, `enable-2fa` -> enable
+      return ACTION_WORDS.has(parts.join('')) || ACTION_WORDS.has(parts[0]) ? [`${route}: verb \`${name}\` in the path; use a resource + HTTP method, or \`:${name}\` on the resource (AIP-136)`] : []
+    }),
+  )
+if (styleFindings.length) {
+  const tag = routeStyle === 'block' ? 'route style violates api-standards R2/R4' : 'warning: route style (api-standards R2/R4)'
+  console.error(`gate api-contract: ${tag}:`)
+  for (const f of styleFindings) console.error(`  ${f}`)
+  if (routeStyle === 'block') process.exit(1)
+}
+
 const head = spawnSync('git', ['show', `HEAD:./${snapshot}`], { cwd: project, encoding: 'utf8' })
 if (head.status !== 0) process.exit(0) // first version of the snapshot: only drift was judged
 

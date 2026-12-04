@@ -1,30 +1,22 @@
 ---
 name: api-contract-conventions
-description: How Fabber names API routes relative to page routes, and the server-driven "front burro" payload contract for any screen a component renders without owning its own copy/state. Load this BEFORE adding a new API route, or building/editing any server-driven component (LoginOrganism and siblings).
+description: Where Fabber route naming comes from (the ecosystem api-standards, not the page route) and the server-driven "front burro" payload contract for any screen a component renders without owning its own copy/state. Load this BEFORE adding a new API route, or building/editing any server-driven component (LoginOrganism and siblings).
 ---
 
 # API/route naming and front-burro contract conventions
 
-Distilled 2026-09-16 during the login-organism build (task 108 §7.8), cross-checked
-live against the real source of three sibling projects (`seo-expert`, `farmega`,
-`farmega.v2` -- all reachable at `\\wsl.localhost\ubuntu-24.04\home\pablo\projects\`
-on this machine; `X:\nexus` is a separate, less complete mirror). Nothing here is
-paraphrased from a benchmark summary alone -- each rule below cites the real file it
-came from, live-read this session, not assumed from `docs/dev/references/*-benchmark.md`.
+Distilled 2026-09-16 during the login-organism build (task 108 §7.8) from the real source of
+`seo-expert`, `farmega` and `farmega.v2` (read from the Linux side, `/home/pablo/projects/`).
 
-## API path pairs with the page route it serves
+## Route naming: the ecosystem standard, not the page
 
-**Operator's own stated rule (2026-09-16)**: whenever possible, pair an API route with
-the page route it serves, so the relationship is readable/semantic/easy to maintain at
-a glance. `/login` (the page) is served by `/api/login` (the endpoint) -- not
-`/api/screens/login`, `/api/auth/login-screen`, or any other namespace with no
-counterpart in the actual page-route hierarchy. Real bug this rule caught live: this
-skill's own first draft of the login endpoint was named `/api/screens/login` --
-renamed to `/api/login` the same session once this rule was stated explicitly.
-
-This does not forbid a deeper API path when the PAGE route itself is deeper
-(`/conta/pedidos` -> `/api/conta/pedidos` would be the same pattern) -- the rule is
-"mirror the route", not "always one segment deep".
+**Revoked 2026-12-04 (owner):** the old rule "the API route mirrors the page route" (`/login` ↔
+`/api/login`) is gone. The single source is `.ai/governance/api-standards.md` (R1, R2, R4, R7, R8):
+one prefix `/api/v1`; resource in the path and the action in the HTTP method
+(`POST /api/v1/me/sessions` signs in, `DELETE /api/v1/me/sessions/current` signs out); an action that is
+not create/read/update/delete is a custom method on the last segment (`POST /api/v1/requests/{id}:approve`);
+routes split by audience (`/me`, `/orgs/{orgId}`, product resources), never by page. The gate
+`api-contract` warns or blocks a verb in the path.
 
 ## Front burro / server-driven UI -- the real contract, not invented
 

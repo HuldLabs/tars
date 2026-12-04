@@ -180,4 +180,46 @@ describe("gate api-contract", () => {
     expect(r.status).toBe(1);
     expect(r.stderr).toMatch(/GET \/U 200\.name/);
   });
+
+  describe("route style (api-standards R2/R4)", () => {
+    const op = { post: { responses: { 204: { description: "ok" } } } };
+    const styled = (routes) => DOC(Object.fromEntries(routes.map((r) => [r, op])));
+
+    it("verb in the path warns by default and passes", () => {
+      const r = run(repo(styled(["/sign-in/email", "/two-factor/enable"])), params);
+      expect(r.status).toBe(0);
+      expect(r.stderr).toMatch(/warning: route style/);
+      expect(r.stderr).toMatch(/\/sign-in\/email: verb `sign-in`/);
+      expect(r.stderr).toMatch(/\/two-factor\/enable: verb `enable`/);
+    });
+
+    it("verb in the path fails with route_style block", () => {
+      const r = run(repo(styled(["/sign-out"])), { ...params, route_style: "block" });
+      expect(r.status).toBe(1);
+      expect(r.stderr).toMatch(/violates api-standards/);
+    });
+
+    it("resources and a custom method on the last segment pass in block mode", () => {
+      const r = run(repo(styled(["/v1/me/sessions", "/v1/me/sessions/{id}", "/v1/orders/{id}:cancel"])), { ...params, route_style: "block" });
+      expect(r.status).toBe(0);
+      expect(r.stderr).toBe("");
+    });
+
+    it("custom method before the last segment fails in block mode", () => {
+      const r = run(repo(styled(["/v1/orders:cancel/{id}"])), { ...params, route_style: "block" });
+      expect(r.status).toBe(1);
+      expect(r.stderr).toMatch(/only on the last segment/);
+    });
+
+    it("exempt prefixes (protocol endpoints) are not judged", () => {
+      const r = run(repo(styled(["/oauth2/token", "/.well-known/openid-configuration"])), { ...params, route_style: "block", route_exempt: ["/oauth2", "/.well-known"] });
+      expect(r.status).toBe(0);
+    });
+
+    it("unknown route_style fails closed", () => {
+      const r = run(repo(DOC()), { ...params, route_style: "maybe" });
+      expect(r.status).toBe(1);
+      expect(r.stderr).toMatch(/route_style must be/);
+    });
+  });
 });
