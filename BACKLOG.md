@@ -52,3 +52,10 @@ Regra do dono (11/10, `.ai/rules/principles.md`): bug do Tars reportado por um c
 | # | repo | data | reprodução | estado |
 |---|---|---|---|---|
 | RG-OPEN-1 | tars (sessão SELD) | 2026-12-04 | commit que toca `.ai/gates/` com `.ai/VERSION` = `0.0.1-dev.31` sem tag: `release-guard` diz "`.ai/VERSION nao subiu`" e manda subir; o agente subiu para dev.32 (Tars #120), desfeito no #121 com `Level-Approved`. O #118 só passou pelo escape `No-Release` | fechado nesta branch: versão sem tag aceita a nota na seção dela; abrir a próxima exige `Level-Approved` (`levels.test.mjs`, 3 casos vermelhos no gate antigo) |
+
+## 🔎 Auditoria 02–04/12 (registrado em 04/12)
+- [ ] API-STD-1: linha própria do padrão de rota (`api-standards.md` + gate `api-contract`, dev.31).
+- [ ] H1 ssh-agent; aviso do Tars que vira teste; procedência do código portado; `serve_quando`/canal `next`.
+- [ ] "Commit/teste/PR no devcontainer, nunca no host" em `principles.md`.
+- [ ] Stop hook "trava automática" (adiado pelo dono).
+- [ ] Registrar tag v0.0.1-dev.30 e o #121 (Level-Approved) no HANDOFF.
