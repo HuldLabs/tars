@@ -34,6 +34,15 @@ Regra do dono (11/10, `.ai/rules/principles.md`): bug do Tars reportado por um c
 **reporta aqui** com **repo, data e reprodução** — três campos, nesta ordem. Contorno local só
 é temporário e fica registrado como dívida nomeada no consumidor.
 
+- **HANDOFF-CURSOR (kerr, 04/12/2026, rodada dev.31-rc.4).** `tars handoff check` lê como cursor a primeira seção cujo
+  título tem "estado/status/sessão/agora" em qualquer lugar: no Kerr pegou `## ▶️ CURSOR 28/11 — ... (o estado mora nas
+  fontes)` (linha 63) e não o cursor do topo (`## ▶️ CURSOR 02/12 noite`, linha 7, com "Próximo passo"), e reprova o
+  passo `memory` da adoção. Reprodução: `tars handoff check` na `main` do Kerr. Correção proposta: o cursor é a primeira
+  seção que nomeia estado **ou** `CURSOR`, a que vier antes (`topoDoHandoff`, `tools/framework/tars-handoff.mjs`).
+- **SYNC-TEST-LEFTOVER (seld, 04/12/2026).** Depois do #126, quem já tinha um gate com `*.test.mjs` copiado guarda o
+  arquivo: o hash do catálogo não muda e o `sync` não recopia. Só atinge quem adotou `docs-adr` antes do #126 (as
+  worktrees da rodada). Correção proposta: o `sync` apaga de `.ai/base/` o `*.test.mjs` que o catálogo não copia.
+
 - **repo** — de onde veio (`segtools`, `kipp`, `farmega.v2`, …).
 - **data** — quando apareceu (AAAA-MM-DD).
 - **reprodução** — o comando que falha e a saída literal. Sem isso o item nasce **`a-confirmar`**
