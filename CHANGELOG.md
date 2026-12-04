@@ -37,6 +37,10 @@ versao: o comando imprime SO' as notas entre a versao do `.ai/tars.lock` e a atu
   `:metodo` no último segmento (AIP-136), verbo no caminho proibido; rota por público (`/me`, `/orgs/{orgId}`), não
   pela página (revoga o "espelhar a página" da skill `fabber-api-contract-conventions`); peça de terceiro atrás de
   proxy, nunca da função interna; protocolo OAuth/OIDC fora da tradução; um contrato por peça composto pelos módulos.
+- **Binário: catálogo por conteúdo, não só por versão.** O cache do catálogo embutido passa a ser
+  `~/.cache/tars/catalog/<versão>-<hash>`, e um checkout acima do binário só é adotado com os mesmos arquivos (senão
+  avisa e usa o embutido). Antes, um candidato reconstruído na mesma versão usava o catálogo de um build antigo, calado
+  (achado da rodada dev.31-rc.2, 04/12: a rodada testou o catálogo de 03/12). O `release.md` monta o candidato fora do repo.
 - **`api-contract`: estilo da rota.** Verbo como segmento ou `:ação` fora do último segmento avisa
   (`route_style = "warn"`, padrão) ou reprova (`"block"`); `route_exempt` isenta o protocolo.
 - **Gates novos (opcionais):** `docs-adr`, `api-contract`, `affected-tests`, `push-after-commit` (hook `post-commit`),

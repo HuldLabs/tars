@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { ARQUIVOS, VERSION } from './tars-embedded.mjs'
 import { embeddedPath, ensureEmbedded } from './tars-embed-catalog.mjs'
-import { materializar, raizCache } from './tars-embedded-runtime.mjs'
+import { catalogHash, firstDifference, materializar, raizCache } from './tars-embedded-runtime.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const TARS = resolve(HERE, '..', '..')
@@ -67,6 +67,25 @@ describe('materializar — o catalogo embutido vira um TARS_HOME', () => {
     expect(existsSync(join(raiz, '.ai', 'VERSION'))).toBe(true)
     // Runs again: does not rewrite (the sentinel is already there) and returns the SAME root.
     expect(materializar({ env })).toBe(raiz)
+  })
+
+  it('cache key carries the content: same version, other files = other root (dev.31-rc.2)', () => {
+    const a = { '.ai/VERSION': '0.0.1-dev.9\n', 'x.md': 'one' }
+    expect(catalogHash(a)).toBe(catalogHash({ ...a }))
+    expect(catalogHash({ ...a, 'x.md': 'two' })).not.toBe(catalogHash(a))
+    expect(raizCache({ TARS_EMBED_CACHE: '/c' })).toMatch(/-[0-9a-f]{12}$/)
+  })
+
+  it('firstDifference names the file a checkout lacks or changed, null when identical', () => {
+    const dir = tmp()
+    const files = { 'a.md': 'same', 'sub/b.md': 'new text' }
+    mkdirSync(join(dir, 'sub'), { recursive: true })
+    writeFileSync(join(dir, 'a.md'), 'same')
+    expect(firstDifference(dir, files)).toBe('sub/b.md')
+    writeFileSync(join(dir, 'sub', 'b.md'), 'old text')
+    expect(firstDifference(dir, files)).toBe('sub/b.md')
+    writeFileSync(join(dir, 'sub', 'b.md'), 'new text')
+    expect(firstDifference(dir, files)).toBe(null)
   })
 })
 

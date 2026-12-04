@@ -73,7 +73,7 @@ import * as catalogMod from './tars-catalog.mjs'
 // SLICE 2A: the catalog EMBEDDED in the binary. The STATIC import is what makes
 // `bun build --compile` see and embed it (`tars-embedded.mjs` is GENERATED at build by
 // `tars-embed-catalog.mjs`; see `defaultTars`). Only `materializar` is used here.
-import { materializar } from './tars-embedded-runtime.mjs'
+import { firstDifference, materializar } from './tars-embedded-runtime.mjs'
 
 // The compiled binary's `import.meta.url` points at the embedded module; `process.execPath`
 // covers the rest. In both cases the base is the SIBLING of `tars.mjs`.
@@ -100,9 +100,15 @@ function defaultTars() {
   if (!COMPILED) return null
   // A binary inside a checkout only adopts its catalog at the SAME version: at another one, it lied about
   // its own version (dev.29 candidate answered dev.28, Kerr 01/11).
+  // Same version is not enough: a checkout on an older branch with the same version number gave its catalog to a
+  // candidate built from `main` (dev.31-rc.2, 04/12). The checkout wins only with the same files as the binary.
   const embutido = materializar()
   const raiz = findRoot(dirname(process.execPath))
-  return raiz && syncMod.readVersion(raiz) === syncMod.readVersion(embutido) ? raiz : embutido
+  if (!raiz || !embutido || syncMod.readVersion(raiz) !== syncMod.readVersion(embutido)) return embutido ?? raiz
+  const diff = firstDifference(raiz)
+  if (diff === null) return raiz
+  console.error(`aviso: o checkout ${raiz} difere do catalogo do binario (${diff}); uso o catalogo do binario`)
+  return embutido
 }
 
 const args = process.argv.slice(2)
