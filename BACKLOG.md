@@ -37,6 +37,18 @@ Regra do dono (11/10, `.ai/rules/principles.md`): bug do Tars reportado por um c
 **reporta aqui** com **repo, data e reprodução** — três campos, nesta ordem. Contorno local só
 é temporário e fica registrado como dívida nomeada no consumidor.
 
+- **DELIVERY-PATH (seld, 06/12/2026).** A metodologia de entrega (commit → push → PR → merge) é do Tars (boot "Git:
+  commit atômico, push na hora, entrega por PR", `.ai/governance/git.md`, skill `daneel` §4), mas o caminho executável
+  não é: (1) o POP "Push" da skill `daneel` aponta para `.cache/gh-daneel-push.sh`, arquivo descartável que nenhum
+  consumidor recebe (não existe no SELD); (2) não há comando de entrega padrão, e cada projeto inventa o seu (SELD
+  `task ship` e um `.cache/p1/ship.py` fora do git; Kerr outro), o que gera caminhos paralelos; (3) `tars secrets
+  git-credential` falha com "source e' OBRIGATORIO" sem dizer onde declarar nem o caminho pelo `gh`. Reprodução: no
+  `segtools-dev`, `cd /projects/seld && git fetch origin` → `fatal: could not read Username`; o mesmo com
+  `-c credential.helper='!gh auth git-credential'` funciona. Efeito: depois de troca de conta/compactação o agente não
+  achou como entregar e garimpou o histórico. Correção proposta: comando de entrega único no Tars (push pelo `gh` da
+  Daneel, PR, squash, falha alta que nomeia o pré-requisito que falta: `npm ci` da worktree, grupo de testes,
+  credencial), distribuído pelo `tars sync`; o POP da `daneel` aponta para ele; o `task ship` do consumidor só o chama.
+  Contorno no SELD (dívida nomeada): push por `-c credential.helper='!gh auth git-credential'`.
 - **HANDOFF-CURSOR (kerr, 04/12/2026, rodada dev.31-rc.4).** `tars handoff check` lê como cursor a primeira seção cujo
   título tem "estado/status/sessão/agora" em qualquer lugar: no Kerr pegou `## ▶️ CURSOR 28/11 — ... (o estado mora nas
   fontes)` (linha 63) e não o cursor do topo (`## ▶️ CURSOR 02/12 noite`, linha 7, com "Próximo passo"), e reprova o
