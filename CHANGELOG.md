@@ -4,6 +4,24 @@ Toda versao `0.0.1-dev.N` traz as 4 subsecoes abaixo (formato parseavel por `tar
 upgrade-notes`). O consumidor roda `tars upgrade-notes` depois de um `tars sync` que subiu a
 versao: o comando imprime SO' as notas entre a versao do `.ai/tars.lock` e a atual.
 
+## 0.0.1-dev.32
+
+### O que mudou
+- **Boot e `git.md`: PR só para upstream.** No repo do próprio projeto, o commit atômico vai direto na `main`, com push
+  na hora; PR só para o repo de outro dono ou peça extraída de que o projeto depende (Tars, Tomo, dependência de
+  terceiro), em `contrib/<consumidor>/<slug>`.
+- **`git.md`** deixa de afirmar um bloqueio de push na `main` pelo `pre-push`, que nenhum código aplica.
+
+### Por que
+Ordem do dono de 07/12/2026 (Kerr e SELD): o Kerr abriu três PRs (#68–#70) para mudanças do próprio repo e o dono
+recusou. A regra "entrega por PR para a `main`" valia para todo repo e conflitava com a ordem.
+
+### Arquivos impactados
+- `.ai/rules/principles.md` (seção Git do boot), `.ai/governance/git.md`, `AGENTS.md` e `CLAUDE.md` gerados.
+
+### O que o consumidor faz
+- `tars sync` traz o boot novo. No repo do próprio projeto: commit atômico na `main` e push; PR só para upstream.
+
 ## 0.0.1-dev.31
 
 ### O que mudou
