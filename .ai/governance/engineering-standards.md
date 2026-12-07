@@ -117,7 +117,7 @@ Cada linha diz a norma de mercado a portar (R1) e o estado (`adotar agora` ou `c
 | **Pirâmide de testes** | Unidade no `core`, integração com banco real em container (rede do agente), contrato na borda, e2e só no caminho crítico; teste falho nunca é pulado | — | adotar agora |
 | **Teste por propriedade** | Regra com invariante (permissão, cálculo, parser) ganha teste gerado | Hypothesis, fast-check | adotar agora |
 | **Mutação** | Núcleo de autorização e de cálculo mede sobrevivência de mutantes antes da release | mutmut, Stryker | com consumidor |
-| **Observabilidade** | Log estruturado JSON com `request_id`/`trace_id`; traço e métricas por OpenTelemetry; nada de `print` | OpenTelemetry | adotar agora |
+| **Observabilidade** | Log estruturado JSON com `request_id`/`trace_id`; traço e métricas por OpenTelemetry; nada de `print` (como fazer: `.ai/governance/observabilidade.md`) | OpenTelemetry | adotar agora |
 | **SLO e orçamento de erro** | Toda peça em produção declara SLO e alerta pelo consumo do orçamento, não por limiar solto | Google SRE | com consumidor |
 | **Cadeia de suprimentos** | SBOM a cada release; varredura de vulnerabilidade no CI; ação do CI fixada por hash | CycloneDX/SPDX, OSV, SLSA | adotar agora |
 | **Dependências** | Atualização automática em lote semanal com teste; pin exato já vale (§6) | Renovate | adotar agora |
