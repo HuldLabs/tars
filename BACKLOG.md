@@ -8,8 +8,8 @@
 `a-confirmar` → `nao-refinado` → `ready` → `in-progress` → `blocked` → `fixed`
 
 ## Fila
-- [ ] **Gate dos verbos e permissões (`api-standards` R10–R12; reportado pelo Kerr, 07/12/2026):** ler as rotas e o
-  manifesto do repo e reprovar permissão fora de `<produto>.<recurso>.<verbo>`, verbo próprio que cabe no padrão e rota
+- [ ] **Estender o gate `api-contract` com verbos e permissões (`api-standards` R10–R12; reportado pelo Kerr, 07/12/2026):** além de drift, quebra e estilo da rota, ler no OpenAPI a permissão de cada operação e
+  reprovar permissão fora de `<produto>.<recurso>.<verbo>`, verbo próprio que cabe no padrão e rota
   sem permissão. Reprodução: no SELD `seld.member.manage` (CRUD num verbo) passa sem aviso. Camada antes do commit; a
   autoridade é o SELD no registro (`seld/BACKLOG.md`).
 
