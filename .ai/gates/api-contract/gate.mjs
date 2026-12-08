@@ -1,20 +1,30 @@
 #!/usr/bin/env node
-// gate api-contract: the API contract is versioned and only changes on purpose. Two judgments:
+// gate api-contract: check the versioned OpenAPI snapshot for drift, route style, verbs and
+// permissions, and require an explicit commit trailer for breaking changes.
 //
 //  1. DRIFT: run `command` (prints the current OpenAPI JSON) and compare with `snapshot`. A generated
 //     contract different from the committed one is an unreviewed change: fail and ask to regenerate.
 //  2. BREAKING: between the snapshot at HEAD and the STAGED one, a removed route/method, a removed
 //     required response field or a changed field type passes only with a `Breaking: <reason>`
-//     trailer in the commit message file (`$1`); first version of it: nothing to compare.
+//     trailer in the commit message file (`$1`); the first snapshot has no prior contract to compare.
 //
-// Parameters: `snapshot` (versioned OpenAPI JSON path, relative to TARS_PROJECT) and `command`.
-// Fail closed: missing parameters, unreadable generation or snapshot -> loud failure, never a skip.
+// Parameters and proof mode are documented in the adjacent GATE.md.
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { aplicarBase, hashTrecho } from '../lib-baseline.mjs'
+import { stagedPaths } from '../lib-staged.mjs'
 
 const project = process.env.TARS_PROJECT ?? process.cwd()
-const { snapshot, command } = JSON.parse(process.env.TARS_GATE_PARAMS || '{}')
-const VERBS = new Set(['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'])
+const {
+  snapshot, command, route_style: routeStyle = 'warn', route_exempt: exempt = [], own_verbs: ownVerbs = [],
+} = JSON.parse(process.env.TARS_GATE_PARAMS || '{}')
+const HTTP_METHODS = new Set(['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'])
+const STANDARD_METHODS = new Map([
+  ['get', ['GET']], ['list', ['GET']], ['create', ['POST']], ['update', ['PATCH', 'PUT']], ['delete', ['DELETE']],
+])
+const VERB_PATTERN = /^[a-z][A-Za-z]*$/
+const PERMISSION_PATTERN = /^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*\.[a-z][A-Za-z]*$/
 
 /** Fail loud, naming what was missing; never a silent skip. */
 const die = (msg) => (console.error(`gate api-contract: ${msg}`), process.exit(1))
@@ -31,23 +41,100 @@ const parse = (text, source) => {
   }
 }
 
-/** The snapshot as the commit will have it (the index, not the working tree); unreadable is a loud failure. */
-const readSnapshot = () => {
-  const r = spawnSync('git', ['show', `:./${snapshot}`], { cwd: project, encoding: 'utf8' })
-  return r.status === 0 ? r.stdout : die(`cannot read the staged snapshot ${snapshot}: ${r.stderr}`)
+/** Require a tracked snapshot even in proof mode, which reads the working copy. */
+const readSnapshot = (isProof) => {
+  const indexed = spawnSync('git', ['show', `:./${snapshot}`], { cwd: project, encoding: 'utf8' })
+  if (indexed.status !== 0) die(`cannot read the staged snapshot ${snapshot}: ${indexed.stderr}`)
+  if (!isProof) return indexed.stdout
+  try {
+    return readFileSync(join(project, snapshot), 'utf8')
+  } catch (error) {
+    return die(`cannot read the working snapshot ${snapshot}: ${error.message}`)
+  }
+}
+
+/** `"get /route" -> operation` for every operation of an OpenAPI document. */
+const operations = (doc) =>
+  new Map(
+    Object.entries(doc?.paths ?? {}).flatMap(([route, item]) =>
+      Object.entries(item ?? {})
+        .filter(([method]) => HTTP_METHODS.has(method.toLowerCase()))
+        .map(([method, operation]) => [`${method.toLowerCase()} ${route}`, operation]),
+    ),
+  )
+
+/** Use the permission suffix as the declared action, as specified by R10–R12. */
+function checkPermission(method, route, permission) {
+  if (permission === undefined || permission === null || permission === '') {
+    return ['R12', 'missing-permission', 'declare the operation permission in `x-permission` as `<product>.<resource>.<verb>`.']
+  }
+  if (typeof permission !== 'string' || !PERMISSION_PATTERN.test(permission)) {
+    return ['R12', 'permission-format', 'set `x-permission` to a string in the form `<product>.<resource>.<verb>` with valid characters.']
+  }
+  const verb = permission.split('.').at(-1)
+  const methods = STANDARD_METHODS.get(verb)
+  if (methods) {
+    if (methods.includes(method)) return null
+    return ['R10', 'standard-method', `use ${methods.join(' or ')} for \`${verb}\`, or use the standard verb for the operation.`]
+  }
+  if (verb !== 'undelete' && !ownVerbs.includes(verb)) {
+    return ['R11', 'undeclared-verb', `use a standard verb, or declare \`${verb}\` in \`own_verbs\` if the action has a different risk or owner and no standard verb fits.`]
+  }
+  const [resource, action, extraAction] = route.slice(route.lastIndexOf('/') + 1).split(':')
+  if (method !== 'POST' || !resource || action !== verb || extraAction !== undefined) {
+    return [verb === 'undelete' ? 'R10' : 'R11', 'action-route', `use POST \`/resource/{id}:${verb}\` with the exact verb on the final segment.`]
+  }
+  return null
+}
+
+/** Anchor debt to an operation and its violation across changes to JSON formatting or route order. */
+function collectPermissionFindings(contractOperations) {
+  const findings = new Map()
+  for (const [operationKey, operation] of contractOperations) {
+    const boundary = operationKey.indexOf(' ')
+    const method = operationKey.slice(0, boundary).toUpperCase()
+    const route = operationKey.slice(boundary + 1)
+    const finding = checkPermission(method, route, operation?.['x-permission'])
+    if (!finding) continue
+    const [rule, reason, fix] = finding
+    const key = `${snapshot}#${method} ${route} [${rule} ${reason}]`
+    const snippet = stable(operation)
+    findings.set(key, { snippet, message: `${method} ${route} [${rule}]: ${fix}` })
+  }
+  return findings
 }
 
 if (!snapshot || !command) die('params `snapshot` and `command` are required (TARS_GATE_PARAMS).')
+if (!Array.isArray(ownVerbs) || ownVerbs.some((verb) => typeof verb !== 'string' || !VERB_PATTERN.test(verb))) {
+  die('R11: own_verbs must be an array of verb names, for example ["approveChange"].')
+}
+if (!['warn', 'block'].includes(routeStyle)) die(`route_style must be "warn" or "block", got ${JSON.stringify(routeStyle)}`)
+
+const staged = stagedPaths(project)
+if (staged === null) die('cannot list staged paths; run the gate in a Git repository.')
+const collecting = process.argv.includes('--findings')
+const isProof = collecting || staged.length === 0
+if (isProof) console.error('gate api-contract: judging the tracked snapshot in the working tree (proof mode).')
+const newDoc = parse(readSnapshot(isProof), snapshot)
 const generated = spawnSync(command, { cwd: project, shell: true, encoding: 'utf8' })
 if (generated.status !== 0) die(`\`${command}\` failed (exit ${generated.status}):\n${generated.stderr}`)
-const stagedText = readSnapshot()
 const generatedDoc = parse(generated.stdout, `the output of \`${command}\``)
-if (stable(generatedDoc) !== stable(parse(stagedText, snapshot))) {
+if (stable(generatedDoc) !== stable(newDoc)) {
   die(
     `the generated contract differs from the snapshot ${snapshot}:\n` +
       `  regenerate it (${command} > ${snapshot}) and stage the result.\n` +
       '  If the change is breaking, the commit message needs a trailer `Breaking: <reason>`.',
   )
+}
+
+const after = operations(newDoc)
+const permissionFindings = collectPermissionFindings(after)
+if (collecting) {
+  const records = [...permissionFindings].map(([key, { snippet }]) =>
+    JSON.stringify({ key, file: snapshot, hash: hashTrecho(snippet) }) + '\n')
+  // The baseline runner reads a pipe. Flush it before exiting, even for a large contract.
+  if (records.length) await new Promise((resolve) => process.stdout.write(records.join(''), resolve))
+  process.exit(0)
 }
 
 // 3. ROUTE STYLE (api-standards R2/R4): the path names resources; the HTTP method is the action. An action
@@ -58,8 +145,6 @@ if (stable(generatedDoc) !== stable(parse(stagedText, snapshot))) {
 const ACTION_WORDS = new Set(('login logout signin signout signup register enable disable approve reject cancel ' +
   'create delete remove update edit get list fetch set reset change send verify revoke check unlock lock confirm ' +
   'activate deactivate invite accept refresh sync run start stop').split(' '))
-const { route_style: routeStyle = 'warn', route_exempt: exempt = [] } = JSON.parse(process.env.TARS_GATE_PARAMS || '{}')
-if (!['warn', 'block'].includes(routeStyle)) die(`route_style must be "warn" or "block", got ${JSON.stringify(routeStyle)}`)
 const styleFindings = Object.keys(generatedDoc?.paths ?? {})
   .filter((route) => !exempt.some((prefix) => route.startsWith(prefix)))
   .flatMap((route) =>
@@ -75,21 +160,25 @@ if (styleFindings.length) {
   const tag = routeStyle === 'block' ? 'route style violates api-standards R2/R4' : 'warning: route style (api-standards R2/R4)'
   console.error(`gate api-contract: ${tag}:`)
   for (const f of styleFindings) console.error(`  ${f}`)
-  if (routeStyle === 'block') process.exit(1)
 }
 
-const head = spawnSync('git', ['show', `HEAD:./${snapshot}`], { cwd: project, encoding: 'utf8' })
-if (head.status !== 0) process.exit(0) // first version of the snapshot: only drift was judged
+const { novos: newFindings, isentos: adoptedFindings } = aplicarBase([...permissionFindings.keys()], {
+  project,
+  gate: process.env.TARS_GATE ?? 'api-contract',
+  trechoDe: (key) => permissionFindings.get(key).snippet,
+})
+if (adoptedFindings.length) {
+  console.error(`gate api-contract: ${adoptedFindings.length} permission or verb finding(s) adopted in the baseline.`)
+}
+if (newFindings.length) {
+  console.error('gate api-contract: permissions and verbs violate api-standards:')
+  for (const key of newFindings) console.error(`  ${permissionFindings.get(key).message}`)
+}
+if (newFindings.length || (routeStyle === 'block' && styleFindings.length)) process.exit(1)
+if (isProof) process.exit(0)
 
-/** `"get /route" -> operation` for every operation of an OpenAPI document. */
-const operations = (doc) =>
-  new Map(
-    Object.entries(doc?.paths ?? {}).flatMap(([route, item]) =>
-      Object.entries(item ?? {})
-        .filter(([verb]) => VERBS.has(verb.toLowerCase()))
-        .map(([verb, op]) => [`${verb.toLowerCase()} ${route}`, op]),
-    ),
-  )
+const head = spawnSync('git', ['show', `HEAD:./${snapshot}`], { cwd: project, encoding: 'utf8' })
+if (head.status !== 0) process.exit(0)
 
 // OpenAPI 3.1 allows `type` as a list (["array","null"]): compare a sorted key, never the array by reference.
 const typeKey = (t) => (Array.isArray(t) ? [...t].sort().join(",") : t)
@@ -104,9 +193,7 @@ const requiredByStatus = (doc, op) =>
   )
 
 // One finding per break: what the new contract no longer guarantees to its consumers.
-const newDoc = parse(stagedText, snapshot)
 const oldDoc = parse(head.stdout, `HEAD:${snapshot}`)
-const after = operations(newDoc)
 const breaks = [...operations(oldDoc)].flatMap(([key, oldOp]) => {
   const newOp = after.get(key)
   if (!newOp) return [`route/method removed: ${key.toUpperCase()}`]
