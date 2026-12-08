@@ -36,6 +36,18 @@
 
 ## Bugs reportados por consumidores
 
+- [ ] **`tars gates baseline` aborta quando um gate `local` em Python não implementa `--findings` (trantt e kerr,
+  08/12/2026, dev.32).** Reprodução (Trantt): com `local = ["tools/gates/sql_swallow.py", ...]` no `.ai/tars.toml`,
+  `tars gates baseline` sai com `cannot collect findings for tools/gates/sql_swallow.py: exit 1` e
+  `FileNotFoundError: '--findings'` (o script trata todo argumento como arquivo). Kerr: o mesmo com
+  `local = ["tools/gates.sh"]` (`--findings` vai ao `tools/gates.sh`, que não o conhece). Causa:
+  `tars-gates-baseline.mjs` `collectGateFindings` roda cada gate listado, inclusive os `local`, com `--findings`;
+  só `action-idempotent`, `api-contract`, `lint-swallow` e `source-doc` o implementam, e a dev.32 passou a abortar
+  a coleta que falha (correto para o catálogo). Efeito: nenhum consumidor com gate `local` consegue gravar a base.
+  Contorno usado na adoção da dev.32: esvaziar `local = []` no `tars.toml`, rodar `tars gates baseline` e restaurar o
+  arquivo (a base só guarda gates do catálogo). Correção esperada: o baseline ignora (ou pede opt-in explícito de)
+  gate `local`; teste que reprova antes com um `local` que sai 1 em `--findings`.
+
 - [ ] **`rulesync generate` e o teste de dogfood discordam da ordem dos guards em `.claude/settings.json` (kerr,
   08/12/2026).** Reprodução: na `main` (com `#140`), `npx rulesync generate` troca a ordem de `block-secret-dump.sh` e
   `block-destructive-commands.sh` no `PreToolUse`; com o arquivo gerado, `tools/framework/tars-self.test.mjs` ("o sync
