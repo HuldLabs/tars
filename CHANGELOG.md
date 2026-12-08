@@ -12,6 +12,10 @@ versao: o comando imprime SO' as notas entre a versao do `.ai/tars.lock` e a atu
   `<produto>.<recurso>.<verbo>` nasce com a rota, papel e política são dado.
 - **Gate `api-contract`** exige `x-permission` em cada operação OpenAPI, confere o formato, os verbos declarados
   e a correspondência com o método HTTP. A linha de base guarda a dívida existente por operação.
+- **Gate `api-contract` endurecido (auditoria adversarial de 08/12):** isenção exige o hash exato da operação (lido do
+  índice no commit); `Path Item` com `$ref` local é resolvido e estrutura inválida reprova; coleta que falha aborta o
+  `baseline` e o `--prune` em vez de virar zero achados; o verbo da permissão confere com a ação da rota e verbo
+  próprio exige justificativa de risco ou dono.
 - **Boot e `git.md`: PR só para upstream.** No repo do próprio projeto, o commit atômico vai direto na `main`, com push
   na hora; PR só para o repo de outro dono ou peça extraída de que o projeto depende (Tars, Tomo, dependência de
   terceiro), em `contrib/<consumidor>/<slug>`.
