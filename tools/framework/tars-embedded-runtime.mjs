@@ -15,6 +15,9 @@ import { dirname, join } from 'node:path'
 
 // The module is generated at build time. A fresh checkout does not have it and does not need it:
 // only the compiled binary materializes the catalog. Any other import failure stays loud.
+/** Bytes of an embedded entry: a string (text) or `{ b64 }` (binary, see `lerArquivo`). */
+export const bytes = (v) => (typeof v === 'string' ? Buffer.from(v) : Buffer.from(v.b64, 'base64'))
+
 let ARQUIVOS = {}
 let VERSION = null
 try {
@@ -26,7 +29,7 @@ try {
 /** Content hash of the embedded catalog (12 hex): two builds of the same version with different files differ. */
 export function catalogHash(files = ARQUIVOS) {
   const h = createHash('sha256')
-  for (const rel of Object.keys(files).sort()) h.update(rel).update('\0').update(files[rel]).update('\0')
+  for (const rel of Object.keys(files).sort()) h.update(rel).update('\0').update(bytes(files[rel])).update('\0')
   return h.digest('hex').slice(0, 12)
 }
 
@@ -44,7 +47,7 @@ export function raizCache(env = process.env) {
 export function firstDifference(dir, files = ARQUIVOS) {
   for (const [rel, conteudo] of Object.entries(files)) {
     const p = join(dir, rel)
-    if (!existsSync(p) || !readFileSync(p).equals(Buffer.from(conteudo))) return rel
+    if (!existsSync(p) || !readFileSync(p).equals(bytes(conteudo))) return rel
   }
   return null
 }
@@ -65,7 +68,7 @@ export function materializar({ env = process.env } = {}) {
   for (const [rel, conteudo] of Object.entries(ARQUIVOS)) {
     const dest = join(raiz, rel)
     mkdirSync(dirname(dest), { recursive: true })
-    writeFileSync(dest, conteudo)
+    writeFileSync(dest, bytes(conteudo))
     // Guards and git hooks must be executable (sync's `cp` preserves the mode).
     if (/\.(sh|mjs)$/.test(rel) || rel.includes('/guards/') || rel.startsWith('tools/')) {
       try { chmodSync(dest, 0o755) } catch { /* melhor esforco: FS sem modo */ }

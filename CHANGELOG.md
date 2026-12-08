@@ -68,6 +68,7 @@ R10–R12: decisão do dono de 07/12/2026 (Trantt planos), conferida no Google A
   a primitiva única (`<Button onAction>`/`useAction`, `tmAction` no núcleo do Tomo). Doutrina `ui/acao-idempotente`;
   item novo no `design-review`.
 - **Boot e `git.md`: PR só para upstream.** No repo do próprio projeto, commit atômico direto na `main` com push na hora.
+- **Binário: arquivos binários do catálogo (PNG) saem idênticos** (o embed corrompia `shadcn-small.png` e o binário avisava "checkout difere" em todo comando); a suíte não varre mais `.cache/` (rc.1, 08/12).
 - **`release`:** a versão anterior pula tags `-rc` (#131). **Skill `db-benchmark`** e pendências no BACKLOG.
 
 ### Por que
