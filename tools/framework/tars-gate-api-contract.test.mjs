@@ -165,6 +165,26 @@ describe("gate api-contract", () => {
     expect(run(dir, params, "✨ feat(api): drop users\n\nBreaking: users move to /v2/users\n").status).toBe(0);
   });
 
+  it("repairs a legacy HEAD snapshot only with a Breaking trailer and a valid replacement", () => {
+    const legacy = DOC({ "/people": { $ref: "#/paths/~1missing" } });
+    const dir = repo(legacy, DOC());
+    const withoutTrailer = run(dir, params, "Repair the snapshot\n");
+    expect(withoutTrailer.status).toBe(1);
+    expect(withoutTrailer.stderr).toMatch(/without the `Breaking: <reason>` trailer/);
+    expect(withoutTrailer.stderr).toMatch(/HEAD:api\.json: Path Item \/people.*cannot resolve/);
+
+    const trailer = "Breaking: replace an unresolvable legacy Path Item\n";
+    const repaired = run(dir, params, trailer);
+    expect(repaired.status, repaired.stderr).toBe(0);
+    expect(repaired.stderr).toMatch(/HEAD:api\.json: Path Item \/people.*cannot resolve/);
+
+    const invalid = DOC({ "/people": { $ref: "#/paths/~1still-missing" } });
+    fs.writeFileSync(path.join(dir, "api.json"), JSON.stringify(invalid));
+    const notRepaired = run(dir, params, trailer);
+    expect(notRepaired.status).toBe(1);
+    expect(notRepaired.stderr).toMatch(/api\.json: Path Item \/people.*cannot resolve.*~1still-missing/);
+  });
+
   it("without a message file (wired in pre-commit) a break fails naming the wiring, not the trailer", () => {
     const dir = repo(DOC());
     fs.writeFileSync(path.join(dir, "api.json"), JSON.stringify({ ...DOC(), paths: {} }));
@@ -489,6 +509,29 @@ writeFileSync(1, 'api.json:1\\n'.repeat(200_000));
       expect(result.stderr).toMatch(/\.\/findings\.mjs:.*ENOBUFS/);
       expect(fs.readFileSync(file, "utf8")).toBe(exemption);
     });
+
+    it.each([[], ["--prune"]].map((flags) => [flags]))(
+      "preserves the baseline for a structured finding with a missing file (flags: %j)", (flags) => {
+        const dir = repo(DOC());
+        fs.mkdirSync(path.join(dir, ".ai"));
+        fs.writeFileSync(path.join(dir, ".ai", "tars.toml"), '[gates]\npre-commit = ["./findings.mjs"]\n');
+        const hash = hashTrecho("an existing finding");
+        const records = [
+          { key: "existing", file: "api.json", hash },
+          { key: "missing", file: "missing.json", hash },
+        ];
+        fs.writeFileSync(path.join(dir, "findings.mjs"),
+          `console.log(${JSON.stringify(records.map((record) => JSON.stringify(record)).join("\n"))});\n`);
+        const file = path.join(dir, ".ai", "gates-baseline.json");
+        const exemption = JSON.stringify({ versao: 1, gates: { "./findings.mjs": [{ key: "missing", hash }] } }) + "\n";
+        fs.writeFileSync(file, exemption);
+
+        const result = spawnSync(process.execPath, [TARS, "gates", "baseline", ...flags], { cwd: dir, encoding: "utf8" });
+        expect(result.status, result.stderr).toBe(1);
+        expect(result.stderr).toMatch(/cannot collect findings for \.\/findings\.mjs:.*missing\.json/);
+        expect(fs.readFileSync(file, "utf8")).toBe(exemption);
+      },
+    );
 
     it.each([
       ["echo 'generator unavailable' >&2; exit 2", true, /generator unavailable/],

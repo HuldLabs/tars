@@ -88,7 +88,11 @@ function collectGateFindings(gate, { project, hook, params }) {
   for (const line of result.stdout.split(/\r?\n/)) {
     const finding = parseFinding(line.trim(), gate.nome)
     // A local gate that ignores --findings can print success text. Only project files count.
-    if (finding && existsSync(join(project, finding.file))) findings.set(finding.key, finding.hash)
+    if (!finding) continue
+    if (existsSync(join(project, finding.file))) findings.set(finding.key, finding.hash)
+    else if (finding.structured) {
+      throw new Error(`cannot collect findings for ${gate.nome}: finding ${finding.key} names a missing file ${finding.file}`)
+    }
   }
   return findings
 }
@@ -98,7 +102,7 @@ function parseFinding(line, gateName) {
   if (!line) return null
   if (!line.startsWith('{')) {
     const key = chaveDe(line)
-    return { key, file: key.replace(/:\d+$/, '') }
+    return { key, file: key.replace(/:\d+$/, ''), structured: false }
   }
   let record
   try {
@@ -108,7 +112,7 @@ function parseFinding(line, gateName) {
   }
   const { key, file, hash } = record ?? {}
   if (typeof key === 'string' && key && typeof file === 'string' && file &&
-      typeof hash === 'string' && BASELINE_HASH_PATTERN.test(hash)) return { key, file, hash }
+      typeof hash === 'string' && BASELINE_HASH_PATTERN.test(hash)) return { key, file, hash, structured: true }
   throw new Error(`cannot collect findings for ${gateName}: structured findings require key, file and a valid hash`)
 }
 
