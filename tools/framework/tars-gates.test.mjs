@@ -340,6 +340,46 @@ describe("gate commit-msg — teste vermelho no fix (TARS-RED-1)", () => {
 
 // TARS-SWALLOW-1: erro engolido (`catch {}` / `except: pass`) esconde a falha. O gate le'
 // os arquivos STAGED do TARS_PROJECT; a fixture monta um repo minimo com o arquivo em stage.
+describe("gate action-idempotent — acionador de acao feito a mao", () => {
+  const gate = GATE("action-idempotent", "gate.mjs");
+  const repoCom = (nome, conteudo) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tars-action-"));
+    const g = (a) => spawnSync("git", a, { cwd: dir, encoding: "utf8" });
+    g(["init", "-q"]); g(["config", "user.email", "t@t.local"]); g(["config", "user.name", "t"]);
+    const p = path.join(dir, nome);
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, conteudo);
+    g(["add", "--", nome]);
+    return dir;
+  };
+  const roda = (dir, params) => rodar([gate], { env: { TARS_PROJECT: dir, TARS_GATE_PARAMS: params ?? "" } });
+
+  it("listener async de click/submit em JS puro reprova com arquivo:linha", () => {
+    const r = roda(repoCom("pages/a.mjs", "const x = 1\nb.addEventListener('click', async () => { await f() })\n"));
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/pages\/a\.mjs:2/);
+    expect(roda(repoCom("pages/b.mjs", "f.addEventListener(\"submit\", async (e) => {})\n")).status).toBe(1);
+  });
+
+  it("handler async inline em JSX e setBusy(true) a mao reprovam", () => {
+    expect(roda(repoCom("c/a.tsx", "<button onClick={async () => save()}>x</button>\n")).status).toBe(1);
+    expect(roda(repoCom("c/b.tsx", "function go() { setBusy(true); save() }\n")).status).toBe(1);
+  });
+
+  it("primitiva, listener sincrono, teste e comentario passam", () => {
+    expect(roda(repoCom("c/ok.tsx", "const { run } = useAction(save)\n<button onClick={() => run()}>x</button>\n")).status).toBe(0);
+    expect(roda(repoCom("p/ok.mjs", "b.addEventListener('click', () => action(b, go))\n")).status).toBe(0);
+    expect(roda(repoCom("c/a.test.tsx", "<button onClick={async () => save()}>x</button>\n")).status).toBe(0);
+    expect(roda(repoCom("p/c.mjs", "// b.addEventListener('click', async () => {})\n")).status).toBe(0);
+  });
+
+  it("o arquivo da primitiva declarado em `primitive` fica isento", () => {
+    const dir = repoCom("components/action-button.tsx", "export function useAction() { setPending(true) }\n");
+    expect(roda(dir).status).toBe(1);
+    expect(roda(dir, JSON.stringify({ primitive: ["components/action-button.tsx"] })).status).toBe(0);
+  });
+});
+
 describe("gate lint-swallow — erro engolido (TARS-SWALLOW-1)", () => {
   const gate = GATE("lint-swallow", "gate.mjs");
   const repoCom = (nome, conteudo) => {

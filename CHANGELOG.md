@@ -4,6 +4,25 @@ Toda versao `0.0.1-dev.N` traz as 4 subsecoes abaixo (formato parseavel por `tar
 upgrade-notes`). O consumidor roda `tars upgrade-notes` depois de um `tars sync` que subiu a
 versao: o comando imprime SO' as notas entre a versao do `.ai/tars.lock` e a atual.
 
+## 0.0.1-dev.32
+
+### O que mudou
+- **Gate `action-idempotent` e premissa "Ações na tela":** acionador de ação feito à mão (handler `async` inline em
+  `onClick`/`onSubmit`, `setBusy(true)` e afins, `addEventListener('click'|'submit', async …)`) reprova no staged; o
+  caminho é a primitiva única (`useAction`/`ActionButton`, `action()` vanilla do Tomo). Doutrina `ui/acao-idempotente`
+  com prova; item novo no `design-review` (primitiva + fluxo de protocolo que aguenta o mesmo pedido duas vezes).
+
+### Por que
+- A regra do dono de 17/10 (Kerr `docs/frontend/ACTIONS.md`) vivia num consumidor só, sem gate: a varredura de 07/12
+  achou 17 acionadores à mão no SELD, 22 no Kerr e 1 no Trantt.
+
+### Arquivos impactados
+- `.ai/gates/action-idempotent/`, `.ai/doctrines.toml`, `.ai/rules/principles.md`, `.ai/skills/design-review/SKILL.md`.
+
+### O que o consumidor faz
+- Declarar `action-idempotent` no `pre-commit`, com `primitive = [<arquivo da primitiva>]` em
+  `[gates.params.action-idempotent]`, e rodar `tars gates baseline` para adotar o que já existe como dívida.
+
 ## 0.0.1-dev.31
 
 ### O que mudou

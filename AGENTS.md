@@ -110,6 +110,13 @@ como atende cada uma**:
   traz a mudança (nunca volta um passo). Fora: irreversível, pagamento, envio a terceiros ou
   resultado que só o servidor calcula (aí: carregando visível, sem clique duplo). Regra e
   pesquisa no Tomo: invariante UX-29, `docs/ds-processo/pesquisa/ui-otimista.md`.
+- **Ações na tela (dono 17/10 e 07/12).** Todo botão, item de menu, ícone ou atalho que **executa** algo passa pela
+  **primitiva única de ação** do projeto (React `useAction`/`ActionButton`; HTML puro `action()` do Tomo): o segundo
+  disparo é **ignorado** enquanto o primeiro roda (trava por referência), o acionador fica `disabled` + `aria-busy`
+  com o processando visível, e o erro aparece ao lado, nunca calado. Caminho feliz otimista onde a regra acima deixa;
+  no resto, o processando. O **servidor** também é idempotente: ação repetida (retry, voltar do navegador, duplo envio)
+  devolve o mesmo resultado, nunca um estado novo. Gate `action-idempotent`; prova de comportamento: duplo clique com a
+  API atrasada = um pedido só.
 - **R4 · Falha rápida e alta.** Comece pelo menor caso: 1 ou 2 testes, valide, só então o
   completo. Erro **grita** e nomeia o que faltou; nada de falhar calado.
 - **Hooks em tudo.** Todo sistema e toda função de núcleo oferece hooks — antes, depois e
@@ -142,6 +149,12 @@ como atende cada uma**:
   medidos (resumidos, com LAB/LIVE e a máquina) e o **link** para a PoC completa (relatório,
   branch, commit). O RESULTADO/ADR segue como fonte completa; a docstring é o resumo que aponta
   para ela e que todo agente lê ao mexer — documento solto em pasta antiga ninguém lê.
+- **Ponteiro no código para toda alternativa conhecida (dono 04/12).** Além da decisão por PoC, o comentário ou a
+  docstring da função cita em uma linha, com o **caminho** do estudo: a opção oficial ou de terceiro que poderia
+  substituí-la ou melhorá-la (plugin, opção de configuração, biblioteca), a alternativa descartada e o motivo, e o
+  teste que prova a escolha. O detalhe fica no documento (fonte única); o código guarda o resumo e o ponteiro, para
+  quem ler ou mexer saber que a alternativa existe. O gate `source-doc` reprova ponteiro quebrado (`docs/...` ou
+  `.ai/...` citado em comentário que não existe no repo).
 
 ## Idioma: identificador em inglês, texto em português
 

@@ -110,6 +110,13 @@ como atende cada uma**:
   traz a mudança (nunca volta um passo). Fora: irreversível, pagamento, envio a terceiros ou
   resultado que só o servidor calcula (aí: carregando visível, sem clique duplo). Regra e
   pesquisa no Tomo: invariante UX-29, `docs/ds-processo/pesquisa/ui-otimista.md`.
+- **Ações na tela (dono 17/10 e 07/12).** Todo botão, item de menu, ícone ou atalho que **executa** algo passa pela
+  **primitiva única de ação** do projeto (React `useAction`/`ActionButton`; HTML puro `action()` do Tomo): o segundo
+  disparo é **ignorado** enquanto o primeiro roda (trava por referência), o acionador fica `disabled` + `aria-busy`
+  com o processando visível, e o erro aparece ao lado, nunca calado. Caminho feliz otimista onde a regra acima deixa;
+  no resto, o processando. O **servidor** também é idempotente: ação repetida (retry, voltar do navegador, duplo envio)
+  devolve o mesmo resultado, nunca um estado novo. Gate `action-idempotent`; prova de comportamento: duplo clique com a
+  API atrasada = um pedido só.
 - **R4 · Falha rápida e alta.** Comece pelo menor caso: 1 ou 2 testes, valide, só então o
   completo. Erro **grita** e nomeia o que faltou; nada de falhar calado.
 - **Hooks em tudo.** Todo sistema e toda função de núcleo oferece hooks — antes, depois e
