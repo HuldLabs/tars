@@ -9,8 +9,9 @@ versao: o comando imprime SO' as notas entre a versao do `.ai/tars.lock` e a atu
 ### O que mudou
 - **`api-standards.md` R10–R12:** verbos padrão primeiro (`delete` pode ser apagado recuperável + `undelete`, AIP-164);
   verbo próprio só quando a ação não cabe no padrão e tem risco ou dono diferente (AIP-136, Kubernetes); permissão
-  `<produto>.<recurso>.<verbo>` nasce com a rota, papel e política são dado. Enforcement é lacuna registrada (gate no
-  Tars + recusa no registro do SELD, BACKLOG).
+  `<produto>.<recurso>.<verbo>` nasce com a rota, papel e política são dado.
+- **Gate `api-contract`** exige `x-permission` em cada operação OpenAPI, confere o formato, os verbos declarados
+  e a correspondência com o método HTTP. A linha de base guarda a dívida existente por operação.
 - **Boot e `git.md`: PR só para upstream.** No repo do próprio projeto, o commit atômico vai direto na `main`, com push
   na hora; PR só para o repo de outro dono ou peça extraída de que o projeto depende (Tars, Tomo, dependência de
   terceiro), em `contrib/<consumidor>/<slug>`.
@@ -24,18 +25,22 @@ versao: o comando imprime SO' as notas entre a versao do `.ai/tars.lock` e a atu
 Ordem do dono de 07/12/2026 (Kerr e SELD): o Kerr abriu três PRs (#68–#70) para mudanças do próprio repo e o dono
 recusou. A regra "entrega por PR para a `main`" valia para todo repo e conflitava com a ordem.
 R10–R12: decisão do dono de 07/12/2026 (Trantt planos), conferida no Google AIP-121/136/164/211 e no RBAC do Kubernetes.
+- O Kerr reportou em 07/12/2026 que o gate aceitava verbos genéricos como `seld.member.manage`, que agrupava ações de CRUD.
 - A regra do dono de 17/10 (Kerr `docs/frontend/ACTIONS.md`) vivia num consumidor só, sem gate: a varredura de 07/12
   achou 17 acionadores à mão no SELD, 22 no Kerr e 1 no Trantt.
 
 ### Arquivos impactados
 - `.ai/rules/principles.md` (seção Git do boot), `.ai/governance/git.md`, `AGENTS.md` e `CLAUDE.md` gerados.
 - `.ai/governance/api-standards.md` (§2, R10–R12).
+- `.ai/gates/api-contract/`, `tools/framework/tars-gates-baseline.mjs` e `tools/framework/tars-gate-api-contract.test.mjs`.
 - `.ai/gates/action-idempotent/`, `.ai/doctrines.toml`, `.ai/rules/principles.md`, `.ai/skills/design-review/SKILL.md`.
 
 ### O que o consumidor faz
 - `tars sync` traz o boot novo. No repo do próprio projeto: commit atômico na `main` e push; PR só para upstream.
 - Rota nova segue R10–R12; quem tem verbo próprio que cabe no padrão (ex.: `archive` no lugar de `delete`) ajusta na
   próxima mudança.
+- Gere `x-permission` a partir da permissão declarada para cada rota e declare os verbos próprios em
+  `[gates.params.api-contract]`, na chave `own_verbs`. Rode `tars gates baseline` para adotar a dívida existente.
 - Declarar `action-idempotent` no `pre-commit`, com `primitive = [<arquivo da primitiva>]` em
   `[gates.params.action-idempotent]`, e rodar `tars gates baseline` para adotar o que já existe como dívida.
 

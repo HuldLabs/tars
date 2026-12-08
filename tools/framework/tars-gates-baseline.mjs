@@ -11,10 +11,8 @@
 // debt cannot come back. Writing (`baseline`) only adds what was already failing;
 // whoever fixes never reopens. `--prune` takes out of the baseline what no longer fails.
 //
-// The KEY is `arquivo:linha` + SNIPPET HASH (not the line number alone): the line moves
-// when someone else edits the file above, and a baseline by raw number would release the wrong
-// finding (or block the right one). The hash ties the exemption to the CONTENT — the snippet changed, the
-// exemption drops and the gate charges again.
+// Each key has a content hash. Line-based gates hash a line. Structured gates hash the affected
+// object so formatting changes cannot change what is exempt.
 //
 // NOT A PLACE TO HIDE VIOLATIONS: the baseline is versioned data, reviewed in PR like any
 // other file. A NEW violation never enters by itself — only through the owner's explicit `baseline`.
@@ -74,28 +72,47 @@ export function gravarBaseline(project, base) {
   return { caminho: join(project, BASELINE_FILE), gates: Object.keys(gates).length, itens: Object.values(gates).reduce((n, l) => n + l.length, 0) }
 }
 
-/** The findings of ONE gate, running it in `--findings` (the output `<arquivo>:<linha>` per line,
- *  exit 0 even with findings). A gate that does not know the mode returns empty — it does not invent an exemption.
- *  `spawn` injectable for the test. */
-export function achadosDoGate(gate, { project, hook = 'pre-commit', spawn = spawnSync } = {}) {
+/** One --findings run. Each output line holds file:line or a JSON record with file, key and hash.
+ * Returns a map of finding keys to any hashes precomputed by the gate. */
+function collectGateFindings(gate, { project, hook, params }) {
+  const findings = new Map()
   const dir = target(project, hook, gate)
-  if (!existsSync(dir)) return []
+  if (!existsSync(dir)) return findings
   const runtime = jsRuntime()
-  if (!runtime) return []
+  if (!runtime) return findings
   const cmd = command(dir, hook, runtime)
-  if (!cmd) return []
-  const r = spawn(cmd[0], [...cmd.slice(1), '--findings'], {
+  if (!cmd) return findings
+  const result = spawnSync(cmd[0], [...cmd.slice(1), '--findings'], {
     cwd: project,
     encoding: 'utf8',
-    env: { ...process.env, ...runtime.env, TARS_PROJECT: project, TARS_GATE: gate.nome },
+    env: {
+      ...process.env, ...runtime.env, TARS_PROJECT: project, TARS_GATE: gate.nome, TARS_GATE_PARAMS: JSON.stringify(params),
+    },
   })
-  if (r.status !== 0 || typeof r.stdout !== 'string') return []
-  // A finding names a file of the project. A local gate that ignores `--findings` prints its success
-  // line ("deps-audit: ok"), which used to be recorded as debt (seld, 2026-12-03).
-  return r.stdout
-    .split(/\r?\n/)
-    .map((s) => s.trim())
-    .filter((s) => s && existsSync(join(project, chaveDe(s).replace(/:\d+$/, ''))))
+  if (result.status !== 0 || typeof result.stdout !== 'string') return findings
+  for (const line of result.stdout.split(/\r?\n/)) {
+    const finding = parseFinding(line.trim())
+    // A local gate that ignores --findings can print success text. Only project files count.
+    if (finding && existsSync(join(project, finding.file))) findings.set(finding.key, finding.hash)
+  }
+  return findings
+}
+
+/** Reject malformed structured findings instead of accepting an exemption without a hash. */
+function parseFinding(line) {
+  if (!line) return null
+  if (!line.startsWith('{')) {
+    const key = chaveDe(line)
+    return { key, file: key.replace(/:\d+$/, '') }
+  }
+  try {
+    const { key, file, hash } = JSON.parse(line)
+    if (typeof key === 'string' && key && typeof file === 'string' && file &&
+      typeof hash === 'string' && /^[a-f0-9]{16}$/.test(hash)) return { key, file, hash }
+  } catch {
+    return null
+  }
+  return null
 }
 
 /** Reads the `arquivo:linha` line from disk to tie the snippet HASH. Error or a vanished file
@@ -112,15 +129,19 @@ export function lerLinha(project, key) {
 
 /** Collects the findings of ALL gates declared in the project (for `baseline`). Reads the
  *  manifest (`.ai/tars.toml`) and runs each gate in `--findings` mode; returns, per gate,
- *  `{ achados, trechoDe }` — the shape that `consolidar`/`podar` expect. */
+ *  `{ achados, hashDe }` — the findings and their content hashes. */
 export function coletarProjeto(project) {
   const manifest = lerManifesto(project)
   const coleta = {}
   for (const hook of ['pre-commit', 'commit-msg', 'pre-push']) {
     for (const gate of planGates(manifest, hook)) {
-      const achados = achadosDoGate(gate, { project })
-      if (!achados.length) continue
-      coleta[gate.nome] = { achados, trechoDe: (key) => lerLinha(project, key) }
+      const params = manifest.gates?.params?.[gate.nome] ?? {}
+      const findings = collectGateFindings(gate, { project, hook, params })
+      if (!findings.size) continue
+      coleta[gate.nome] = {
+        achados: [...findings.keys()],
+        hashDe: (key) => findings.get(key) ?? hashTrecho(lerLinha(project, key)),
+      }
     }
   }
   return coleta
@@ -167,14 +188,13 @@ export function filtrarPorBase(achados, baseGate, { trechoDe = null } = {}) {
   return { novos, isentos, total: achados.length }
 }
 
-/** Consolidates findings into a baseline per gate (for `baseline`). `coletar` returns, per gate,
- *  `{ achados: [<arquivo>:<linha>], trechoDe }` — whoever knows how to read the snippet is the gate. */
+/** Consolidates findings into a baseline per gate using hashes or hashing the snippets supplied by the caller. */
 export function consolidar(coleta) {
   const gates = {}
-  for (const [nome, { achados, trechoDe }] of Object.entries(coleta)) {
+  for (const [nome, { achados, hashDe, trechoDe }] of Object.entries(coleta)) {
     gates[nome] = achados.map((a) => {
       const key = chaveDe(a)
-      return { key, hash: trechoDe ? hashTrecho(trechoDe(key)) : '' }
+      return { key, hash: hashDe?.(key) ?? (trechoDe ? hashTrecho(trechoDe(key)) : '') }
     })
   }
   return { versao: VERSAO, gates }

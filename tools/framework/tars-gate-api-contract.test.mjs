@@ -9,12 +9,19 @@ import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const GATE = path.join(HERE, "..", "..", ".ai", "gates", "api-contract", "gate.mjs");
+const TARS = path.join(HERE, "tars.mjs");
+
+const operation = (verb) => ({
+  "x-permission": `product.users.${verb}`,
+  responses: { 204: { description: "ok" } },
+});
 
 const DOC = (over = {}) => ({
   openapi: "3.0.0",
   paths: {
     "/users": {
       get: {
+        "x-permission": "product.users.list",
         responses: {
           200: {
             content: {
@@ -25,13 +32,13 @@ const DOC = (over = {}) => ({
           },
         },
       },
-      post: { responses: { 204: { description: "created" } } },
+      post: operation("create"),
     },
     ...over,
   },
 });
 
-/** Temp repo with `api.json` committed at HEAD (content = `head`), the working file holding `disk`. */
+/** Temp repo with `head` as the committed snapshot (null for the first snapshot) and `disk` as the working file. */
 function repo(head, disk = head) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tars-api-"));
   const git = (...a) => {
@@ -41,21 +48,23 @@ function repo(head, disk = head) {
   git("init", "-q");
   git("config", "user.email", "t@t.local");
   git("config", "user.name", "t");
-  fs.writeFileSync(path.join(dir, "api.json"), JSON.stringify(head, null, 2));
-  git("add", "--", "api.json");
-  git("commit", "-q", "-m", "snapshot");
+  if (head !== null) {
+    fs.writeFileSync(path.join(dir, "api.json"), JSON.stringify(head, null, 2));
+    git("add", "--", "api.json");
+  }
+  git("commit", "-q", "--allow-empty", "-m", "initial version");
   fs.writeFileSync(path.join(dir, "api.json"), JSON.stringify(disk, null, 2));
   return dir;
 }
 
-const run = (dir, params, message) => {
+const run = (dir, params, message, { stage = true } = {}) => {
   const argv = [GATE];
   if (message !== undefined) {
     const f = path.join(dir, "MSG");
     fs.writeFileSync(f, message);
     argv.push(f);
   }
-  spawnSync("git", ["add", "api.json"], { cwd: dir }); // the gate judges the index
+  if (stage) spawnSync("git", ["add", "api.json"], { cwd: dir });
   const r = spawnSync(process.execPath, argv, {
     encoding: "utf8",
     env: { ...process.env, TARS_PROJECT: dir, TARS_GATE_PARAMS: JSON.stringify(params) },
@@ -94,10 +103,11 @@ describe("gate api-contract", () => {
     expect(r.stderr).toMatch(/boom/);
   });
 
-  it("first version of the snapshot (no HEAD): only drift is judged", () => {
-    const dir = repo(DOC());
-    spawnSync("git", ["rm", "-q", "--cached", "api.json"], { cwd: dir });
-    expect(run(dir, params).status).toBe(0);
+  it("validates permissions in the first version of the snapshot", () => {
+    expect(run(repo(null, DOC()), params).status).toBe(0);
+    const doc = DOC();
+    delete doc.paths["/users"].get["x-permission"];
+    expect(run(repo(null, doc), params).stderr).toMatch(/GET \/users.*R12/);
   });
 
   it("removed route fails without a Breaking trailer and passes with one", () => {
@@ -168,7 +178,7 @@ describe("gate api-contract", () => {
   it("adding an optional field or a new route is not breaking", () => {
     const doc = DOC();
     doc.paths["/users"].get.responses[200].content["application/json"].schema.properties.age = { type: "integer" };
-    doc.paths["/teams"] = { get: { responses: { 204: { description: "ok" } } } };
+    doc.paths["/teams"] = { get: { ...operation("list"), "x-permission": "product.teams.list" } };
     expect(run(repo(DOC(), doc), params).status).toBe(0);
   });
 
@@ -183,9 +193,11 @@ describe("gate api-contract", () => {
   });
 
   it("reads the staged snapshot, not the working copy", () => {
-    const dir = repo(DOC());
+    const doc = DOC();
+    doc.paths["/users"].get.summary = "List users";
+    const dir = repo(DOC(), doc);
     run(dir, params);
-    fs.writeFileSync(path.join(dir, "gen.json"), JSON.stringify(DOC()));
+    fs.writeFileSync(path.join(dir, "gen.json"), JSON.stringify(doc));
     const p = { snapshot: "api.json", command: `node -e "process.stdout.write(require('fs').readFileSync('gen.json','utf8'))"` };
     fs.writeFileSync(path.join(dir, "api.json"), "{}");
     const r = spawnSync(process.execPath, [GATE], { cwd: dir, encoding: "utf8", env: { ...process.env, TARS_PROJECT: dir, TARS_GATE_PARAMS: JSON.stringify(p) } });
@@ -196,7 +208,7 @@ describe("gate api-contract", () => {
   it("follows $ref: a required field removed from a component is breaking", () => {
     const doc = (required) => ({
       openapi: "3.0.0",
-      paths: { "/u": { get: { responses: { 200: { content: { "application/json": { schema: { $ref: "#/components/schemas/U" } } } } } } } },
+      paths: { "/u": { get: { ...operation("get"), responses: { 200: { content: { "application/json": { schema: { $ref: "#/components/schemas/U" } } } } } } } },
       components: { schemas: { U: { type: "object", required, properties: { id: { type: "integer" }, name: { type: "string" } } } } },
     });
     const dir = repo(doc(["id", "name"]));
@@ -207,8 +219,11 @@ describe("gate api-contract", () => {
   });
 
   describe("route style (api-standards R2/R4)", () => {
-    const op = { post: { responses: { 204: { description: "ok" } } } };
-    const styled = (routes) => DOC(Object.fromEntries(routes.map((r) => [r, op])));
+    const styled = (routes) => DOC(
+      Object.fromEntries(routes.map((route) => [
+        route, { post: operation(route.endsWith(":cancel") ? "cancel" : "create") },
+      ])),
+    );
 
     it("verb in the path warns by default and passes", () => {
       const r = run(repo(styled(["/sign-in/email", "/two-factor/enable"])), params);
@@ -225,9 +240,9 @@ describe("gate api-contract", () => {
     });
 
     it("resources and a custom method on the last segment pass in block mode", () => {
-      const r = run(repo(styled(["/v1/me/sessions", "/v1/me/sessions/{id}", "/v1/orders/{id}:cancel"])), { ...params, route_style: "block" });
+      const r = run(repo(styled(["/v1/me/sessions", "/v1/me/sessions/{id}", "/v1/orders/{id}:cancel"])), { ...params, route_style: "block", own_verbs: ["cancel"] });
       expect(r.status).toBe(0);
-      expect(r.stderr).toBe("");
+      expect(r.stderr).not.toMatch(/route style/);
     });
 
     it("custom method before the last segment fails in block mode", () => {
@@ -245,6 +260,92 @@ describe("gate api-contract", () => {
       const r = run(repo(DOC()), { ...params, route_style: "maybe" });
       expect(r.status).toBe(1);
       expect(r.stderr).toMatch(/route_style must be/);
+    });
+  });
+
+  describe("permissions and verbs (api-standards R10–R12)", () => {
+    const contract = (route, method, op) => DOC({ [route]: { [method]: op } });
+
+    it("accepts the standard verbs and a declared custom action", () => {
+      const doc = DOC();
+      Object.assign(doc.paths, {
+        "/users/{id}": {
+          get: operation("get"), patch: operation("update"), put: operation("update"), delete: operation("delete"),
+        },
+        "/users/{id}:undelete": { post: operation("undelete") },
+        "/users/{id}:approveChange": { post: operation("approveChange") },
+      });
+      expect(run(repo(doc), { ...params, route_style: "block", own_verbs: ["approveChange"] }).status).toBe(0);
+    });
+
+    it.each([
+      ["get", "/users", {}, "R12", /declare .*x-permission/],
+      ["get", "/users", { "x-permission": "product.users.read-all" }, "R12", /<product>\.<resource>\.<verb>/],
+      ["get", "/users", { "x-permission": ["product.users.list"] }, "R12", /<product>\.<resource>\.<verb>/],
+      ["post", "/users:manage", operation("manage"), "R11", /own_verbs/],
+      ["post", "/users", operation("list"), "R10", /GET/],
+      ["get", "/users", operation("create"), "R10", /POST/],
+      ["post", "/users", operation("undelete"), "R10", /POST .*:undelete/],
+      ["get", "/users:approveChange", operation("approveChange"), "R11", /POST .*:approveChange/],
+      ["post", "/users:approveChange/extra", operation("approveChange"), "R11", /POST .*:approveChange/],
+      ["post", "/users:other", operation("approveChange"), "R11", /POST .*:approveChange/],
+    ])("rejects %s %s with operation %j (%s)", (method, route, op, rule, fix) => {
+      const doc = contract(route, method, op);
+      const result = run(repo(DOC(), doc), { ...params, own_verbs: ["approveChange"] }, "Breaking: route changed\n");
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(`${method.toUpperCase()} ${route}`);
+      expect(result.stderr).toContain(rule);
+      expect(result.stderr).toMatch(fix);
+    });
+
+    it("applies R12 in proof mode, including style-exempt routes", () => {
+      const doc = contract("/oauth2/token", "post", {});
+      const result = run(repo(doc), { ...params, route_exempt: ["/oauth2"] }, undefined, { stage: false });
+      expect(result.status).toBe(1);
+      expect(result.stderr).toMatch(/proof mode/);
+      expect(result.stderr).toMatch(/POST \/oauth2\/token.*R12/);
+    });
+
+    it("adopts legacy operations through the commit-msg manifest and refuses new or changed debt", () => {
+      const doc = contract("/users", "get", {});
+      doc.paths["/users:approveChange"] = { post: operation("approveChange") };
+      const dir = repo(doc);
+      fs.cpSync(path.dirname(path.dirname(GATE)), path.join(dir, ".ai", "base", "gates"), { recursive: true });
+      fs.writeFileSync(path.join(dir, ".ai", "tars.toml"), `
+[gates]
+commit-msg = ["api-contract"]
+[gates.params.api-contract]
+snapshot = ${JSON.stringify(params.snapshot)}
+command = ${JSON.stringify(params.command)}
+own_verbs = ["approveChange"]
+`);
+      const baseline = (...args) => spawnSync(process.execPath, [TARS, "gates", "baseline", ...args], {
+        cwd: dir, encoding: "utf8", env: { ...process.env, TARS_PROJECT: dir },
+      });
+      const result = baseline();
+      expect(result.status, result.stderr).toBe(0);
+      const file = path.join(dir, ".ai", "gates-baseline.json");
+      expect(JSON.parse(fs.readFileSync(file, "utf8")).gates["api-contract"]).toHaveLength(1);
+
+      fs.writeFileSync(path.join(dir, "api.json"), JSON.stringify(doc));
+      const gateParams = { ...params, own_verbs: ["approveChange"] };
+      expect(run(dir, gateParams, undefined, { stage: false }).status).toBe(0);
+
+      doc.paths["/users"].post = { responses: {} };
+      fs.writeFileSync(path.join(dir, "api.json"), JSON.stringify(doc));
+      const newDebt = run(dir, gateParams);
+      expect(newDebt.status).toBe(1);
+      expect(newDebt.stderr).toMatch(/POST \/users.*R12/);
+      expect(newDebt.stderr).not.toMatch(/GET \/users.*R12/);
+
+      doc.paths["/users"].get.summary = "Changed operation";
+      fs.writeFileSync(path.join(dir, "api.json"), JSON.stringify(doc));
+      expect(run(dir, gateParams).stderr).toMatch(/GET \/users.*R12/);
+
+      doc.paths["/users"] = { get: operation("list"), post: operation("create") };
+      fs.writeFileSync(path.join(dir, "api.json"), JSON.stringify(doc));
+      expect(baseline("--prune").status).toBe(0);
+      expect(JSON.parse(fs.readFileSync(file, "utf8")).gates).toEqual({});
     });
   });
 });
