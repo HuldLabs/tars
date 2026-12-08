@@ -1,0 +1,27 @@
+# Port of the SELD `task ship` (seld/Taskfile.yml): the ONLY merge path (the agent's merge guard blocks `gh pr merge`
+# outside it, owner 06/12/2026). Tars has no CI of its own, so ship runs the whole proof locally first: the framework
+# suite (vitest over tools/framework) and the gates in proof mode (`tars hooks pre-commit` with nothing staged judges
+# the whole tree), and only then pushes, reuses or opens the PR and squashes.
+version: "3"
+
+tasks:
+  ship:
+    desc: "Merges the current branch: whole framework suite + gates in proof mode, then reuses or opens its PR and squashes"
+    preconditions:
+      - sh: test -z "$(git status --porcelain)"
+        msg: "dirty tree"
+      - sh: test "$(git branch --show-current)" != main
+        msg: "ship runs on a work branch, never on main"
+    cmds:
+      - git -c credential.helper= -c credential.helper='!gh auth git-credential' fetch -q origin main
+      - npm test
+      - node tools/framework/tars.mjs hooks pre-commit
+      - git -c credential.helper= -c credential.helper='!gh auth git-credential' push -q -u origin HEAD
+      - >-
+        gh pr view --json number >/dev/null 2>&1 ||
+        gh pr create --title "$(git log -1 --format=%s)"
+        --body "$(git log -1 --format=%b | sed '/^Co-Authored-By/d')
+
+        🤖 Generated with [Claude Code](https://claude.com/claude-code)"
+      - gh pr merge --squash --delete-branch
+      - gh pr view --json state,number
