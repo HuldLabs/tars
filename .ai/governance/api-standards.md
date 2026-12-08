@@ -45,6 +45,9 @@
 | R8 | **Protocolo padrão fica fora da tradução e da versão:** OAuth/OIDC (`authorize`, `token`, `.well-known`, JWKS) com os nomes da norma, descoberto pelo `.well-known`; isento no gate (`route_exempt`) | RFC 6749, 8414, OIDC Discovery | adotado (dono 04/12/2026) |
 | R9 | **Um contrato por peça, composto pelos módulos:** cada módulo declara as suas rotas (Kerr `module_registry` tipo `api`; SELD `module.toml` `routes` + `checkRoutes`); rota que nenhum módulo declara não sobe | — | adotado |
 | R6 | **Descontinuação anunciada:** rota ou campo que vai sair ganha `Deprecation` e `Sunset` com data, e entra nas notas de upgrade | RFC 9745, RFC 8594 | adotar agora |
+| R10 | **Verbos padrão primeiro:** toda ação que cabe em `get`, `list`, `create`, `update`, `delete` usa o verbo padrão; **como** ele se comporta (apagado recuperável, versão) é decidido dentro da API, nunca vira verbo novo. Apagado recuperável = `delete` marca `delete_time`/`purge_time` + `undelete` (`POST …:undelete` ou sub-recurso, R2) | Google AIP-121, AIP-164 | adotar agora (dono 07/12/2026) |
+| R11 | **Verbo próprio só quando não cabe no padrão e tem risco ou dono diferente** (aprovar, conceder acesso, agir como outro): nome verbo+substantivo, sem repetir verbo padrão, `POST` se muda estado. Gestão de acesso é verbo próprio (`setAccess`, como `setIamPolicy`), nunca embutido no `update` do recurso | Google AIP-136; Kubernetes `approve`/`bind`/`escalate`/`impersonate` | adotar agora (dono 07/12/2026) |
+| R12 | **Permissão = `<produto>.<recurso>.<verbo>`, uma por ação da API, declarada no código/manifesto** (nasce com a rota; deploy). Papel = conjunto de permissões existentes e política = quem recebe o papel onde são **dado** (sem deploy). Rótulo/descrição da permissão é dado (i18n). Ninguém concede permissão que não tem (antiescalada). Cadeia: tela → rota → permissão → papel → política | Google IAM; AWS `serviço:Ação`; Kubernetes RBAC `escalate`; NIST RBAC | adotar agora (dono 07/12/2026) |
 
 ## 3. Escrita segura
 
@@ -104,7 +107,7 @@ O resto entra quando o estado diz.
 
 ## Lacunas de enforcement (abertas)
 
-O gate `api-contract` já cobra: snapshot do OpenAPI (C1), mudança que quebra sem `Breaking:` (C3, parcial: rota, método e campo obrigatório) e o **estilo da rota** (R2/R4: verbo no caminho, `:ação` fora do último segmento; `route_style` `warn` → `block`, `route_exempt` para R8). Faltam: Spectral (C2), `oasdiff` completo (C3), Schemathesis (C6).
+O gate `api-contract` já cobra: snapshot do OpenAPI (C1), mudança que quebra sem `Breaking:` (C3, parcial: rota, método e campo obrigatório) e o **estilo da rota** (R2/R4: verbo no caminho, `:ação` fora do último segmento; `route_style` `warn` → `block`, `route_exempt` para R8). Faltam: Spectral (C2), `oasdiff` completo (C3), Schemathesis (C6) e R10–R12 (verbo e permissão por rota: o gate lê rotas e manifesto; o SELD recusa no registro, que é a autoridade).
 
 ## 9. De onde cada regra vem (filosofias, standards e normas)
 
