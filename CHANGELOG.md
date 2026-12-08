@@ -15,12 +15,16 @@ versao: o comando imprime SO' as notas entre a versao do `.ai/tars.lock` e a atu
 ### Por que
 Ordem do dono de 07/12/2026 (Kerr e SELD): o Kerr abriu três PRs (#68–#70) para mudanças do próprio repo e o dono
 recusou. A regra "entrega por PR para a `main`" valia para todo repo e conflitava com a ordem.
+R10–R12: decisão do dono de 07/12/2026 (Trantt planos), conferida no Google AIP-121/136/164/211 e no RBAC do Kubernetes.
 
 ### Arquivos impactados
 - `.ai/rules/principles.md` (seção Git do boot), `.ai/governance/git.md`, `AGENTS.md` e `CLAUDE.md` gerados.
+- `.ai/governance/api-standards.md` (§2, R10–R12).
 
 ### O que o consumidor faz
 - `tars sync` traz o boot novo. No repo do próprio projeto: commit atômico na `main` e push; PR só para upstream.
+- Rota nova segue R10–R12; quem tem verbo próprio que cabe no padrão (ex.: `archive` no lugar de `delete`) ajusta na
+  próxima mudança.
 
 ## 0.0.1-dev.31
 
