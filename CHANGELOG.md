@@ -50,6 +50,41 @@ R10–R12: decisão do dono de 07/12/2026 (Trantt planos), conferida no Google A
 - Declarar `action-idempotent` no `pre-commit`, com `primitive = [<arquivo da primitiva>]` em
   `[gates.params.action-idempotent]`, e rodar `tars gates baseline` para adotar o que já existe como dívida.
 
+## 0.0.1-dev.32
+
+### O que mudou
+- **`api-standards.md` R10–R12:** verbos padrão primeiro (`delete` pode ser apagado recuperável + `undelete`, AIP-164);
+  verbo próprio só quando a ação não cabe no padrão e tem risco ou dono diferente (AIP-136, Kubernetes); permissão
+  `<produto>.<recurso>.<verbo>` nasce com a rota, papel e política são dado.
+- **Gate `api-contract`:** exige `x-permission` em cada operação OpenAPI, confere formato, verbos declarados e a
+  correspondência com o método HTTP; a linha de base guarda a dívida existente por operação.
+- **Gate `api-contract` endurecido (auditoria de 08/12):** isenção exige o hash exato da operação; `Path Item` com
+  `$ref` local é resolvido; coleta que falha aborta `baseline` e `--prune`; snapshot legado inválido em `HEAD` não
+  trava o commit que o conserta.
+- **Gate `api-contract` compara tipos união do OpenAPI 3.1 por valor** (`["array","null"]` não reprova mais como
+  mudança, tars#132) **e roda no `commit-msg`**, onde o trailer `Breaking:` é legível (tars#134).
+- **Gate `action-idempotent` e premissa "Ações na tela":** acionador de ação feito à mão (handler `async` inline em
+  `onClick`/`onSubmit`, `setBusy(true)`, `addEventListener('click'|'submit', async …)`) reprova no staged; o caminho é
+  a primitiva única (`<Button onAction>`/`useAction`, `tmAction` no núcleo do Tomo). Doutrina `ui/acao-idempotente`;
+  item novo no `design-review`.
+- **Boot e `git.md`: PR só para upstream.** No repo do próprio projeto, commit atômico direto na `main` com push na hora.
+- **`release`:** a versão anterior pula tags `-rc` (#131). **Skill `db-benchmark`** e pendências no BACKLOG.
+
+### Por que
+Bugs reportados que esta versão fecha (repo, data):
+- seld (04/12) e trantt (04/12): o gate `api-contract` barrava commit por `[string,null]` igual dos dois lados (tars#132); trailer `Breaking:` sem efeito porque o gate rodava no `pre-commit` (tars#134).
+- kerr (07/12): ação de tela feita à mão sem proteção contra clique duplo (origem do `action-idempotent`, tars#141).
+- seld (08/12): permissão e verbo de rota sem regra (R10–R12, tars#142–#144).
+
+### Arquivos impactados
+- `.ai/gates/api-contract/**`, `.ai/gates/action-idempotent/**`, `.ai/governance/{api-standards,git,release}.md`, `.ai/skills/**`, `.ai/rules/**`
+- `tools/framework/**`, `.githooks/**` (regerados pelo `tars sync`)
+
+### O que o consumidor faz
+1. `tars self-update` e `tars sync --upgrade`; depois `tars upgrade-notes --from 0.0.1-dev.31` e `tars doctor`.
+2. Com `api-contract` no `pre-commit`, mova-o para o `commit-msg`; operação sem `x-permission` entra na base com `tars gates baseline`.
+3. Opcional: adote `action-idempotent` e grave a base (`tars gates baseline`); o trailer `Breaking: none; false positive` do bug #132 deixa de ser necessário.
+
 ## 0.0.1-dev.31
 
 ### O que mudou
