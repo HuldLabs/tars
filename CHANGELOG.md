@@ -15,20 +15,29 @@ versao: o comando imprime SO' as notas entre a versao do `.ai/tars.lock` e a atu
   na hora; PR só para o repo de outro dono ou peça extraída de que o projeto depende (Tars, Tomo, dependência de
   terceiro), em `contrib/<consumidor>/<slug>`.
 - **`git.md`** deixa de afirmar um bloqueio de push na `main` pelo `pre-push`, que nenhum código aplica.
+- **Gate `action-idempotent` e premissa "Ações na tela":** acionador de ação feito à mão (handler `async` inline em
+  `onClick`/`onSubmit`, `setBusy(true)` e afins, `addEventListener('click'|'submit', async …)`) reprova no staged; o
+  caminho é a primitiva única (`<Button onAction>`/`useAction` no React, `tmAction` no núcleo do Tomo 0.0.1-dev.7). Doutrina `ui/acao-idempotente`
+  com prova; item novo no `design-review` (primitiva + fluxo de protocolo que aguenta o mesmo pedido duas vezes).
 
 ### Por que
 Ordem do dono de 07/12/2026 (Kerr e SELD): o Kerr abriu três PRs (#68–#70) para mudanças do próprio repo e o dono
 recusou. A regra "entrega por PR para a `main`" valia para todo repo e conflitava com a ordem.
 R10–R12: decisão do dono de 07/12/2026 (Trantt planos), conferida no Google AIP-121/136/164/211 e no RBAC do Kubernetes.
+- A regra do dono de 17/10 (Kerr `docs/frontend/ACTIONS.md`) vivia num consumidor só, sem gate: a varredura de 07/12
+  achou 17 acionadores à mão no SELD, 22 no Kerr e 1 no Trantt.
 
 ### Arquivos impactados
 - `.ai/rules/principles.md` (seção Git do boot), `.ai/governance/git.md`, `AGENTS.md` e `CLAUDE.md` gerados.
 - `.ai/governance/api-standards.md` (§2, R10–R12).
+- `.ai/gates/action-idempotent/`, `.ai/doctrines.toml`, `.ai/rules/principles.md`, `.ai/skills/design-review/SKILL.md`.
 
 ### O que o consumidor faz
 - `tars sync` traz o boot novo. No repo do próprio projeto: commit atômico na `main` e push; PR só para upstream.
 - Rota nova segue R10–R12; quem tem verbo próprio que cabe no padrão (ex.: `archive` no lugar de `delete`) ajusta na
   próxima mudança.
+- Declarar `action-idempotent` no `pre-commit`, com `primitive = [<arquivo da primitiva>]` em
+  `[gates.params.action-idempotent]`, e rodar `tars gates baseline` para adotar o que já existe como dívida.
 
 ## 0.0.1-dev.31
 

@@ -66,6 +66,14 @@ prova = "d=$(mktemp -d) && git -C \"$d\" init -q && printf 'try { f() } catch {}
 onde = "pre-commit"
 
 [[doctrine]]
+id = "ui/acao-idempotente"
+titulo = "Acionador de acao feito a mao (async inline, setBusy, listener async) REPROVA no staged"
+fonte = ".ai/gates/action-idempotent/GATE.md:1-12"
+gate = "../../.ai/gates/action-idempotent"
+prova = "d=$(mktemp -d) && git -C \"$d\" init -q && printf \"b.addEventListener('click', async () => {})\\n\" > \"$d/x.mjs\" && git -C \"$d\" add x.mjs && TARS_PROJECT=\"$d\" node .ai/gates/action-idempotent/gate.mjs"
+onde = "pre-commit"
+
+[[doctrine]]
 id = "code/code-as-doc"
 titulo = "Código como documentação: docstring de módulo e de símbolo público, nome descritivo, cabeçalho de TOML/shell"
 fonte = ".ai/governance/engineering-standards.md:1-12"

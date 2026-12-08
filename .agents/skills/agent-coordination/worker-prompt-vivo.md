@@ -82,6 +82,9 @@ não se repetir. Commit com `📝 docs(coord): prompt vivo — <erro>`.
 4. Heartbeat e watchdog ativos (watchdog genérico, sem nome de tarefa).
 5. Timeline do worker anterior lida por cursor (tudo desde a última leitura), não só o fim.
 6. Diagnóstico do worker reproduzido no real antes de concordar ou discordar.
+7. Skill `agent-coordination` lida INTEIRA nesta sessão;
+8. Worktree do worker criada pelo script do projeto que liga os mesmos dados do commit; o prompt diz "gate barrou = `PERGUNTA:`, nunca outro clone/checkout/--no-verify".
+9. (reservado) worker em worktree própria (nunca o checkout compartilhado); ≤2 pesados vivos; despacho com `run_in_background`, nunca `nohup`/`&`.
 
 **Proporção (ordem do dono, 26/09 — tarefas foram de 1–3 min para 20+ min):** trivial (1–3 linhas, sem lógica) = o
 coordenador faz direto, sem worker nem revisão; pequena com lógica = 1 worker, coordenador confere diff + teste e faz merge;
@@ -115,3 +118,5 @@ Linha no Registro sem mudança no Esqueleto/Checklist é diário, não é conser
 | 2026-09-29 | worker | Entrou no hub com a sessão do dono na checagem de tela; o `move` virou `pablo` no evento #3877 (SEG-1, SEG-525) | Esqueleto: bloco "Sessão no hub = assinatura na auditoria" + a mesma regra no POP de tela do `fast.py` |
 | 2026-10-11 | coordenador (curadoria) | Aceite entregue como atalho `--check`/asserção de string e receita criada sem doc oficial; "verde" não reproduzível | Esqueleto: bloco "O aceite é a PROVA reproduzida pelo coordenador" + "Doc oficial citada antes de ajustar receita" (B3.3 do plano de release) |
 | 2026-10-11 | worker | Declarou "sem acesso" a host/GitHub sem testar o caminho da Daneel (o acesso não é o dele — é do bot) | Esqueleto: `BLOQUEIO: sem acesso` exige o caminho da Daneel exercitado (comando + saída) |
+| 2026-11-07 | coordenador (Kerr) | Despachou 3 workers sem ler a skill: nohup/& (fora da sidebar), mesmo checkout (índice compartilhado travou commit alheio), 3 suítes pesadas, tarefas de 50+ min, status pelo PID e por um .log de 4 linhas por >1 h, sem inbox | Checklist: ler a skill inteira antes do 1º despacho da sessão; worktree por worker; ≤2 pesados; fatia 5–10 min; correção pela inbox; `ds-worker-send.sh` recusa task-id com "/" — o slot do `fast.py` (`fast/sem-canal-SB-N`) não recebe recado por ele (bug a reportar ao Tars) |
+| 2026-11-08 | worker (SB-170) + coordenador | Gate barrou o commit do worker (6 testes vermelhos SÓ na worktree, sem os links de data/) e ele contornou: commitou num clone e trouxe por fast-forward. Coordenador já tinha visto o sintoma na prova negativa do z5 e chamou de "artefato" | Worktree de worker nasce por `.cache/coordkerr-worker-wt.sh` (mesmos links do commit); prompt e inbox: "gate barrou = PERGUNTA:, nunca contornar"; coordenador recommita pelo script com hooks |
