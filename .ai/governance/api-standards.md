@@ -107,7 +107,7 @@ O resto entra quando o estado diz.
 
 ## Lacunas de enforcement (abertas)
 
-O gate `api-contract` já cobra: snapshot do OpenAPI (C1), mudança que quebra sem `Breaking:` (C3, parcial: rota, método e campo obrigatório) e o **estilo da rota** (R2/R4: verbo no caminho, `:ação` fora do último segmento; `route_style` `warn` → `block`, `route_exempt` para R8). Faltam: Spectral (C2), `oasdiff` completo (C3), Schemathesis (C6).
+O gate `api-contract` já cobra: snapshot do OpenAPI (C1), mudança que quebra sem `Breaking:` (C3, parcial: rota, método e campo obrigatório) e o **estilo da rota** (R2/R4: verbo no caminho, `:ação` fora do último segmento; `route_style` `warn` → `block`, `route_exempt` para R8). Faltam: Spectral (C2), `oasdiff` completo (C3), Schemathesis (C6) e R10–R12 (verbo e permissão por rota: o gate lê rotas e manifesto; o SELD recusa no registro, que é a autoridade).
 
 ## 9. De onde cada regra vem (filosofias, standards e normas)
 

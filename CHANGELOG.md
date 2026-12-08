@@ -7,6 +7,10 @@ versao: o comando imprime SO' as notas entre a versao do `.ai/tars.lock` e a atu
 ## 0.0.1-dev.32
 
 ### O que mudou
+- **`api-standards.md` R10–R12:** verbos padrão primeiro (`delete` pode ser apagado recuperável + `undelete`, AIP-164);
+  verbo próprio só quando a ação não cabe no padrão e tem risco ou dono diferente (AIP-136, Kubernetes); permissão
+  `<produto>.<recurso>.<verbo>` nasce com a rota, papel e política são dado. Enforcement é lacuna registrada (gate no
+  Tars + recusa no registro do SELD, BACKLOG).
 - **Boot e `git.md`: PR só para upstream.** No repo do próprio projeto, o commit atômico vai direto na `main`, com push
   na hora; PR só para o repo de outro dono ou peça extraída de que o projeto depende (Tars, Tomo, dependência de
   terceiro), em `contrib/<consumidor>/<slug>`.
