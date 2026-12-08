@@ -30,7 +30,12 @@ const VERB_PATTERN = /^[a-z][A-Za-z]*$/
 const PERMISSION_PATTERN = /^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*\.[a-z][A-Za-z]*$/
 
 /** Fail loud, naming what was missing; never a silent skip. */
-const die = (msg) => (console.error(`gate api-contract: ${msg}`), process.exit(1))
+let collectInvalid = false
+const die = (msg) => {
+  if (collectInvalid) throw new Error(msg)
+  console.error(`gate api-contract: ${msg}`)
+  process.exit(1)
+}
 
 /** Key order and whitespace never count: both sides are re-serialized sorted. */
 const sorted = (v) =>
@@ -320,8 +325,22 @@ const requiredByStatus = (doc, op) =>
   )
 
 // One finding per break: what the new contract no longer guarantees to its consumers.
-const oldDoc = parse(head.stdout, `HEAD:${snapshot}`)
-const breaks = [...readOperations(oldDoc, `HEAD:${snapshot}`)].flatMap(([key, { operation: oldOp }]) => {
+// Transition for a legacy snapshot: HEAD may hold a contract the strict validation now refuses. It cannot be
+// compared, so the commit that replaces it is a declared break (needs `Breaking:`) instead of being blocked
+// by the very validation it must pass.
+let oldDoc
+let oldOperations
+collectInvalid = true
+try {
+  oldDoc = parse(head.stdout, `HEAD:${snapshot}`)
+  oldOperations = readOperations(oldDoc, `HEAD:${snapshot}`)
+} catch (error) {
+  console.error(`gate api-contract: the snapshot at HEAD is invalid under the current rules: ${error.message}`)
+}
+collectInvalid = false
+const breaks = oldOperations === undefined
+  ? ['the snapshot at HEAD is invalid and cannot be compared; replacing it is a declared break']
+  : [...oldOperations].flatMap(([key, { operation: oldOp }]) => {
   const newOp = after.get(key)?.operation
   if (!newOp) return [`route/method removed: ${key.toUpperCase()}`]
   return [...requiredByStatus(oldDoc, oldOp)].flatMap(([status, fields]) =>
