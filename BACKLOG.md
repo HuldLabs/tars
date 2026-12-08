@@ -39,6 +39,13 @@
 
 ## Bugs reportados por consumidores
 
+- [ ] **`rulesync generate` e o teste de dogfood discordam da ordem dos guards em `.claude/settings.json` (kerr,
+  08/12/2026).** Reprodução: na `main` (com `#140`), `npx rulesync generate` troca a ordem de `block-secret-dump.sh` e
+  `block-destructive-commands.sh` no `PreToolUse`; com o arquivo gerado, `tools/framework/tars-self.test.mjs` ("o sync
+  roda sobre o proprio catalogo...") e o teste de `claudeSettings` em `tars.test.mjs` reprovam (deep equal). Com o
+  arquivo da `main`, os dois passam. Efeito: quem obedece ao `ai-layer-check` e regenera quebra a suíte. Contorno no
+  #141: manter o arquivo da `main` sem regenerar.
+
 Regra do dono (11/10, `.ai/rules/principles.md`): bug do Tars reportado por um consumidor
 **entra na próxima release** e o `CHANGELOG` **lista os reportados que fechou**. O consumidor
 **reporta aqui** com **repo, data e reprodução** — três campos, nesta ordem. Contorno local só
