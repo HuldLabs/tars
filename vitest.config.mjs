@@ -5,6 +5,8 @@ for (const k of Object.keys(process.env)) if (k.startsWith('GIT_')) delete proce
 
 export default defineConfig({
   test: {
+    // .cache/ holds disposable worktrees (rc rounds, other branches): their copies of the suite are not this tree (dev.32-rc.1, 08/12).
+    exclude: ["**/node_modules/**", "**/.cache/**", "**/dist/**"],
     // A hang detector, not a speed limit: the suite spawns processes and 5 s failed under parallel load (TEST-FLAKY-1).
     testTimeout: 60_000,
     hookTimeout: 60_000,
