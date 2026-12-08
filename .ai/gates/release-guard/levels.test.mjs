@@ -44,7 +44,9 @@ describe('release-guard open version (owner 04/12: the owner cuts; untagged work
     git('init', '-q')
     git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'base')
     expect(estadoDaVersao(dir, '0.0.1-dev.31')).toBe('unknown')
-    git('tag', 'v0.0.1-dev.31')
+    // tag.gpgsign=false: a global `tag.gpgsign=true` (the Daneel devcontainer) turns `git tag` into an annotated tag
+    // that needs a message, and the test failed on the machine instead of on the code
+    git('-c', 'tag.gpgsign=false', 'tag', 'v0.0.1-dev.31')
     expect(estadoDaVersao(dir, '0.0.1-dev.31')).toBe('cut')
   })
 })
