@@ -43,7 +43,7 @@ para cada item, a saída de um comando, um teste que falha sem o conserto, ou um
 ### Idempotência
 - Install, migrate, seed, backfill, workflow: rodar de novo sem mudança não muda nada? (rode duas vezes e compare)
 - Ação externa (cobrar, disparar coleta, enviar) tem chave de idempotência?
-- Todo acionador de ação na tela passa pela primitiva única (`useAction`/`ActionButton`, `action()` vanilla)? Prova:
+- Todo acionador de ação na tela passa pela primitiva única (`<Button onAction>`/`useAction`, `tmAction()` vanilla)? Prova:
   gate `action-idempotent` verde e duplo clique com a API atrasada gerando **um** pedido, com `aria-busy` na espera.
 - Fluxo de protocolo (callback de login, webhook, confirmação por link) aguenta o mesmo pedido duas vezes? O segundo
   leva ao mesmo resultado, não reinicia nem falha (teste: chamar duas vezes e comparar).

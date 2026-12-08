@@ -3,7 +3,7 @@
 //
 // Rule (principles, "Ações na tela"; Kerr docs/frontend/ACTIONS.md, owner 17/10/2026): every button, menu item, icon or
 // shortcut that EXECUTES something goes through the ONE action primitive of the project (React `useAction` /
-// `ActionButton`; plain HTML pages: the vanilla `action()` of the Tomo). The primitive ignores the second trigger while the
+// `<Button onAction>`; plain HTML pages: the vanilla `tmAction()` of the Tomo). The primitive ignores the second trigger while the
 // first runs (lock by reference), sets `disabled` + `aria-busy`, shows the pending state and never swallows the error.
 // A handler written by hand forgets one of those: four SELD `id` pages had async click handlers with no lock, outside the
 // primitive the Admin of the same repo already uses (sweep of 07/12/2026).
@@ -84,7 +84,7 @@ if (novos.length) {
   console.error('\ngate action-idempotent: acionador de ACAO feito a mao (sem trava de clique duplo nem estado de processamento):')
   for (const a of novos) console.error(`  ${a}`)
   if (isentos.length) console.error(`\n  (+${isentos.length} na linha de base — divida adotada, nao reprova)`)
-  console.error('\n  Use a primitiva unica de acao: React `useAction`/`ActionButton`; HTML puro `action()` do Tomo.')
+  console.error('\n  Use a primitiva unica de acao: React `<Button onAction>`/`useAction`; HTML puro `tmAction()` do Tomo.')
   console.error('  Ela ignora o segundo disparo, poe `disabled` + `aria-busy`, mostra o processando e nunca cala o erro.')
   console.error('  Regra: .ai/rules/principles.md ("Acoes na tela"). Primitiva fora do padrao: declare em `primitive`.')
   process.exit(1)

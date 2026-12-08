@@ -69,7 +69,7 @@ casos de pergunta" (mapas da curadoria 13/10, `seg-agentmem-1` #37/#38) e "perde
 - **Pergunta não segura o resto:** enquanto a resposta não chega, siga o que **não** depende
   dela e entregue o recorte; a pergunta fica nomeada com a fonte.
 
-## Git: commit atômico, push na hora, entrega por PR
+## Git: commit atômico, push na hora, PR só para upstream
 
 Método do dono, sem exceção de projeto (`.ai/governance/git.md`; `segredos-e-identidade.md` §9):
 
@@ -80,8 +80,9 @@ Método do dono, sem exceção de projeto (`.ai/governance/git.md`; `segredos-e-
   produção nem pede aprovação. Trabalho só na máquina não está entregue.
 - **Conferir:** depois de cada commit, `git log origin/<branch>..<branch>` vazio. Commit local
   acumulado é falha, não estado normal.
-- **Entrega por PR para a `main`;** nunca commit nem push direto na `main`; force-push só com
-  o dono.
+- **PR só para upstream (dono 07/12/2026):** no repo do **próprio** projeto, commit atômico
+  direto na `main` e push na hora; PR só para o repo de **outro** dono ou peça extraída de que o
+  projeto depende (Tars, Tomo, dependência de terceiro). Force-push só com o dono.
 - **Antes de dizer que falta credencial ou caminho:** ler a skill `daneel`, a governança
   `git.md` e o `devcontainer.json`. Afirmar sem ler é a regra zero violada.
 
@@ -111,7 +112,7 @@ como atende cada uma**:
   resultado que só o servidor calcula (aí: carregando visível, sem clique duplo). Regra e
   pesquisa no Tomo: invariante UX-29, `docs/ds-processo/pesquisa/ui-otimista.md`.
 - **Ações na tela (dono 17/10 e 07/12).** Todo botão, item de menu, ícone ou atalho que **executa** algo passa pela
-  **primitiva única de ação** do projeto (React `useAction`/`ActionButton`; HTML puro `action()` do Tomo): o segundo
+  **primitiva única de ação** do projeto (React `<Button onAction>`/`useAction`; HTML puro `tmAction()` do Tomo): o segundo
   disparo é **ignorado** enquanto o primeiro roda (trava por referência), o acionador fica `disabled` + `aria-busy`
   com o processando visível, e o erro aparece ao lado, nunca calado. Caminho feliz otimista onde a regra acima deixa;
   no resto, o processando. O **servidor** também é idempotente: ação repetida (retry, voltar do navegador, duplo envio)

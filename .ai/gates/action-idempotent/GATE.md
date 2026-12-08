@@ -9,7 +9,7 @@ reprova com `arquivo:linha`:
   `setSaving(true)`, `setSubmitting(true)`, `setRunning(true)`, `setSending(true)`;
 - JS puro — `addEventListener('click' | 'submit', async …)`.
 
-O caminho certo é a primitiva única de ação (React `useAction`/`ActionButton`; HTML puro `action()` do Tomo): ela
+O caminho certo é a primitiva única de ação (React `<Button onAction>`/`useAction`; HTML puro `tmAction()` do Tomo): ela
 ignora o segundo disparo, põe `disabled` + `aria-busy`, mostra o processando e nunca cala o erro. Regra:
 `.ai/rules/principles.md`, "Ações na tela".
 
