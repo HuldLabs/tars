@@ -12,10 +12,12 @@
 // Fail-closed: baseline ABSENT, UNREADABLE or with a hash that does not match = the finding FAILS. Never the
 // opposite: a baseline that exempts what it should not is the false green the doctrine forbids.
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 export const BASELINE_FILE = '.ai/gates-baseline.json'
+export const BASELINE_HASH_PATTERN = /^[a-f0-9]{16}$/
 
 /** The exempt snippet's hash. `\r\n` normalized so the same snippet ties the same exemption on
  *  Windows and on Linux (the parity incident class). */
@@ -31,45 +33,52 @@ export function chaveDe(achado) {
 }
 
 /**
- * Splits `achados` into `{ novos, isentos }`. `trechoDe(key)` (optional) returns the line text
- * to tie the hash; without it — or with an empty hash in the baseline — the exemption counts only by key.
- *
- * `base` is only the GATE's list (`{ key, hash }[]`), not the whole file: whoever reads the file is
- * `baseDoGate`. Pure.
+ * Splits findings into `{ novos, isentos }` by gate key and current snippet hash.
+ * The api-contract adoption contract (api-contract/GATE.md) requires both; without a
+ * snippet reader or a valid hash the finding remains new. Pure.
  */
 export function filtrar(achados, base, { trechoDe = null } = {}) {
-  const porChave = new Map((base ?? []).map((i) => [i.key, i.hash ?? '']))
+  const porChave = new Map((base ?? []).filter((item) => item).map(({ key, hash }) => [key, hash]))
   const novos = []
   const isentos = []
   for (const a of achados) {
     const key = chaveDe(a)
-    if (!porChave.has(key)) { novos.push(a); continue }
     const esperado = porChave.get(key)
-    if (!trechoDe || !esperado) { isentos.push(a); continue }
-    if (hashTrecho(trechoDe(key)) === esperado) isentos.push(a)
-    else novos.push(a) // the snippet changed: the exemption drops and the gate charges again
+    if (trechoDe && typeof esperado === 'string' && BASELINE_HASH_PATTERN.test(esperado) &&
+        hashTrecho(trechoDe(key)) === esperado) isentos.push(a)
+    else novos.push(a)
   }
   return { novos, isentos }
 }
 
-/** The baseline list for ONE gate, from the PROJECT file. Absent/unreadable = `[]` (charges everything). */
-export function baseDoGate(project, gate) {
-  const f = join(project, BASELINE_FILE)
-  if (!existsSync(f)) return []
+/**
+ * Reads the baseline for one gate. Commit callers select the index so an
+ * unstaged exemption cannot change the verdict (see lib-staged.mjs).
+ * An absent or unreadable baseline leaves every finding chargeable.
+ */
+export function baseDoGate(project, gate, { indexed = false } = {}) {
   try {
-    const j = JSON.parse(readFileSync(f, 'utf8'))
-    const lista = j?.gates?.[gate]
-    return Array.isArray(lista) ? lista : []
+    const contents = indexed
+      ? readIndexedBaseline(project)
+      : readFileSync(join(project, BASELINE_FILE), 'utf8')
+    const entries = JSON.parse(contents)?.gates?.[gate]
+    return Array.isArray(entries) ? entries : []
   } catch {
     return []
   }
+}
+
+/** Returns an empty baseline when Git cannot provide an indexed blob. */
+function readIndexedBaseline(project) {
+  const result = spawnSync('git', ['show', `:./${BASELINE_FILE}`], { cwd: project, encoding: 'utf8' })
+  return result.status === 0 && !result.error ? result.stdout : '{}'
 }
 
 /**
  * Applies the baseline and returns `{ novos, isentos, base }`. `gate` is the name in the file
  * (`TARS_GATE`); `project` is `TARS_PROJECT`. Shortcut for the gates' standard header.
  */
-export function aplicarBase(achados, { project, gate, trechoDe = null } = {}) {
-  const base = baseDoGate(project, gate)
+export function aplicarBase(achados, { project, gate, trechoDe = null, indexed = false } = {}) {
+  const base = baseDoGate(project, gate, { indexed })
   return { ...filtrar(achados, base, { trechoDe }), base }
 }

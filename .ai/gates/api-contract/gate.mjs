@@ -10,7 +10,7 @@
 //
 // Parameters and proof mode are documented in the adjacent GATE.md.
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { aplicarBase, hashTrecho } from '../lib-baseline.mjs'
 import { stagedPaths } from '../lib-staged.mjs'
@@ -20,6 +20,9 @@ const {
   snapshot, command, route_style: routeStyle = 'warn', route_exempt: exempt = [], own_verbs: ownVerbs = [],
 } = JSON.parse(process.env.TARS_GATE_PARAMS || '{}')
 const HTTP_METHODS = new Set(['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'])
+const PATH_ITEM_METADATA_TYPES = new Map([
+  ['summary', 'string'], ['description', 'string'], ['servers', 'array'], ['parameters', 'array'],
+])
 const STANDARD_METHODS = new Map([
   ['get', ['GET']], ['list', ['GET']], ['create', ['POST']], ['update', ['PATCH', 'PUT']], ['delete', ['DELETE']],
 ])
@@ -40,11 +43,15 @@ const parse = (text, source) => {
     return die(`cannot parse ${source} as JSON: ${e.message}`)
   }
 }
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+const hasText = (value) => typeof value === 'string' && value.trim().length > 0
+const subprocessDiagnostic = ({ error, stderr, signal, status }) =>
+  [error?.message ?? (signal ? `signal ${signal}` : `exit ${status}`), stderr?.trim()].filter(Boolean).join('\n')
 
 /** Require a tracked snapshot even in proof mode, which reads the working copy. */
 const readSnapshot = (isProof) => {
   const indexed = spawnSync('git', ['show', `:./${snapshot}`], { cwd: project, encoding: 'utf8' })
-  if (indexed.status !== 0) die(`cannot read the staged snapshot ${snapshot}: ${indexed.stderr}`)
+  if (indexed.error || indexed.status !== 0) die(`cannot read the staged snapshot ${snapshot}: ${subprocessDiagnostic(indexed)}`)
   if (!isProof) return indexed.stdout
   try {
     return readFileSync(join(project, snapshot), 'utf8')
@@ -53,18 +60,145 @@ const readSnapshot = (isProof) => {
   }
 }
 
-/** `"get /route" -> operation` for every operation of an OpenAPI document. */
-const operations = (doc) =>
-  new Map(
-    Object.entries(doc?.paths ?? {}).flatMap(([route, item]) =>
-      Object.entries(item ?? {})
-        .filter(([method]) => HTTP_METHODS.has(method.toLowerCase()))
-        .map(([method, operation]) => [`${method.toLowerCase()} ${route}`, operation]),
-    ),
-  )
+/** Resolve a fragment JSON Pointer within the bundled snapshot (OpenAPI 3.1 §4.8.9). */
+function resolvePathItemReference(doc, reference, location) {
+  if (typeof reference !== 'string' || !reference.startsWith('#/')) {
+    die(`${location}: Path Item $ref must be a local JSON pointer, got ${JSON.stringify(reference)}`)
+  }
+  let pointer
+  try {
+    pointer = decodeURIComponent(reference.slice(2))
+  } catch (error) {
+    die(`${location}: invalid Path Item $ref ${reference}: ${error.message}`)
+  }
+  let target = doc
+  for (const encodedToken of pointer.split('/')) {
+    const token = encodedToken.replaceAll('~1', '/').replaceAll('~0', '~')
+    if (/~(?![01])/.test(encodedToken) || target == null || !Object.hasOwn(target, token)) {
+      die(`${location}: cannot resolve Path Item $ref ${reference}`)
+    }
+    target = target[token]
+  }
+  if (!isObject(target)) die(`${location}: Path Item $ref ${reference} must resolve to an object`)
+  return target
+}
+
+/**
+ * Walk local Path Items before classifying operations. OpenAPI 3.1 §4.8.9 leaves
+ * overlapping fields undefined, so reject them before making a permission decision.
+ */
+function collectPathOperations(doc, route, item, source, operations) {
+  const location = `${source}: Path Item ${route}`
+  const visited = new Set()
+  const declaredFields = new Set()
+  let current = item
+  while (true) {
+    if (!isObject(current)) die(`${location} must be an object`)
+    visited.add(current)
+    for (const [field, value] of Object.entries(current)) {
+      if (field === '$ref' || field.startsWith('x-')) continue
+      if (declaredFields.has(field)) die(`${location}: ${field} is declared more than once across the $ref chain`)
+      declaredFields.add(field)
+      const method = validatePathItemField(field, value, { source, route, location })
+      if (method) operations.set(`${method} ${route}`, { method, route, operation: value })
+    }
+    if (!Object.hasOwn(current, '$ref')) return
+    const target = resolvePathItemReference(doc, current.$ref, location)
+    if (visited.has(target)) die(`${location}: circular Path Item $ref ${current.$ref}`)
+    current = target
+  }
+}
+
+/** Return the HTTP method for operation fields and validate the Path Item field types from OpenAPI §4.8.9. */
+function validatePathItemField(field, value, { source, route, location }) {
+  if (HTTP_METHODS.has(field)) {
+    const method = field.toUpperCase()
+    if (!isObject(value)) die(`${source}: ${method} ${route} must be an operation object`)
+    return method
+  }
+  const expectedType = PATH_ITEM_METADATA_TYPES.get(field)
+  if (!expectedType) die(`${location} has unknown field ${field}`)
+  const actualType = Array.isArray(value) ? 'array' : typeof value
+  if (actualType !== expectedType) die(`${location}: ${field} must be a ${expectedType}`)
+  return null
+}
+
+/**
+ * Validate the HTTP route surface required by C1 in .ai/governance/api-standards.md.
+ * OpenAPI 3.1 §3.1 permits a components or webhooks document without paths. C2 owns full schema lint.
+ */
+function readOperations(doc, source) {
+  if (!isObject(doc) || typeof doc.openapi !== 'string' || !/^3\.[01]\.\d+$/.test(doc.openapi)) {
+    die(`${source}: openapi must declare a supported version (3.0.x or 3.1.x)`)
+  }
+  if (!isObject(doc.info) || !hasText(doc.info.title) || !hasText(doc.info.version)) {
+    die(`${source}: info must declare a title and version`)
+  }
+  const operations = new Map()
+  if (doc.paths === undefined && doc.openapi.startsWith('3.1.') &&
+      (isObject(doc.components) || isObject(doc.webhooks))) return operations
+  if (!isObject(doc.paths)) die(`${source}: paths must be an object (OpenAPI 3.1 can instead declare components or webhooks)`)
+
+  for (const [route, item] of Object.entries(doc.paths)) {
+    if (route.startsWith('x-')) continue
+    if (!route.startsWith('/') || /\s/.test(route)) die(`${source}: invalid path ${JSON.stringify(route)} in paths`)
+    collectPathOperations(doc, route, item, source, operations)
+  }
+  return operations
+}
+
+/** R8 in .ai/governance/api-standards.md exempts protocol routing rules. C1 and C3 still apply. */
+function isProtocolRoute(route) {
+  return exempt.some((prefix) => prefix.endsWith('/')
+    ? route.startsWith(prefix)
+    : route === prefix || route.startsWith(`${prefix}/`))
+}
+
+/** R10 in .ai/governance/api-standards.md permits the undelete subresource alongside R2's custom method form. */
+function isUndeleteSubresource(route) {
+  return route.endsWith('/undelete') && route.lastIndexOf('/') > 0
+}
+
+/** Standard permissions describe the HTTP action or the explicit action in the route (R10). */
+function checkStandardVerb(method, route, verb, methods) {
+  const action = route.match(/:([^/:]*)(?=\/|$)/)?.[1]
+  const routeVerb = isUndeleteSubresource(route) ? 'undelete' : action
+  if (routeVerb !== undefined) {
+    return ['R10', 'action-permission', `the explicit action \`${routeVerb}\` requires its own matching permission; \`${verb}\` is a standard HTTP action.`]
+  }
+  if (!methods.includes(method)) {
+    return ['R10', 'standard-method', `use ${methods.join(' or ')} for \`${verb}\`, or use the standard verb for the operation.`]
+  }
+  return null
+}
+
+/**
+ * Match a custom action to its permission and require the R11 reason on that operation.
+ * The Kerr report in CHANGELOG.md (dev.32) identifies `manage` as bundled CRUD.
+ * Review still judges whether the stated risk or owner is distinct and CRUD cannot express the action.
+ */
+function checkCustomVerb(method, route, verb, justification) {
+  const isUndelete = verb === 'undelete'
+  if (!isUndelete && !ownVerbs.includes(verb)) {
+    return ['R11', 'undeclared-verb', `use a standard verb, or declare \`${verb}\` in \`own_verbs\` if the action has a different risk or owner and no standard verb fits.`]
+  }
+  if (verb.toLowerCase() === 'manage') {
+    return ['R11', 'generic-verb', 'split `manage` into the individual actions and their permissions.']
+  }
+  const actionRoute = new RegExp(`^[^:]+:${verb}$`).test(route.slice(route.lastIndexOf('/') + 1))
+  if (method !== 'POST' || !(actionRoute || (isUndelete && isUndeleteSubresource(route)))) {
+    const alternative = isUndelete ? ' or POST `/resource/{id}/undelete`' : ''
+    return [isUndelete ? 'R10' : 'R11', 'action-route', `use POST \`/resource/{id}:${verb}\`${alternative}.`]
+  }
+  if (!isUndelete && !(isObject(justification) && (hasText(justification.risk) || hasText(justification.owner)))) {
+    return ['R11', 'missing-justification', 'declare the different risk or owner in the operation’s `x-permission-justification` object.']
+  }
+  return null
+}
 
 /** Use the permission suffix as the declared action, as specified by R10–R12. */
-function checkPermission(method, route, permission) {
+function checkPermission(method, route, operation) {
+  const permission = operation['x-permission']
   if (permission === undefined || permission === null || permission === '') {
     return ['R12', 'missing-permission', 'declare the operation permission in `x-permission` as `<product>.<resource>.<verb>`.']
   }
@@ -73,28 +207,17 @@ function checkPermission(method, route, permission) {
   }
   const verb = permission.split('.').at(-1)
   const methods = STANDARD_METHODS.get(verb)
-  if (methods) {
-    if (methods.includes(method)) return null
-    return ['R10', 'standard-method', `use ${methods.join(' or ')} for \`${verb}\`, or use the standard verb for the operation.`]
-  }
-  if (verb !== 'undelete' && !ownVerbs.includes(verb)) {
-    return ['R11', 'undeclared-verb', `use a standard verb, or declare \`${verb}\` in \`own_verbs\` if the action has a different risk or owner and no standard verb fits.`]
-  }
-  const [resource, action, extraAction] = route.slice(route.lastIndexOf('/') + 1).split(':')
-  if (method !== 'POST' || !resource || action !== verb || extraAction !== undefined) {
-    return [verb === 'undelete' ? 'R10' : 'R11', 'action-route', `use POST \`/resource/{id}:${verb}\` with the exact verb on the final segment.`]
-  }
-  return null
+  return methods
+    ? checkStandardVerb(method, route, verb, methods)
+    : checkCustomVerb(method, route, verb, operation['x-permission-justification'])
 }
 
 /** Anchor debt to an operation and its violation across changes to JSON formatting or route order. */
 function collectPermissionFindings(contractOperations) {
   const findings = new Map()
-  for (const [operationKey, operation] of contractOperations) {
-    const boundary = operationKey.indexOf(' ')
-    const method = operationKey.slice(0, boundary).toUpperCase()
-    const route = operationKey.slice(boundary + 1)
-    const finding = checkPermission(method, route, operation?.['x-permission'])
+  for (const { method, route, operation } of contractOperations.values()) {
+    if (isProtocolRoute(route)) continue
+    const finding = checkPermission(method, route, operation)
     if (!finding) continue
     const [rule, reason, fix] = finding
     const key = `${snapshot}#${method} ${route} [${rule} ${reason}]`
@@ -109,6 +232,9 @@ if (!Array.isArray(ownVerbs) || ownVerbs.some((verb) => typeof verb !== 'string'
   die('R11: own_verbs must be an array of verb names, for example ["approveChange"].')
 }
 if (!['warn', 'block'].includes(routeStyle)) die(`route_style must be "warn" or "block", got ${JSON.stringify(routeStyle)}`)
+if (!Array.isArray(exempt) || exempt.some((prefix) => typeof prefix !== 'string' || !/^\/[^/\s]\S*$/.test(prefix))) {
+  die('R8: route_exempt must be an array of non-root path prefixes.')
+}
 
 const staged = stagedPaths(project)
 if (staged === null) die('cannot list staged paths; run the gate in a Git repository.')
@@ -117,7 +243,7 @@ const isProof = collecting || staged.length === 0
 if (isProof) console.error('gate api-contract: judging the tracked snapshot in the working tree (proof mode).')
 const newDoc = parse(readSnapshot(isProof), snapshot)
 const generated = spawnSync(command, { cwd: project, shell: true, encoding: 'utf8' })
-if (generated.status !== 0) die(`\`${command}\` failed (exit ${generated.status}):\n${generated.stderr}`)
+if (generated.error || generated.status !== 0) die(`\`${command}\` failed: ${subprocessDiagnostic(generated)}`)
 const generatedDoc = parse(generated.stdout, `the output of \`${command}\``)
 if (stable(generatedDoc) !== stable(newDoc)) {
   die(
@@ -127,13 +253,13 @@ if (stable(generatedDoc) !== stable(newDoc)) {
   )
 }
 
-const after = operations(newDoc)
+const after = readOperations(newDoc, snapshot)
 const permissionFindings = collectPermissionFindings(after)
 if (collecting) {
   const records = [...permissionFindings].map(([key, { snippet }]) =>
     JSON.stringify({ key, file: snapshot, hash: hashTrecho(snippet) }) + '\n')
-  // The baseline runner reads a pipe. Flush it before exiting, even for a large contract.
-  if (records.length) await new Promise((resolve) => process.stdout.write(records.join(''), resolve))
+  // The baseline runner reads a pipe. Finish writing on Node and on the compiled Bun runtime before exiting.
+  if (records.length) writeFileSync(1, records.join(''))
   process.exit(0)
 }
 
@@ -144,14 +270,14 @@ if (collecting) {
 // prefixes outside the rule (protocol endpoints such as `/.well-known`, `/oauth2`).
 const ACTION_WORDS = new Set(('login logout signin signout signup register enable disable approve reject cancel ' +
   'create delete remove update edit get list fetch set reset change send verify revoke check unlock lock confirm ' +
-  'activate deactivate invite accept refresh sync run start stop').split(' '))
-const styleFindings = Object.keys(generatedDoc?.paths ?? {})
-  .filter((route) => !exempt.some((prefix) => route.startsWith(prefix)))
+  'activate deactivate invite accept refresh sync run start stop undelete').split(' '))
+const styleFindings = Object.keys(newDoc.paths ?? {})
+  .filter((route) => route.startsWith('/') && !isProtocolRoute(route))
   .flatMap((route) =>
     route.split('/').filter(Boolean).flatMap((segment, i, all) => {
-      if (segment.startsWith('{')) return []
       const [name, custom] = segment.split(':')
       if (custom !== undefined && i !== all.length - 1) return [`${route}: custom method \`:${custom}\` only on the last segment`]
+      if (segment.startsWith('{') || (i === all.length - 1 && isUndeleteSubresource(route))) return []
       const parts = name.toLowerCase().split(/[-_]/) // `sign-in` -> signin, `enable-2fa` -> enable
       return ACTION_WORDS.has(parts.join('')) || ACTION_WORDS.has(parts[0]) ? [`${route}: verb \`${name}\` in the path; use a resource + HTTP method, or \`:${name}\` on the resource (AIP-136)`] : []
     }),
@@ -166,6 +292,7 @@ const { novos: newFindings, isentos: adoptedFindings } = aplicarBase([...permiss
   project,
   gate: process.env.TARS_GATE ?? 'api-contract',
   trechoDe: (key) => permissionFindings.get(key).snippet,
+  indexed: !isProof,
 })
 if (adoptedFindings.length) {
   console.error(`gate api-contract: ${adoptedFindings.length} permission or verb finding(s) adopted in the baseline.`)
@@ -194,8 +321,8 @@ const requiredByStatus = (doc, op) =>
 
 // One finding per break: what the new contract no longer guarantees to its consumers.
 const oldDoc = parse(head.stdout, `HEAD:${snapshot}`)
-const breaks = [...operations(oldDoc)].flatMap(([key, oldOp]) => {
-  const newOp = after.get(key)
+const breaks = [...readOperations(oldDoc, `HEAD:${snapshot}`)].flatMap(([key, { operation: oldOp }]) => {
+  const newOp = after.get(key)?.operation
   if (!newOp) return [`route/method removed: ${key.toUpperCase()}`]
   return [...requiredByStatus(oldDoc, oldOp)].flatMap(([status, fields]) =>
     [...fields].flatMap(([name, type]) => {
