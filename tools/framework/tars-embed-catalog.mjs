@@ -30,6 +30,14 @@ const AREAS = ['.ai', 'templates', 'CHANGELOG.md']
 /** Never embed: cache, lock and build output (they are not assets; some belong to the environment). */
 const EXCLUI = [/^\.ai\/memory\/operational-memory\.jsonl$/, /\.sops$/, /(^|\/)\.DS_Store$/, /(^|\/)\.cache\//, /(^|\/)__pycache__\//]
 
+/** Text stays a string; a file that does not round-trip as UTF-8 (PNG) is `{ b64 }`: `readFileSync(.., 'utf8')` corrupted
+ *  `shadcn-small.png` in the dev.31 binary (dev.32-rc.1, 08/12). */
+export function lerArquivo(abs) {
+  const buf = readFileSync(abs)
+  const txt = buf.toString('utf8')
+  return Buffer.from(txt, 'utf8').equals(buf) ? txt : { b64: buf.toString('base64') }
+}
+
 /** Scans a tree returning `relative/path -> content`, always with `/` (tars-paths). */
 function varrer(raiz, base = raiz, out = {}) {
   for (const nome of readdirSync(join(raiz)).sort()) {
@@ -38,7 +46,7 @@ function varrer(raiz, base = raiz, out = {}) {
     if (EXCLUI.some((re) => re.test(rel))) continue
     const st = statSync(abs)
     if (st.isDirectory()) varrer(abs, base, out)
-    else if (st.isFile()) out[rel] = readFileSync(abs, 'utf8')
+    else if (st.isFile()) out[rel] = lerArquivo(abs)
   }
   return out
 }
@@ -49,7 +57,7 @@ export function gerar({ tars, out }) {
     try {
       const st = statSync(join(tars, area))
       if (st.isDirectory()) varrer(join(tars, area), tars, arquivos)
-      else if (st.isFile()) arquivos[area] = readFileSync(join(tars, area), 'utf8')
+      else if (st.isFile()) arquivos[area] = lerArquivo(join(tars, area))
     } catch {
       /* area absent: continue (the catalog may not have `templates/`) */
     }
