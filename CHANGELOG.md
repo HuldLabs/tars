@@ -4,6 +4,25 @@ Toda versao `0.0.1-dev.N` traz as 4 subsecoes abaixo (formato parseavel por `tar
 upgrade-notes`). O consumidor roda `tars upgrade-notes` depois de um `tars sync` que subiu a
 versao: o comando imprime SO' as notas entre a versao do `.ai/tars.lock` e a atual.
 
+## 0.0.1-dev.33
+
+### O que mudou
+- **Governança `observabilidade.md`:** como todo sistema emite traço, métrica e log. OpenTelemetry (SDK, OTLP, OTEL
+  Collector) com OpenObserve como primeiro destino; sem produto próprio de telemetria. Regras T1–T10: `Resource`,
+  instrumentação automática, `traceparent` W3C propagado a fila e job, convenções de mensageria do OTel, `trace_id`
+  no log, o que nunca entra em span, preflight do coletor com aviso deduplicado, exportação em lote com teto.
+- `api-standards.md` §7 e `engineering-standards.md` (linha Observabilidade) apontam para ela.
+
+### Por que
+- Dono 07/12: OpenTelemetry em SELD, Morse e Kerr no mesmo padrão; as regras curtas diziam "adotar" sem dizer como.
+  Porta o desenho do tokenhood (`docs/content/platform/observability-stack.md`, `core/observability/telemetry.py`).
+
+### Arquivos impactados
+- `.ai/governance/observabilidade.md` (novo), `.ai/governance/api-standards.md`, `.ai/governance/engineering-standards.md`.
+
+### O que o consumidor faz
+- `tars sync`; ao instrumentar um serviço, seguir `observabilidade.md` (T1–T10). Nada quebra sem ação.
+
 ## 0.0.1-dev.32
 
 ### O que mudou

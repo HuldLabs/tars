@@ -91,6 +91,8 @@
 
 ## 7. Operação e observabilidade
 
+Como emitir traço, métrica e log (pilha, atributos, preflight): `.ai/governance/observabilidade.md`.
+
 | # | Regra | Norma | Estado |
 |---|---|---|---|
 | O1 | `request_id` em toda resposta e em todo erro, e no log | — | adotado |
