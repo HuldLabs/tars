@@ -747,3 +747,35 @@ describe("commit-msg com campo ausente (Endurance, 01/11)", () => {
     expect(r.stderr).toMatch(/why/);
   });
 });
+
+// Button que vira link (Base UI `render={<Link|a>}`) sem `nativeButton={false}`: o Base UI acusa erro no dev e o
+// elemento perde a semantica de link (SELD Admin, 08/12/2026).
+describe("gate button-native-link — Button renderizado como link sem nativeButton={false}", () => {
+  const gate = GATE("button-native-link", "gate.mjs");
+  const repoCom = (nome, conteudo) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tars-bnl-"));
+    const g = (a) => spawnSync("git", a, { cwd: dir, encoding: "utf8" });
+    g(["init", "-q"]); g(["config", "user.email", "t@t.local"]); g(["config", "user.name", "t"]);
+    const p = path.join(dir, nome);
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, conteudo);
+    g(["add", "--", nome]);
+    return dir;
+  };
+  const roda = (dir) => rodar([gate], { env: { TARS_PROJECT: dir, TARS_GATE_PARAMS: "" } });
+
+  it("Button com render de Link ou <a> sem nativeButton reprova com arquivo:linha", () => {
+    const r = roda(repoCom("c/a.tsx", "const x = 1\n<Button render={<Link href=\"/x\" />}>Ir</Button>\n"));
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/c\/a\.tsx:2/);
+    expect(roda(repoCom("c/b.tsx", "<Button variant=\"ghost\" render={<a href=\"/x\" />}>Ir</Button>\n")).status).toBe(1);
+  });
+
+  it("com nativeButton={false}, render de outro elemento, teste e comentario passam", () => {
+    expect(roda(repoCom("c/ok.tsx", "<Button nativeButton={false} render={<Link href=\"/x\" />}>Ir</Button>\n")).status).toBe(0);
+    expect(roda(repoCom("c/ok2.tsx", "<Button render={<Link href=\"/x\" />} nativeButton={false}>Ir</Button>\n")).status).toBe(0);
+    expect(roda(repoCom("c/ok3.tsx", "<Button render={<span />}>x</Button>\n")).status).toBe(0);
+    expect(roda(repoCom("c/a.test.tsx", "<Button render={<Link href=\"/x\" />}>Ir</Button>\n")).status).toBe(0);
+    expect(roda(repoCom("c/c.tsx", "// <Button render={<Link href=\"/x\" />}>Ir</Button>\n")).status).toBe(0);
+  });
+});

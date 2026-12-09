@@ -104,3 +104,8 @@ Regra do dono (11/10, `.ai/rules/principles.md`): bug do Tars reportado por um c
 - [ ] "Commit/teste/PR no devcontainer, nunca no host" em `principles.md`.
 - [ ] Stop hook "trava automática" (adiado pelo dono).
 - [ ] Registrar tag v0.0.1-dev.30 e o #121 (Level-Approved) no HANDOFF.
+
+- [ ] **Bug reportado (seld, 09/12/2026): `.ai/doctrines.toml` não é TOML válido na `origin/main`** (último toque
+  `219176a4`). Reprodução: `uv run --no-project python -c "import tomllib;tomllib.load(open('.ai/doctrines.toml','rb'))"`
+  → `TOMLDecodeError ... line 390, column 43`: a `prova` da doutrina que cita `huldlabs/adr/0002-...` tem aspas duplas
+  sem escape dentro de string com aspas duplas. Quem lê o catálogo com parser estrito quebra; entra na próxima release.

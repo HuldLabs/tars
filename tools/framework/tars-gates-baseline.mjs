@@ -31,7 +31,7 @@ const VERSAO = 1
 
 // These catalog gates implement the --findings protocol. Ordinary hook exit
 // codes describe policy violations and cannot serve as collection results.
-const CATALOG_FINDINGS_GATES = new Set(['action-idempotent', 'api-contract', 'lint-swallow', 'source-doc'])
+const CATALOG_FINDINGS_GATES = new Set(['action-idempotent', 'api-contract', 'button-native-link', 'lint-swallow', 'source-doc'])
 
 /** Reads the baseline from disk. Absent or corrupted = EMPTY baseline (the gate charges everything — never the
  *  opposite: an unreadable baseline that exempts would be the false green). `{}` per absent gate. */

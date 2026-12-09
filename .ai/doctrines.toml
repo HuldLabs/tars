@@ -74,6 +74,14 @@ prova = "d=$(mktemp -d) && git -C \"$d\" init -q && printf \"b.addEventListener(
 onde = "pre-commit"
 
 [[doctrine]]
+id = "ui/botao-link-nativo"
+titulo = "Button do Base UI renderizado como link (render={<Link|a>}) sem nativeButton={false} REPROVA no staged"
+fonte = ".ai/gates/button-native-link/GATE.md:1-8"
+gate = "../../.ai/gates/button-native-link"
+prova = "d=$(mktemp -d) && git -C \"$d\" init -q && printf '<Button render={<a href=\"/x\" />}>x</Button>\\n' > \"$d/x.tsx\" && git -C \"$d\" add x.tsx && TARS_PROJECT=\"$d\" node .ai/gates/button-native-link/gate.mjs"
+onde = "pre-commit"
+
+[[doctrine]]
 id = "code/code-as-doc"
 titulo = "Código como documentação: docstring de módulo e de símbolo público, nome descritivo, cabeçalho de TOML/shell"
 fonte = ".ai/governance/engineering-standards.md:1-12"
