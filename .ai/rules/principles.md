@@ -69,7 +69,7 @@ casos de pergunta" (mapas da curadoria 13/10, `seg-agentmem-1` #37/#38) e "perde
 - **Pergunta não segura o resto:** enquanto a resposta não chega, siga o que **não** depende
   dela e entregue o recorte; a pergunta fica nomeada com a fonte.
 
-## Git: commit atômico, push na hora, entrega por PR
+## Git: commit atômico, push na hora, PR só para upstream
 
 Método do dono, sem exceção de projeto (`.ai/governance/git.md`; `segredos-e-identidade.md` §9):
 
@@ -80,8 +80,9 @@ Método do dono, sem exceção de projeto (`.ai/governance/git.md`; `segredos-e-
   produção nem pede aprovação. Trabalho só na máquina não está entregue.
 - **Conferir:** depois de cada commit, `git log origin/<branch>..<branch>` vazio. Commit local
   acumulado é falha, não estado normal.
-- **Entrega por PR para a `main`;** nunca commit nem push direto na `main`; force-push só com
-  o dono.
+- **PR só para upstream (dono 07/12/2026):** no repo do **próprio** projeto, commit atômico
+  direto na `main` e push na hora; PR só para o repo de **outro** dono ou peça extraída de que o
+  projeto depende (Tars, Tomo, dependência de terceiro). Force-push só com o dono.
 - **Antes de dizer que falta credencial ou caminho:** ler a skill `daneel`, a governança
   `git.md` e o `devcontainer.json`. Afirmar sem ler é a regra zero violada.
 
@@ -98,6 +99,15 @@ como atende cada uma**:
   já foi resolvido — no próprio repo, nos projetos vizinhos e benchmarks (só leitura) e no
   mercado. Porte a **lógica**, adaptada à nossa proporção; **nunca** credenciais, dados,
   bancos, hosts ou ambiente de outro projeto. Reinventar a roda é proibido.
+- **Ecossistema de peças (dono 09/12/2026).** O ecossistema é uma série de peças nossas e reutilizáveis (SELD, Morse,
+  GETT, Tomo, llm-senses e as que vierem), quase como microsserviços, que dão maturidade, segurança e padronização a
+  tudo o que desenvolvemos. Sistema novo começa pelo que o ecossistema já tem e **consome a peça** como dependência
+  fixada: não recoda o que ela faz nem adota um terceiro para a mesma função (fila e retry pelo Morse, nunca Temporal,
+  DBOS ou RabbitMQ). Correção de segurança, desempenho e funcionalidade nova se fazem **na peça** e chegam a todos os
+  projetos de uma vez; é assim que cai o custo de implementar, manter e corrigir. O que faltar entra na peça por
+  contrib (`.ai/governance/contrib.md`): o consumidor implementa, valida como primeiro uso e abre a PR. O código e os
+  testes de uma peça moram no repo dela, inclusive o cliente de cada linguagem; o Tars guarda só a regra que vale
+  para todas.
 - **R2 · KISS.** Menos código, mesma função, mais rápido. Estenda antes de criar; sem
   abstração antecipada; apagar é entrega; medir, não achar. KISS é **simples no mecanismo**,
   não "adiar até alguém pedir": o desenho e o modelo de dados cobrem tudo o que já se sabe;
@@ -110,6 +120,13 @@ como atende cada uma**:
   traz a mudança (nunca volta um passo). Fora: irreversível, pagamento, envio a terceiros ou
   resultado que só o servidor calcula (aí: carregando visível, sem clique duplo). Regra e
   pesquisa no Tomo: invariante UX-29, `docs/ds-processo/pesquisa/ui-otimista.md`.
+- **Ações na tela (dono 17/10 e 07/12).** Todo botão, item de menu, ícone ou atalho que **executa** algo passa pela
+  **primitiva única de ação** do projeto (React `<Button onAction>`/`useAction`; HTML puro `tmAction()` do Tomo): o segundo
+  disparo é **ignorado** enquanto o primeiro roda (trava por referência), o acionador fica `disabled` + `aria-busy`
+  com o processando visível, e o erro aparece ao lado, nunca calado. Caminho feliz otimista onde a regra acima deixa;
+  no resto, o processando. O **servidor** também é idempotente: ação repetida (retry, voltar do navegador, duplo envio)
+  devolve o mesmo resultado, nunca um estado novo. Gate `action-idempotent`; prova de comportamento: duplo clique com a
+  API atrasada = um pedido só.
 - **R4 · Falha rápida e alta.** Comece pelo menor caso: 1 ou 2 testes, valide, só então o
   completo. Erro **grita** e nomeia o que faltou; nada de falhar calado.
 - **Hooks em tudo.** Todo sistema e toda função de núcleo oferece hooks — antes, depois e

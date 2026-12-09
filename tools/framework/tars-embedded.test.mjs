@@ -58,6 +58,15 @@ describe('ensureEmbedded — fresh clone/worktree sem o modulo gerado', () => {
   })
 })
 
+describe('binary assets survive the embed (dev.32-rc.1: shadcn-small.png came out corrupted)', () => {
+  it('every embedded PNG materializes byte-identical to the catalog', () => {
+    const png = '.ai/skills/shadcn/assets/shadcn-small.png'
+    const dir = tmp()
+    const root = materializar({ env: { TARS_EMBED_CACHE: dir } })
+    expect(readFileSync(join(root, png)).equals(readFileSync(join(TARS, png)))).toBe(true)
+  })
+})
+
 describe('materializar — o catalogo embutido vira um TARS_HOME', () => {
   it('escreve a arvore no cache e devolve a raiz (idempotente)', () => {
     const cache = join(tmp(), 'catalog')

@@ -4,7 +4,7 @@ Toda versao `0.0.1-dev.N` traz as 4 subsecoes abaixo (formato parseavel por `tar
 upgrade-notes`). O consumidor roda `tars upgrade-notes` depois de um `tars sync` que subiu a
 versao: o comando imprime SO' as notas entre a versao do `.ai/tars.lock` e a atual.
 
-## 0.0.1-dev.32
+## 0.0.1-dev.33
 
 ### O que mudou
 - **Governança `observabilidade.md`:** como todo sistema emite traço, métrica e log. OpenTelemetry (SDK, OTLP, OTEL
@@ -22,6 +22,92 @@ versao: o comando imprime SO' as notas entre a versao do `.ai/tars.lock` e a atu
 
 ### O que o consumidor faz
 - `tars sync`; ao instrumentar um serviço, seguir `observabilidade.md` (T1–T10). Nada quebra sem ação.
+
+## 0.0.1-dev.32
+
+### O que mudou
+- **Governança `observabilidade.md`:** como todo sistema emite traço, métrica e log. OpenTelemetry (SDK, OTLP, OTEL
+  Collector) com OpenObserve como primeiro destino; sem produto próprio de telemetria. Regras T1–T10. `api-standards.md`
+  §7 e `engineering-standards.md` (linha Observabilidade) apontam para ela.
+- **`api-standards.md` R10–R12:** verbos padrão primeiro (`delete` pode ser apagado recuperável + `undelete`, AIP-164);
+  verbo próprio só quando a ação não cabe no padrão e tem risco ou dono diferente (AIP-136, Kubernetes); permissão
+  `<produto>.<recurso>.<verbo>` nasce com a rota, papel e política são dado.
+- **Gate `api-contract`** exige `x-permission` em cada operação OpenAPI, confere o formato, os verbos declarados
+  e a correspondência com o método HTTP. A linha de base guarda a dívida existente por operação.
+- **Gate `api-contract`, rodada 3:** snapshot legado inválido em `HEAD` deixa de travar o commit que o conserta (exige
+  `Breaking:`); achado estruturado com arquivo ausente aborta `gates baseline` e preserva a base.
+- **Gate `api-contract` endurecido (auditoria adversarial de 08/12):** isenção exige o hash exato da operação (lido do
+  índice no commit); `Path Item` com `$ref` local é resolvido e estrutura inválida reprova; coleta que falha aborta o
+  `baseline` e o `--prune` em vez de virar zero achados; o verbo da permissão confere com a ação da rota e verbo
+  próprio exige justificativa de risco ou dono.
+- **Boot e `git.md`: PR só para upstream.** No repo do próprio projeto, o commit atômico vai direto na `main`, com push
+  na hora; PR só para o repo de outro dono ou peça extraída de que o projeto depende (Tars, Tomo, dependência de
+  terceiro), em `contrib/<consumidor>/<slug>`.
+- **`git.md`** deixa de afirmar um bloqueio de push na `main` pelo `pre-push`, que nenhum código aplica.
+- **Gate `action-idempotent` e premissa "Ações na tela":** acionador de ação feito à mão (handler `async` inline em
+  `onClick`/`onSubmit`, `setBusy(true)` e afins, `addEventListener('click'|'submit', async …)`) reprova no staged; o
+  caminho é a primitiva única (`<Button onAction>`/`useAction` no React, `tmAction` no núcleo do Tomo 0.0.1-dev.7). Doutrina `ui/acao-idempotente`
+  com prova; item novo no `design-review` (primitiva + fluxo de protocolo que aguenta o mesmo pedido duas vezes).
+
+### Por que
+- Observabilidade: dono 07/12, OpenTelemetry em SELD, Morse e Kerr no mesmo padrão (porta o desenho do tokenhood).
+Ordem do dono de 07/12/2026 (Kerr e SELD): o Kerr abriu três PRs (#68–#70) para mudanças do próprio repo e o dono
+recusou. A regra "entrega por PR para a `main`" valia para todo repo e conflitava com a ordem.
+R10–R12: decisão do dono de 07/12/2026 (Trantt planos), conferida no Google AIP-121/136/164/211 e no RBAC do Kubernetes.
+- O Kerr reportou em 07/12/2026 que o gate aceitava verbos genéricos como `seld.member.manage`, que agrupava ações de CRUD.
+- A regra do dono de 17/10 (Kerr `docs/frontend/ACTIONS.md`) vivia num consumidor só, sem gate: a varredura de 07/12
+  achou 17 acionadores à mão no SELD, 22 no Kerr e 1 no Trantt.
+
+### Arquivos impactados
+- `.ai/rules/principles.md` (seção Git do boot), `.ai/governance/git.md`, `AGENTS.md` e `CLAUDE.md` gerados.
+- `.ai/governance/api-standards.md` (§2, R10–R12).
+- `.ai/gates/api-contract/`, `tools/framework/tars-gates-baseline.mjs` e `tools/framework/tars-gate-api-contract.test.mjs`.
+- `.ai/gates/action-idempotent/`, `.ai/doctrines.toml`, `.ai/rules/principles.md`, `.ai/skills/design-review/SKILL.md`.
+
+### O que o consumidor faz
+- `tars sync` traz o boot novo. No repo do próprio projeto: commit atômico na `main` e push; PR só para upstream.
+- Rota nova segue R10–R12; quem tem verbo próprio que cabe no padrão (ex.: `archive` no lugar de `delete`) ajusta na
+  próxima mudança.
+- Gere `x-permission` a partir da permissão declarada para cada rota e declare os verbos próprios em
+  `[gates.params.api-contract]`, na chave `own_verbs`. Rode `tars gates baseline` para adotar a dívida existente.
+- Declarar `action-idempotent` no `pre-commit`, com `primitive = [<arquivo da primitiva>]` em
+  `[gates.params.action-idempotent]`, e rodar `tars gates baseline` para adotar o que já existe como dívida.
+
+## 0.0.1-dev.32
+
+### O que mudou
+- **`api-standards.md` R10–R12:** verbos padrão primeiro (`delete` pode ser apagado recuperável + `undelete`, AIP-164);
+  verbo próprio só quando a ação não cabe no padrão e tem risco ou dono diferente (AIP-136, Kubernetes); permissão
+  `<produto>.<recurso>.<verbo>` nasce com a rota, papel e política são dado.
+- **Gate `api-contract`:** exige `x-permission` em cada operação OpenAPI, confere formato, verbos declarados e a
+  correspondência com o método HTTP; a linha de base guarda a dívida existente por operação.
+- **Gate `api-contract` endurecido (auditoria de 08/12):** isenção exige o hash exato da operação; `Path Item` com
+  `$ref` local é resolvido; coleta que falha aborta `baseline` e `--prune`; snapshot legado inválido em `HEAD` não
+  trava o commit que o conserta.
+- **Gate `api-contract` compara tipos união do OpenAPI 3.1 por valor** (`["array","null"]` não reprova mais como
+  mudança, tars#132) **e roda no `commit-msg`**, onde o trailer `Breaking:` é legível (tars#134).
+- **Gate `action-idempotent` e premissa "Ações na tela":** acionador de ação feito à mão (handler `async` inline em
+  `onClick`/`onSubmit`, `setBusy(true)`, `addEventListener('click'|'submit', async …)`) reprova no staged; o caminho é
+  a primitiva única (`<Button onAction>`/`useAction`, `tmAction` no núcleo do Tomo). Doutrina `ui/acao-idempotente`;
+  item novo no `design-review`.
+- **Boot e `git.md`: PR só para upstream.** No repo do próprio projeto, commit atômico direto na `main` com push na hora.
+- **Binário: arquivos binários do catálogo (PNG) saem idênticos** (o embed corrompia `shadcn-small.png` e o binário avisava "checkout difere" em todo comando); a suíte não varre mais `.cache/` (rc.1, 08/12).
+- **`release`:** a versão anterior pula tags `-rc` (#131). **Skill `db-benchmark`** e pendências no BACKLOG.
+
+### Por que
+Bugs reportados que esta versão fecha (repo, data):
+- seld (04/12) e trantt (04/12): o gate `api-contract` barrava commit por `[string,null]` igual dos dois lados (tars#132); trailer `Breaking:` sem efeito porque o gate rodava no `pre-commit` (tars#134).
+- kerr (07/12): ação de tela feita à mão sem proteção contra clique duplo (origem do `action-idempotent`, tars#141).
+- seld (08/12): permissão e verbo de rota sem regra (R10–R12, tars#142–#144).
+
+### Arquivos impactados
+- `.ai/gates/api-contract/**`, `.ai/gates/action-idempotent/**`, `.ai/governance/{api-standards,git,release}.md`, `.ai/skills/**`, `.ai/rules/**`
+- `tools/framework/**`, `.githooks/**` (regerados pelo `tars sync`)
+
+### O que o consumidor faz
+1. `tars self-update` e `tars sync --upgrade`; depois `tars upgrade-notes --from 0.0.1-dev.31` e `tars doctor`.
+2. Com `api-contract` no `pre-commit`, mova-o para o `commit-msg`; operação sem `x-permission` entra na base com `tars gates baseline`.
+3. Opcional: adote `action-idempotent` e grave a base (`tars gates baseline`); o trailer `Breaking: none; false positive` do bug #132 deixa de ser necessário.
 
 ## 0.0.1-dev.31
 
