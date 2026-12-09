@@ -99,6 +99,15 @@ como atende cada uma**:
   já foi resolvido — no próprio repo, nos projetos vizinhos e benchmarks (só leitura) e no
   mercado. Porte a **lógica**, adaptada à nossa proporção; **nunca** credenciais, dados,
   bancos, hosts ou ambiente de outro projeto. Reinventar a roda é proibido.
+- **Ecossistema de peças (dono 09/12/2026).** O ecossistema é uma série de peças nossas e reutilizáveis (SELD, Morse,
+  GETT, Tomo, llm-senses e as que vierem), quase como microsserviços, que dão maturidade, segurança e padronização a
+  tudo o que desenvolvemos. Sistema novo começa pelo que o ecossistema já tem e **consome a peça** como dependência
+  fixada: não recoda o que ela faz nem adota um terceiro para a mesma função (fila e retry pelo Morse, nunca Temporal,
+  DBOS ou RabbitMQ). Correção de segurança, desempenho e funcionalidade nova se fazem **na peça** e chegam a todos os
+  projetos de uma vez; é assim que cai o custo de implementar, manter e corrigir. O que faltar entra na peça por
+  contrib (`.ai/governance/contrib.md`): o consumidor implementa, valida como primeiro uso e abre a PR. O código e os
+  testes de uma peça moram no repo dela, inclusive o cliente de cada linguagem; o Tars guarda só a regra que vale
+  para todas.
 - **R2 · KISS.** Menos código, mesma função, mais rápido. Estenda antes de criar; sem
   abstração antecipada; apagar é entrega; medir, não achar. KISS é **simples no mecanismo**,
   não "adiar até alguém pedir": o desenho e o modelo de dados cobrem tudo o que já se sabe;
