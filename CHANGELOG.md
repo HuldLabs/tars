@@ -26,9 +26,6 @@ versao: o comando imprime SO' as notas entre a versao do `.ai/tars.lock` e a atu
 ## 0.0.1-dev.32
 
 ### O que mudou
-- **Governança `observabilidade.md`:** como todo sistema emite traço, métrica e log. OpenTelemetry (SDK, OTLP, OTEL
-  Collector) com OpenObserve como primeiro destino; sem produto próprio de telemetria. Regras T1–T10. `api-standards.md`
-  §7 e `engineering-standards.md` (linha Observabilidade) apontam para ela.
 - **`api-standards.md` R10–R12:** verbos padrão primeiro (`delete` pode ser apagado recuperável + `undelete`, AIP-164);
   verbo próprio só quando a ação não cabe no padrão e tem risco ou dono diferente (AIP-136, Kubernetes); permissão
   `<produto>.<recurso>.<verbo>` nasce com a rota, papel e política são dado.
@@ -50,7 +47,6 @@ versao: o comando imprime SO' as notas entre a versao do `.ai/tars.lock` e a atu
   com prova; item novo no `design-review` (primitiva + fluxo de protocolo que aguenta o mesmo pedido duas vezes).
 
 ### Por que
-- Observabilidade: dono 07/12, OpenTelemetry em SELD, Morse e Kerr no mesmo padrão (porta o desenho do tokenhood).
 Ordem do dono de 07/12/2026 (Kerr e SELD): o Kerr abriu três PRs (#68–#70) para mudanças do próprio repo e o dono
 recusou. A regra "entrega por PR para a `main`" valia para todo repo e conflitava com a ordem.
 R10–R12: decisão do dono de 07/12/2026 (Trantt planos), conferida no Google AIP-121/136/164/211 e no RBAC do Kubernetes.
