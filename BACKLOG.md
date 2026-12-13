@@ -8,6 +8,7 @@
 `a-confirmar` → `nao-refinado` → `ready` → `in-progress` → `blocked` → `fixed`
 
 ## Fila
+- [ ] **W2 obrigatório com a exceção do sair (SELD, 13/12/2026).** `api-standards.md` W2 passa a dizer `428` sem `If-Match`, a exceção do sair e de tirar a confiança de um aparelho (OWASP) e o `x-if-match: exempt` na rota. Falta o gate `api-contract` cobrar: toda rota `PUT`/`PATCH`/`DELETE` responde `412` e `428` no contrato, ou declara a exceção. Reprodução: no SELD, 10 rotas de escrita sem `If-Match` (`BACKLOG.md` do SELD, varredura 13/12). Branch `contrib/seld/w2-required`.
 - [x] **Estender o gate `api-contract` com verbos e permissões (R10–R12).** [Entrega na dev.32](CHANGELOG.md#001-dev32).
 
 | # | item | estado | detalhe |
