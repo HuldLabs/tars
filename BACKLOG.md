@@ -40,6 +40,14 @@
 
 ## Bugs reportados por consumidores
 
+- [ ] **Gate `api-contract` não lê snapshot OpenAPI acima de 1 MiB (trantt, 17/12/2026, binário de 10/12).**
+  Reprodução: `apps/api/openapi.json` do Trantt com 1.053.797 bytes no índice; `git commit` → `gate api-contract:
+  cannot read the staged snapshot apps/api/openapi.json: spawnSync git ENOBUFS`. Causa: `.ai/gates/api-contract/gate.mjs`
+  chama `spawnSync('git', ['show', ...])` (linhas 58 e 312) e o comando gerador (250) sem `maxBuffer`; o padrão do Node é
+  1 MiB. Correção: `maxBuffer` explícito (ex.: 64 MiB) nas três chamadas, com teste de snapshot acima de 1 MiB.
+  Contorno no consumidor (não é dívida, é melhoria): o Trantt passou a referenciar os esquemas repetidos por
+  `$ref` (`apps/api/api/contract.mjs`, commit `2138a7d`), e o snapshot caiu para 725 KB.
+
 - [ ] **`tars gates baseline` aborta quando um gate `local` em Python não implementa `--findings` (trantt e kerr,
   08/12/2026, dev.32).** Reprodução (Trantt): com `local = ["tools/gates/sql_swallow.py", ...]` no `.ai/tars.toml`,
   `tars gates baseline` sai com `cannot collect findings for tools/gates/sql_swallow.py: exit 1` e
